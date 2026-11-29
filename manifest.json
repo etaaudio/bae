@@ -1,14 +1,17 @@
 {
   "manifest_version": 3,
   "name": "BAE",
-  "version": "3.4",
+  "version": "3.5",
   "description": "B-audio Enhancer. Purist playback, codec choice, speed and output control for web media players.",
   "permissions": [
-    "storage"
+    "storage",
+    "scripting",
+    "activeTab"
   ],
   "host_permissions": [
-    "http://*/*",
-    "https://*/*"
+    "https://*.youtube.com/*",
+    "https://*.youtube-nocookie.com/*",
+    "https://open.spotify.com/*"
   ],
   "action": {
     "default_title": "BAE",
@@ -28,8 +31,9 @@
   "content_scripts": [
     {
       "matches": [
-        "http://*/*",
-        "https://*/*"
+        "https://*.youtube.com/*",
+        "https://*.youtube-nocookie.com/*",
+        "https://open.spotify.com/*"
       ],
       "js": [
         "page.js"
@@ -40,8 +44,9 @@
     },
     {
       "matches": [
-        "http://*/*",
-        "https://*/*"
+        "https://*.youtube.com/*",
+        "https://*.youtube-nocookie.com/*",
+        "https://open.spotify.com/*"
       ],
       "js": [
         "bridge.js"
@@ -70,5 +75,9 @@
         ]
       }
     }
-  }
+  },
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ]
 }
