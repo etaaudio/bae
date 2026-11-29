@@ -1,7 +1,17 @@
 # BAE
 
 B-audio Enhancer. A browser extension for people who care how YouTube and Spotify's web player sound.
-One folder runs in Safari, Chrome and Firefox. Version 3.2.
+One folder runs in Safari, Chrome and Firefox.
+
+[**Add to Chrome**](https://chromewebstore.google.com/detail/bae/adcedldohenmfnfdpfnmdcplfipfigbe) · [Downloads](https://github.com/etaaudio/bae/releases/latest) · [bestaudioenhancer.com](https://bestaudioenhancer.com)
+
+![BAE: hear the web the way it was mastered](screenshots/marquee.png)
+
+<p>
+  <img src="screenshots/hear.png" width="32%" alt="The live readout: codec, bit depth, sample rate and bit rate">
+  <img src="screenshots/purist.png" width="32%" alt="Purist on: full digital level, nothing processed">
+  <img src="screenshots/codec-speed.png" width="32%" alt="Codec choice and speed with pitch correction">
+</p>
 
 ## What it does
 
