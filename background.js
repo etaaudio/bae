@@ -39,3 +39,37 @@
   if (api.runtime.onInstalled) api.runtime.onInstalled.addListener(refresh);
   refresh();
 })();
+
+// Site access: YouTube and Spotify come with the install; the user turns any
+// other site on from the popup. Scripts for those sites are registered here,
+// because listing them in the manifest would ask for every site up front.
+(() => {
+  'use strict';
+  const api = globalThis.browser || globalThis.chrome;
+  if (!api || !api.scripting || !api.permissions) return;
+  const BUILT_IN = new Set(api.runtime.getManifest().host_permissions);
+  const SCRIPTS = [{ id: 'page', js: ['page.js'], world: 'MAIN' }, { id: 'bridge', js: ['bridge.js'] }];
+
+  async function sync() {
+    const { origins = [] } = await api.permissions.getAll();
+    const extra = origins.filter(origin => !BUILT_IN.has(origin));
+    try { await api.scripting.unregisterContentScripts(); } catch (_) { /* none registered */ }
+    if (!extra.length) return;
+    await api.scripting.registerContentScripts(SCRIPTS.map(script => ({
+      ...script, matches: extra, runAt: 'document_start', allFrames: true, persistAcrossSessions: true
+    })));
+  }
+  const log = error => console.error('BAE site access:', error);
+
+  // A site was just turned on: register its scripts, then reload its open tabs
+  // so they load before the player does. This lives here, not in the popup,
+  // because some browsers close the popup while the permission prompt is up.
+  api.permissions.onAdded.addListener(({ origins = [] }) => {
+    if (!origins.length) return;
+    sync().then(() => api.tabs.query({ url: origins }))
+      .then(tabs => tabs.forEach(tab => api.tabs.reload(tab.id))).catch(log);
+  });
+  api.permissions.onRemoved.addListener(() => sync().catch(log));
+  api.runtime.onInstalled.addListener(() => sync().catch(log));
+  api.runtime.onStartup.addListener(() => sync().catch(log));
+})();

@@ -220,9 +220,19 @@
   .check input { accent-color: var(--live); margin: 0; }
   .check.sep { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--groove); }
   .custom h2 { opacity: 0.75; }
+  .access { margin:0 0 4px; }
+  .access p { margin:0 0 10px; }
+  .access button { width:100%; padding:10px; border:0; border-radius:10px; background:var(--live); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+  .access button:focus-visible { outline:2px solid var(--live); outline-offset:3px; }
+  /* A site the user hasn't turned on yet: only the Turn on button shows. */
+  body.locked > :not(#access):not(script) { display:none; }
 </style>
 </head>
 <body>
+  <div id="access" class="access" hidden>
+    <p>BAE isn't on for <b id="host"></b> yet.</p>
+    <button id="allow" type="button">Turn on for this site</button>
+  </div>
   <section class="purist">
     <button class="switch main" type="button" role="switch" aria-checked="false" data-key="unity">
       <span>Purist <small class="sub">0 dB, nothing processed</small></span>
