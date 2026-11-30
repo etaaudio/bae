@@ -4,6 +4,18 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 3.6.1 (2026-11-29)
+
+### Changed
+- **On-player Attenuation shows the true level**, the same figure as the popup: the
+  video's volume plus padded bits, minus B-Mode's headroom and clip guard. It used to
+  show only the site's normalization, so it could say "none" while playing well below
+  full scale. It now shows on every site, and 3.6's separate Output line is folded
+  into it.
+- **Speed moved into Experimental**, at the bottom under its own heading. While
+  Experimental is folded, its summary shows the speed when it isn't 1×. The Customize
+  checkbox for a separate Speed section is gone.
+
 ## 3.6 (2026-11-29)
 
 ### Added
