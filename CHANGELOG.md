@@ -4,7 +4,15 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
-## 3.7.1 (2026-11-30)
+## Unreleased
+
+### Fixed
+- **Safari:** the panel scrolls again once a section is opened and it grows taller than
+  the popover.
+
+## 4.0 (2026-11-30)
+
+BAE and Lyte now share version numbers, so this release follows 3.7.1 as 4.0.
 
 ### Changed
 - **Codec choice is per site.** The codec menus now set the codec for the site you are on
@@ -14,12 +22,10 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
   everything starts on Auto.
 
 ### Fixed
-- **Safari:** the panel scrolls again once a section is opened and it grows taller than
-  the popover.
 - **BAE and Lyte installed together.** If Lyte's page script loaded first, BAE's never
   ran, so B-Mode, crossfeed and padded bits did nothing, and Lyte's Purist switch turned
   on BAE's Purist. BAE now always runs on the page and owns the audio engine, and Lyte
-  1.7 stands by wherever BAE runs. BAE's popup says when Lyte is installed.
+  4.0 stands by wherever BAE runs. BAE's popup says when Lyte is installed.
 - B-Mode's axis labels now clear the lens fully, so a lens near 100 Hz no longer half-covers
   the "100" label.
 
