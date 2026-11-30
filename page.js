@@ -14,8 +14,9 @@
   // where none of this would have any effect.
   const ext = globalThis.browser || globalThis.chrome;
   if (ext && ext.runtime && ext.runtime.id) return;
-  if (window.__ytaPage) return;
-  window.__ytaPage = true;
+  if (window.__baePage) return;
+  window.__baePage = true; // Lyte 1.7+ sees this and stands by, in either load order
+  window.__ytaPage = true; // Lyte 1.6 and older stand down on this if BAE loads first
 
   /* ------------------------------ settings ------------------------------ */
 
@@ -699,6 +700,7 @@
     markAlive();
     const status = {
       site: SITE,
+      lyte: window.__lytePage === true,
       audioCodec: settings.audioCodec,
       audioForced: audioChoice() !== settings.audioCodec ? audioChoice() : '',
       videoCodec: settings.videoCodec,
