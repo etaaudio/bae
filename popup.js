@@ -1050,7 +1050,7 @@ function blank(message, tone) {
   el('audio').textContent = '–';
   el('video').textContent = '–';
   showDb('–');
-  say('codec', '');
+  say('codec', message, tone); // the Codec section is the one that's open, so the reason shows there too
   say('speedNote', '');
   say('padNote', '');
   say('feedNote', '');
@@ -1067,7 +1067,7 @@ function blank(message, tone) {
 function render(reply) {
   if (!reply) {
     if (Date.now() < reloadingUntil) blank('Reloading the tab...');
-    else blank("Can't reach a player in this tab. Allow this extension on this site if the browser asks, then reload the page.", 'bad');
+    else blank("Reload this tab: BAE can't reach it. That happens after BAE is updated or turned on, or on a site it isn't allowed on yet.", 'bad');
     return;
   }
   let status = null;
