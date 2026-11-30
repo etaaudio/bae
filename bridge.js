@@ -20,7 +20,7 @@
   }
 
   const DEFAULTS = {
-    audioCodec: 'auto', videoCodec: 'auto',
+    codecs: {}, // per site: { 'youtube.com': { audioCodec, videoCodec } }; a site never set plays on Auto
     trueVolume: false, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
     speed: 1, pitchCorrection: true, unity: false, crossfeed: 'off', beef: 'off', beefDb: '12', guardMode: 'limiter', audioPath: 'tap',
     outputId: '', outputLabel: ''
@@ -36,6 +36,10 @@
     unity: 'yta-unity'
   };
   const isTop = window === window.top;
+  // Codec choices are per site: the tab's site, also inside an embedded player
+  // (Firefox has no ancestorOrigins, so there an embed goes by its own host).
+  const tops = location.ancestorOrigins;
+  const HOST = (tops && tops.length ? new URL(tops[tops.length - 1]).hostname : location.hostname).replace(/^www\./, '');
 
   // Publish one value for page.js. Writing to the page and to localStorage is
   // not free, and most values are unchanged from one push to the next (a
@@ -60,7 +64,9 @@
   ];
   const SWITCHES = Object.entries(NAMES);
 
-  const push = settings => {
+  const push = all => {
+    const site = (all.codecs && all.codecs[HOST]) || {};
+    const settings = { ...all, audioCodec: site.audioCodec, videoCodec: site.videoCodec };
     for (const [key, name] of SWITCHES) publish(name, settings[key] ? '1' : '0');
     const speed = parseFloat(settings.speed);
     publish('yta-speed', String(Number.isFinite(speed) && speed >= 0.25 && speed <= 4 ? speed : 1));
@@ -196,6 +202,7 @@
     const status = pageStatus();
     const root = document.documentElement;
     const reply = {
+      host: HOST,
       pageScript: !!root && root.getAttribute('data-yta-page') === '1',
       status
     };
