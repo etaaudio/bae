@@ -4,6 +4,12 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## Unreleased
+
+### Fixed
+- B-Mode's axis labels now clear the lens fully, so a lens near 100 Hz no longer half-covers
+  the "100" label.
+
 ## 3.7 (2026-11-30)
 
 ### Changed

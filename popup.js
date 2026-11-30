@@ -582,11 +582,11 @@ function drawBeef() {
   const fade = (dist, near, far) => (dist < near ? 0 : Math.min(1, dist / far));
   for (const f of [10, 20, 40, 100, 200, 500, 1000]) {
     add(beefGraph, 'line', { x1: gx(f), x2: gx(f), y1: G.yt, y2: G.yb, stroke: 'var(--groove)' });
-    add(beefGraph, 'text', { x: gx(f), y: G.ly + 4, 'text-anchor': 'middle', opacity: fade(Math.abs(gx(f) - x), 24, 56) }, f >= 1000 ? '1k' : f);
+    add(beefGraph, 'text', { x: gx(f), y: G.ly + 4, 'text-anchor': 'middle', opacity: fade(Math.abs(gx(f) - x), 30, 60) }, f >= 1000 ? '1k' : f);
   }
   for (const d of [-12, -6, 0, 6, 12]) {
     add(beefGraph, 'line', { x1: G.x0, x2: G.x1, y1: gy(d), y2: gy(d), stroke: d ? 'var(--groove)' : 'var(--soft)', 'stroke-opacity': d ? 1 : 0.5 });
-    add(beefGraph, 'text', { x: G.lx, y: gy(d) + 4, 'text-anchor': 'middle', opacity: fade(Math.abs(gy(d) - y), 20, 46) }, d ? (d > 0 ? '+' : MINUS) + Math.abs(d) : '0');
+    add(beefGraph, 'text', { x: G.lx, y: gy(d) + 4, 'text-anchor': 'middle', opacity: fade(Math.abs(gy(d) - y), 22, 46) }, d ? (d > 0 ? '+' : MINUS) + Math.abs(d) : '0');
   }
   // Past 100 Hz the shelf reaches beyond the bass: marked red along the bottom, only once the shelf is there.
   if (hz > BEEF_BASS_TOP) add(beefGraph, 'line', { x1: gx(BEEF_BASS_TOP), x2: gx(BEEF_HZ[1]), y1: G.yb, y2: G.yb, stroke: 'var(--alarm)', 'stroke-width': 2, 'stroke-opacity': 0.5 });
