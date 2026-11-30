@@ -15,7 +15,7 @@
   const ext = globalThis.browser || globalThis.chrome;
   if (ext && ext.runtime && ext.runtime.id) return;
   if (window.__baePage) return;
-  window.__baePage = true; // Lyte 4.0+ sees this and stands by, in either load order
+  window.__baePage = true; // Lyte sees this and merges codec picks with BAE's
   window.__ytaPage = true; // Lyte 1.6 and older stand down on this if BAE loads first
 
   /* ------------------------------ settings ------------------------------ */
@@ -61,6 +61,14 @@
   }
   // A codec family id like 'flac' or 'h264'; anything else means Auto.
   const readCodec = name => (/^[a-z0-9.-]{1,16}$/.test(readText(name)) ? readText(name) : 'auto');
+  // Lyte on the page too: Purist is shared (the two bridges keep it in step),
+  // and per codec, whichever extension picked one applies, Lyte's if both did.
+  const lyteHere = () => window.__lytePage === true;
+  const lytePick = name => {
+    const value = lyteHere() && rootEl() ? rootEl().getAttribute('data-' + name) : null;
+    return /^[a-z0-9.-]{1,16}$/.test(value || '') ? value : 'auto';
+  };
+  const mergedCodec = (mine, lytes) => (lytePick(lytes) !== 'auto' ? lytePick(lytes) : readCodec(mine));
 
   // Which player this is. The codec choice and the attenuation bypass are
   // YouTube-specific; codec readout, speed and output work on both.
@@ -83,8 +91,8 @@
     output: readText('yta-output'),
     speed: readNumber('yta-speed', 1),
     pitchCorrection: readSwitch('yta-pitch'),
-    audioCodec: readCodec('yta-audio'),
-    videoCodec: readCodec('yta-video'),
+    audioCodec: mergedCodec('yta-audio', 'lyte-audio'),
+    videoCodec: mergedCodec('yta-video', 'lyte-video'),
     trueVolume: readOff('yta-truevol'),
     showCodec: readSwitch('yta-showcodec'),
     showAttenuation: readSwitch('yta-showatten'),
@@ -659,10 +667,15 @@
     return lastCurrent;
   }
 
+  // Lyte's codec picks count too, so its changes are read here as well.
+  document.addEventListener('lyte-settings', () => {
+    settings.audioCodec = mergedCodec('yta-audio', 'lyte-audio');
+    settings.videoCodec = mergedCodec('yta-video', 'lyte-video');
+  });
   document.addEventListener('yta-settings', () => {
     const speedBefore = effSpeed();
-    settings.audioCodec = readCodec('yta-audio');
-    settings.videoCodec = readCodec('yta-video');
+    settings.audioCodec = mergedCodec('yta-audio', 'lyte-audio');
+    settings.videoCodec = mergedCodec('yta-video', 'lyte-video');
     settings.showCodec = readSwitch('yta-showcodec');
     settings.showAttenuation = readSwitch('yta-showatten');
     settings.showSpeed = readSwitch('yta-showspeed');
@@ -700,7 +713,9 @@
     markAlive();
     const status = {
       site: SITE,
-      lyte: window.__lytePage === true,
+      lyte: lyteHere(),
+      lyteAudio: lytePick('lyte-audio'),
+      lyteVideo: lytePick('lyte-video'),
       audioCodec: settings.audioCodec,
       audioForced: audioChoice() !== settings.audioCodec ? audioChoice() : '',
       videoCodec: settings.videoCodec,
@@ -2332,7 +2347,9 @@
           (engineOn ? appliedPad(media) + (effBeef() === 'off' ? 0 : -beefRoomDb()) - guardDb(media) : 0);
         text = Math.abs(total) < 0.05 ? '0 dB, full level' : (total > 0 ? '+' : '\u2212') + Math.abs(total).toFixed(1) + ' dB';
       }
-      lines.push('Attenuation  ' + text + (settings.trueVolume && patchable && !settings.unity ? ', bypassed' : ''));
+      // Purist: one line, the level alone (nothing else is running to mention).
+      if (settings.unity && patchable) lines.push('Purist  ' + text);
+      else lines.push('Attenuation  ' + text + (settings.trueVolume && patchable ? ', bypassed' : ''));
     }
     if (works && settings.showAttenuation && effPad() > 0 && padded.has(media)) {
       const applied = appliedPad(media);
@@ -2346,9 +2363,6 @@
     }
     if (settings.showAttenuation && guardDb(media) >= 0.1) {
       lines.push('Clip guard  \u2212' + guardDb(media).toFixed(1) + ' dB');
-    }
-    if (settings.showAttenuation && settings.unity && patchable) {
-      lines.push('Purist  ' + (media.muted || rawGet(media) === 0 ? 'muted' : '0 dB, nothing processed'));
     }
     if (settings.showBuffer) {
       const ahead = bufferAhead(media);
