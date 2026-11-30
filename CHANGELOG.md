@@ -4,6 +4,16 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 4.0.2 (2026-11-30)
+
+### Changed
+- **BAE and Lyte share Purist.** With both installed, switching Purist in either one switches
+  it in both, and the most recent switch wins. Lyte no longer stands by: codec picks combine
+  per site, so whichever extension picked a codec applies, and where both did, Lyte's wins.
+  BAE's codec menu shows a pick of Lyte's as Lyte's. Needs Lyte 4.0.3.
+- **On-player Purist is one line:** "Purist 0 dB, full level" in place of separate
+  Attenuation and Purist lines.
+
 ## 4.0.1 (2026-11-30)
 
 ### Fixed

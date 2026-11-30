@@ -8,7 +8,7 @@ const api = globalThis.browser || globalThis.chrome;
 const DEFAULTS = {
   codecs: {}, // per site: { 'youtube.com': { audioCodec, videoCodec } }
   trueVolume: false, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
-  speed: 1, pitchCorrection: true, unity: false, crossfeed: 'off', beef: 'off', beefDb: '12', beefHz: '20', guardMode: 'limiter', audioPath: 'tap',
+  speed: 1, pitchCorrection: true, unity: false, unityAt: 0, crossfeed: 'off', beef: 'off', beefDb: '12', beefHz: '20', guardMode: 'limiter', audioPath: 'tap',
   outputId: '', outputLabel: ''
 };
 const settings = { ...DEFAULTS };
@@ -164,10 +164,19 @@ function forcedNote(kind, chosen, status) {
 const pickers = { audioCodec: el('audioCodec'), videoCodec: el('videoCodec') };
 let lastChoices = { audio: [], video: [] };
 
+// Lyte on this page too: per codec, its pick applies wherever it made one.
+let lytePicks = { audio: 'auto', video: 'auto' };
+const applied = key => { const l = lytePicks[key === 'audioCodec' ? 'audio' : 'video']; return l !== 'auto' ? l : chosen(key); };
+const codecLabel = (kind, id) => (MENU[kind].find(m => m[0] === id) || [id, id.toUpperCase()])[1];
+
 function showPickers() {
-  fillPicker(pickers.audioCodec, 'audio', lastChoices.audio, chosen('audioCodec'));
-  fillPicker(pickers.videoCodec, 'video', lastChoices.video, chosen('videoCodec'));
-  say('siteNote', host ? 'For ' + host + '. Other sites stay on Auto.' : '');
+  fillPicker(pickers.audioCodec, 'audio', lastChoices.audio, applied('audioCodec'));
+  fillPicker(pickers.videoCodec, 'video', lastChoices.video, applied('videoCodec'));
+  pickers.audioCodec.disabled = lytePicks.audio !== 'auto';
+  pickers.videoCodec.disabled = lytePicks.video !== 'auto';
+  const lyte = ['audio', 'video'].filter(k => lytePicks[k] !== 'auto').map(k => codecLabel(k, lytePicks[k]) + ' ' + k);
+  say('siteNote', (host ? 'For ' + host + '. Other sites stay on Auto.' : '') +
+    (lyte.length ? ' Lyte picked ' + lyte.join(' and ') + " here, and Lyte's pick wins." : ''));
 }
 
 for (const [key, select] of Object.entries(pickers)) {
@@ -198,7 +207,7 @@ function showCodec(status) {
     say('codec', 'Play something, or reload the tab, to detect the codec.');
     return;
   }
-  const notes = [forcedNote('audio', chosen('audioCodec'), status), forcedNote('video', chosen('videoCodec'), status)].filter(Boolean);
+  const notes = [forcedNote('audio', applied('audioCodec'), status), forcedNote('video', applied('videoCodec'), status)].filter(Boolean);
   say('codec', notes.length ? notes.join(' ') : SOURCE[status.how] || '', notes.length ? 'bad' : '');
 }
 
@@ -703,6 +712,7 @@ function showBeef() {
 function leavePurist(instant) {
   if (!settings.unity) return;
   settings.unity = false;
+  settings.unityAt = Date.now();
   leftPurist = true;
   setTimeout(() => { leftPurist = false; }, 4000); // the note says so briefly, then just the shelf
   beefShownPurist = false;
@@ -1069,6 +1079,7 @@ function render(reply) {
   site = status.site || 'youtube';
   if (reply.host) host = reply.host;
   el('lyteNote').hidden = !status.lyte;
+  lytePicks = status.lyte ? { audio: status.lyteAudio || 'auto', video: status.lyteVideo || 'auto' } : { audio: 'auto', video: 'auto' };
   showCodec(status);
   showAttenuation(status);
   showSpeedStatus(status);
@@ -1087,6 +1098,7 @@ async function check() {
 
 async function toggle(key) {
   settings[key] = !settings[key];
+  if (key === 'unity') settings.unityAt = Date.now(); // shared with Lyte: the newest switch wins
   showSwitches();
   try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
   render(await ask({ type: 'yta-apply', settings }));
