@@ -2294,14 +2294,6 @@
     return { real, youtube, user: sliderLevel(media) };
   }
 
-  // How far YouTube turns this video down relative to the slider, in dB
-  // (0 or negative), or null when it can't be worked out.
-  function attenuationDb(now) {
-    if (!(now.user > 0) || !(now.youtube > 0)) return null;
-    const db = 20 * Math.log10(now.youtube / now.user);
-    return Math.abs(db) < 0.05 ? 0 : db;
-  }
-
   let badge = null;
 
   function badgeText(media) {
@@ -2310,18 +2302,22 @@
       const found = [codecName(opened.audio), codecName(opened.video)].filter(Boolean).join(' / ');
       lines.push('Codec  ' + (found || 'unknown (reload the page)'));
     }
-    if (settings.showAttenuation && SITE === 'youtube') {
-      const now = levels(media);
-      const db = attenuationDb(now);
-      let text;
-      if (media.muted || now.user === 0) text = 'muted';
-      else if (db === null) text = 'unknown';
-      else if (db === 0) text = 'none';
-      else text = db.toFixed(1).replace('-', '\u2212') + ' dB' + (settings.trueVolume && patchable ? ', bypassed' : '');
-      lines.push('Attenuation  ' + text);
-    }
+    // The true level leaving the browser, as in the popup: the element's volume,
+    // then padded bits, B-Mode's headroom and clip guard while the engine carries it.
     listen(media);
     const works = !deaf(media);
+    if (settings.showAttenuation) {
+      const real = levels(media).real;
+      let text;
+      if (media.muted || !(real > 0)) text = 'muted';
+      else {
+        const engineOn = works && wantsEngine() && padded.has(media);
+        const total = 20 * Math.log10(real) +
+          (engineOn ? appliedPad(media) + (effBeef() === 'off' ? 0 : -beefRoomDb()) - guardDb(media) : 0);
+        text = Math.abs(total) < 0.05 ? '0 dB, full level' : (total > 0 ? '+' : '\u2212') + Math.abs(total).toFixed(1) + ' dB';
+      }
+      lines.push('Attenuation  ' + text + (settings.trueVolume && patchable && !settings.unity ? ', bypassed' : ''));
+    }
     if (works && settings.showAttenuation && effPad() > 0 && padded.has(media)) {
       const applied = appliedPad(media);
       lines.push('Padded  +' + (applied < settings.pad - 0.05 ? applied.toFixed(1) + ' dB of +' + settings.pad : settings.pad + ' dB'));
@@ -2334,14 +2330,6 @@
     }
     if (settings.showAttenuation && guardDb(media) >= 0.1) {
       lines.push('Clip guard  \u2212' + guardDb(media).toFixed(1) + ' dB');
-    }
-    // The level that actually leaves the browser, once any effect is in the path.
-    if (works && settings.showAttenuation && wantsEngine() && padded.has(media) && !media.muted) {
-      const real = levels(media).real;
-      if (real > 0) {
-        const total = 20 * Math.log10(real) + appliedPad(media) + (effBeef() === 'off' ? 0 : -beefRoomDb()) - guardDb(media);
-        lines.push('Output  ' + (Math.abs(total) < 0.05 ? '0 dB' : (total > 0 ? '+' : '\u2212') + Math.abs(total).toFixed(1) + ' dB'));
-      }
     }
     if (settings.showAttenuation && settings.unity && patchable) {
       lines.push('Purist  ' + (media.muted || rawGet(media) === 0 ? 'muted' : '0 dB, nothing processed'));
