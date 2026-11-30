@@ -4,6 +4,13 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 4.0.3 (2026-11-30)
+
+### Fixed
+- **A tab BAE can't reach says so.** After BAE is updated or turned on, tabs that were already
+  open can't talk to the popup until they're reloaded. The popup used to show only dashes;
+  it now says to reload the tab, in the Codec section where it can be seen.
+
 ## 4.0.2 (2026-11-30)
 
 ### Changed
