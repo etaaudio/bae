@@ -7,6 +7,10 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
 ## Unreleased
 
 ### Fixed
+- **BAE and Lyte installed together.** If Lyte's page script loaded first, BAE's never
+  ran, so B-Mode, crossfeed and padded bits did nothing, and Lyte's Purist switch turned
+  on BAE's Purist. BAE now always runs on the page and owns the audio engine, and Lyte
+  1.7 stands by wherever BAE runs. BAE's popup says when Lyte is installed.
 - B-Mode's axis labels now clear the lens fully, so a lens near 100 Hz no longer half-covers
   the "100" label.
 
