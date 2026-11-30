@@ -220,6 +220,7 @@
   .check input { accent-color: var(--live); margin: 0; }
   .check.sep { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--groove); }
   .custom h2 { opacity: 0.75; }
+  .subhead { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--groove); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); }
   .access { margin:0 0 4px; }
   .access p { margin:0 0 10px; }
   .access button { width:100%; padding:10px; border:0; border-radius:10px; background:var(--live); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
@@ -281,30 +282,6 @@
     </details>
   </section>
 
-  <section data-group="speed">
-    <details>
-      <summary><h2>Speed</h2><span class="peek" id="peek-speed"></span></summary>
-    <div class="speed" id="speedZone" title="Scroll to change the speed">
-      <p class="big" id="speedNow">1×</p>
-      <span class="hint help">scroll to change</span>
-    </div>
-    <input type="range" id="speed" min="0.25" max="3" step="0.05" value="1" aria-label="Playback speed">
-    <div class="presets" role="group" aria-label="Speed presets">
-      <button type="button" data-speed="0.5">0.5×</button>
-      <button type="button" data-speed="0.75">0.75×</button>
-      <button type="button" data-speed="1">1×</button>
-      <button type="button" data-speed="1.25">1.25×</button>
-      <button type="button" data-speed="1.5">1.5×</button>
-      <button type="button" data-speed="2">2×</button>
-    </div>
-    <p class="line" id="speedNote"></p>
-    <p class="line help">Without opening this: hold Option (Alt) and scroll over the video, or press Option + ↑ / ↓. Option + 0 resets to 1×.</p>
-    <button class="switch main" type="button" role="switch" aria-checked="true" data-key="pitchCorrection">
-      <span>Pitch correction</span>
-      <span class="track" aria-hidden="true"></span>
-    </button>
-    </details>
-  </section>
 
   <section data-group="attenuation">
     <details>
@@ -417,6 +394,26 @@
     <p class="line" id="pathNote"></p>
     <p class="line help">How BAE gets at the sound for everything in this section. Tap asks the browser to route it, which Safari doesn't do for YouTube or Spotify. Stream capture asks for a live copy instead. Rebuild reads YouTube's audio as it downloads, decodes it and plays it itself in step with the picture; it is the one to try in Safari. Rebuild reads AAC audio, so on that path BAE asks YouTube for AAC whatever the codec picker says. Reload the tab after changing this.</p>
     <p class="line help">B-Mode lifts the low bass with a gentle shelf, reaching +12 dB at the chosen frequency. 10 Hz is the mildest, 40 Hz the heaviest. The overall level drops 12 dB to make room for it, so turn your amp up.</p>
+    <h3 class="subhead">Speed</h3>
+    <div class="speed" id="speedZone" title="Scroll to change the speed">
+      <p class="big" id="speedNow">1×</p>
+      <span class="hint help">scroll to change</span>
+    </div>
+    <input type="range" id="speed" min="0.25" max="3" step="0.05" value="1" aria-label="Playback speed">
+    <div class="presets" role="group" aria-label="Speed presets">
+      <button type="button" data-speed="0.5">0.5×</button>
+      <button type="button" data-speed="0.75">0.75×</button>
+      <button type="button" data-speed="1">1×</button>
+      <button type="button" data-speed="1.25">1.25×</button>
+      <button type="button" data-speed="1.5">1.5×</button>
+      <button type="button" data-speed="2">2×</button>
+    </div>
+    <p class="line" id="speedNote"></p>
+    <p class="line help">Without opening this: hold Option (Alt) and scroll over the video, or press Option + ↑ / ↓. Option + 0 resets to 1×.</p>
+    <button class="switch main" type="button" role="switch" aria-checked="true" data-key="pitchCorrection">
+      <span>Pitch correction</span>
+      <span class="track" aria-hidden="true"></span>
+    </button>
     </details>
   </section>
 
@@ -424,7 +421,6 @@
     <details id="customize">
       <summary><h2>Customize</h2><span class="peek" id="peek-customize"></span></summary>
       <p class="line">Untick anything you don't use and it disappears from this panel. Its settings keep working.</p>
-      <label class="check"><input type="checkbox" data-show="speed" checked> Speed</label>
       <label class="check"><input type="checkbox" data-show="attenuation" checked> Attenuation</label>
       <label class="check"><input type="checkbox" data-show="codec" checked> Codec</label>
       <label class="check"><input type="checkbox" data-show="output" checked> Output</label>

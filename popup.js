@@ -43,7 +43,7 @@ function showSwitches() {
   const purist = !!settings.unity;
   el('puristNote').hidden = !purist;
   el('bypassNote').hidden = purist || !settings.trueVolume;
-  for (const key of ['speed', 'attenuation', 'experimental']) {
+  for (const key of ['attenuation', 'experimental']) {
     const section = document.querySelector('section[data-group="' + key + '"]');
     section.classList.toggle('superseded', purist);
     for (const control of section.querySelectorAll('button, input, select')) control.disabled = purist;
@@ -715,7 +715,7 @@ function showPadStatus(status) {
 // Every section folds away to one line. Which are open, which are hidden
 // altogether, and whether help text shows are remembered between openings.
 const LAYOUT_KEY = 'mg-layout-2';
-const layout = { open: ['speed', 'attenuation', 'codec'], hidden: [], help: false };
+const layout = { open: ['attenuation', 'codec'], hidden: [], help: false };
 try {
   const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null');
   if (saved && Array.isArray(saved.open) && Array.isArray(saved.hidden)) Object.assign(layout, saved);
@@ -815,8 +815,6 @@ function updatePeeks() {
   paintIcon();
   const text = id => (el(id).firstChild ? el(id).firstChild.textContent : el(id).textContent).trim();
   const speed = Number(settings.speed) || 1;
-  el('peek-speed').textContent = settings.unity ? '1× · purist'
-    : times(speed) + (settings.pitchCorrection ? '' : ' · pitch free');
   const db = text('db');
   el('peek-attenuation').textContent = settings.unity ? '0 dB · purist'
     : (db === '…' || db === '–' ? '' : db + ' · ') + (settings.trueVolume ? 'bypassed' : 'off');
@@ -828,7 +826,8 @@ function updatePeeks() {
   el('peek-display').textContent = shown ? shown + ' of 4' : 'off';
   el('peek-experimental').textContent = settings.unity ? 'off · purist'
     : [padDb > 0 ? '+' + padDb + ' dB' : '', FEED_NAMES[settings.crossfeed] ? 'crossfeed' : '',
-      BEEF_NAMES[settings.beef] ? 'B-Mode ' + BEEF_NAMES[settings.beef] : ''].filter(Boolean).join(' · ');
+      BEEF_NAMES[settings.beef] ? 'B-Mode ' + BEEF_NAMES[settings.beef] : '',
+      speed !== 1 ? times(speed) + (settings.pitchCorrection ? '' : ' pitch free') : ''].filter(Boolean).join(' · ');
 }
 
 /* ------------------------------- plumbing ------------------------------- */
