@@ -7,7 +7,7 @@
 const api = globalThis.browser || globalThis.chrome;
 const DEFAULTS = {
   audioCodec: 'auto', videoCodec: 'auto',
-  trueVolume: true, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
+  trueVolume: false, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
   speed: 1, pitchCorrection: true, unity: false, crossfeed: 'off', beef: 'off', guardMode: 'limiter', audioPath: 'tap',
   outputId: '', outputLabel: ''
 };
@@ -42,6 +42,7 @@ function showSwitches() {
   // dimmed and locked while it is on. Their own settings are kept for later.
   const purist = !!settings.unity;
   el('puristNote').hidden = !purist;
+  el('bypassNote').hidden = purist || !settings.trueVolume;
   for (const key of ['speed', 'attenuation', 'experimental']) {
     const section = document.querySelector('section[data-group="' + key + '"]');
     section.classList.toggle('superseded', purist);
@@ -229,21 +230,51 @@ function showBitsWarning(status) {
   el('bits').hidden = !below;
 }
 
+// dB with a sign; anything within 0.05 dB of zero reads as 0 dB.
+const signedDb = db => (Math.abs(db) < 0.05 ? '0 dB' : (db > 0 ? '+' : MINUS) + Math.abs(db).toFixed(1) + ' dB');
+
+// The level that actually leaves the browser: the element's volume, then every
+// effect stage after it (padded bits, B-Mode's headroom, clip guard). Crossfeed
+// leaves centred sound alone, so it gets its own row, for sound panned to one side.
+function showTrueLevel(status) {
+  const s = status && status.stages;
+  const playing = status && typeof status.real === 'number' && status.real > 0 && !status.muted;
+  if (!playing) { showStats('stages', []); return; }
+  const volume = 20 * Math.log10(status.real);
+  const total = volume + (s ? s.pad + s.beef + s.guard : 0);
+  showDb(signedDb(total), Math.abs(total) < 0.05 ? 'full level' : total < 0 ? 'below full scale' : 'above full scale');
+  level('real', Math.pow(10, total / 20)); // the green bar shows the same true level, as a share of full scale
+  if (!s) { showStats('stages', []); return; }
+  const rows = [['Volume', signedDb(volume)]];
+  if (s.pad) rows.push(['Padded bits', signedDb(s.pad)]);
+  if (s.beef) rows.push(['B-Mode headroom', signedDb(s.beef)]);
+  if (s.guard <= -0.05) rows.push(['Clip guard, now', signedDb(s.guard)]);
+  if (s.feed) rows.push(['Crossfeed, panned sound', signedDb(s.feed)]);
+  showStats('stages', rows.length > 1 ? rows : []);
+}
+
 function showAttenuation(status) {
+  showAttenuationSteps(status);
+  showTrueLevel(status);
+}
+
+function showAttenuationSteps(status) {
   showBitsWarning(status);
   const unity = settings.unity && status.canPatch;
+  const full = (settings.unity || settings.trueVolume) && status.canPatch; // both play at 100%
+  const who = settings.unity ? 'Purist' : 'Bypassed';
   if (site !== 'youtube') {
     clearMeter();
     level('real', status.real);
-    if (unity && typeof status.real === 'number') {
-      const full = Math.abs(status.real - 1) < 0.01;
-      showDb(status.muted || status.real === 0 ? '–' : full ? '0 dB' : '–', full ? 'full level' : '');
+    if (full && typeof status.real === 'number') {
+      const atFull = Math.abs(status.real - 1) < 0.01;
+      showDb(status.muted || status.real === 0 ? '–' : atFull ? '0 dB' : '–', atFull ? 'full level' : '');
       say('verdict', status.muted || status.real === 0 ? 'Muted.'
-        : full ? "Purist: playing at full level; this player's volume slider is ignored."
-        : 'Not at full level yet. Nudge the volume slider, or reload the tab.', full ? 'good' : '');
+        : atFull ? who + ": playing at full level; this player's volume slider is ignored."
+        : 'Not at full level yet. Nudge the volume slider, or reload the tab.', atFull ? 'good' : '');
     } else {
       showDb('–');
-      say('verdict', 'Attenuation bypass is a YouTube feature. Turn on Purist to play at full level here.');
+      say('verdict', 'Turn on Bypass attenuation to play at full level, whatever this player\'s volume slider says.');
     }
     return;
   }
@@ -278,7 +309,7 @@ function showAttenuation(status) {
   if (Math.abs(db) < 0.05) db = 0;
   const amount = Math.abs(db).toFixed(1) + ' dB';
   const reduced = db < 0;
-  const honored = Math.abs(status.real - (unity ? 1 : status.user)) < 0.01;
+  const honored = Math.abs(status.real - (full ? 1 : status.user)) < 0.01;
   showDb(reduced ? MINUS + amount : '0 dB', reduced ? 'to ' + percent(status.asked / status.user) : 'none');
 
   if (unity) {
@@ -288,15 +319,14 @@ function showAttenuation(status) {
       : 'Not at full level yet. Nudge the volume slider, or reload the tab.', honored ? 'good' : 'bad');
   } else if (!status.trueVolume) {
     say('verdict', reduced
-      ? 'YouTube is turning this video down by ' + amount + '.'
-      : "YouTube isn't attenuating this video.");
+      ? 'This video is being turned down by ' + amount + '.'
+      : "This video isn't being turned down.");
   } else if (honored) {
-    say('verdict', reduced
-      ? 'Bypassed. Playing at your setting.'
-      : 'Nothing to bypass on this video.', 'good');
+    say('verdict', 'Bypassed: playing at full level; the volume slider ' +
+      (reduced ? 'and the site\'s ' + amount + ' turn-down are' : 'is') + ' ignored.', 'good');
   } else {
     el('meter').classList.add('bad');
-    say('verdict', 'Still attenuated. Nudge the volume slider, or reload the tab.', 'bad');
+    say('verdict', 'Not at full level yet. Nudge the volume slider, or reload the tab.', 'bad');
   }
 }
 
@@ -886,7 +916,13 @@ async function siteAllowed(tab) {
     if (tab && typeof tab.id === 'number') tabId = tab.id;
   } catch (_) { /* no tab */ }
   if (!(await siteAllowed(tab))) return;
-  try { Object.assign(settings, await api.storage.local.get(DEFAULTS)); } catch (_) { /* defaults */ }
+  try { Object.assign(settings, await api.storage.local.get({ ...DEFAULTS, bypassFull: false })); } catch (_) { /* defaults */ }
+  // The same one-time 3.6 change bridge.js makes: Bypass attenuation now plays at
+  // full level, so it starts off for anyone who had the old, slider-following one on.
+  if (!settings.bypassFull) {
+    Object.assign(settings, { trueVolume: false, bypassFull: true });
+    api.storage.local.set({ trueVolume: false, bypassFull: true }).catch(() => {});
+  }
   showSwitches();
   showPickers();
   showFeed();

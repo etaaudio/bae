@@ -8,9 +8,20 @@
 (() => {
   'use strict';
   const api = globalThis.browser || globalThis.chrome;
+
+  // Safari ignores "world": "MAIN", so page.js stopped in this world without
+  // marking the page. Load it into the page's world with a script tag instead.
+  // ponytail: the tag loads async, a moment after document_start; fine for players that check codecs later
+  if (document.documentElement && !document.documentElement.hasAttribute('data-yta-page')) {
+    const s = document.createElement('script');
+    s.src = api.runtime.getURL('page.js');
+    s.onload = () => s.remove();
+    document.documentElement.append(s);
+  }
+
   const DEFAULTS = {
     audioCodec: 'auto', videoCodec: 'auto',
-    trueVolume: true, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
+    trueVolume: false, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
     speed: 1, pitchCorrection: true, unity: false, crossfeed: 'off', beef: 'off', guardMode: 'limiter', audioPath: 'tap',
     outputId: '', outputLabel: ''
   };
@@ -125,8 +136,17 @@
   });
 
 
-  const load = () => api.storage.local.get(DEFAULTS).then(settings => {
-    current = { ...DEFAULTS, ...settings };
+  // 3.6 made Bypass attenuation play at full level, ignoring the volume slider.
+  // Before, it followed the slider and was on by default, so anyone coming from
+  // an earlier version starts with it off rather than suddenly at full level.
+  // Done once, before any page gets the settings; `bypassFull` remembers it.
+  const upgrade = settings => {
+    if (settings.bypassFull) return settings;
+    api.storage.local.set({ trueVolume: false, bypassFull: true }).catch(() => {});
+    return { ...settings, trueVolume: false, bypassFull: true };
+  };
+  const load = () => api.storage.local.get({ ...DEFAULTS, bypassFull: false }).then(settings => {
+    current = upgrade({ ...DEFAULTS, ...settings });
     push(current);
   }, () => {});
   load();
