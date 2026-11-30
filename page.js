@@ -84,7 +84,7 @@
     pitchCorrection: readSwitch('yta-pitch'),
     audioCodec: readCodec('yta-audio'),
     videoCodec: readCodec('yta-video'),
-    trueVolume: readSwitch('yta-truevol'),
+    trueVolume: readOff('yta-truevol'),
     showCodec: readSwitch('yta-showcodec'),
     showAttenuation: readSwitch('yta-showatten'),
     showSpeed: readSwitch('yta-showspeed'),
@@ -565,15 +565,15 @@
     return Number.isFinite(n) && n >= 0 && n <= 100 ? n / 100 : null;
   }
 
-  // Two ways of managing the level:
-  //   bypass attenuation - play at the slider's level (YouTube only)
-  //   0 dB               - play at full level, ignoring the slider too
+  // Two ways of managing the level, both at full level (the player's slider
+  // and the site's normalization are ignored):
+  //   bypass attenuation - full level, effects and speed still work
+  //   Purist             - full level, and everything else off too
   const managing = () => settings.trueVolume || settings.unity;
 
   // The level to play at, or null when this element should be left alone.
   function targetLevel(el) {
-    if (settings.unity) return 1;
-    return settings.trueVolume ? sliderLevel(el) : null;
+    return managing() ? 1 : null;
   }
 
   // `target` is the level to play at when the caller has just worked it out.
@@ -667,7 +667,7 @@
     settings.showSpeed = readSwitch('yta-showspeed');
     settings.showBuffer = readOff('yta-showbuf');
     const wasManaging = managing();
-    settings.trueVolume = readSwitch('yta-truevol');
+    settings.trueVolume = readOff('yta-truevol');
     settings.unity = readOff('yta-unity');
     const all = everyMedia(); // one search of the page serves everything below
     if (patchable) {
@@ -733,6 +733,19 @@
       listen(media);
       status.padDeaf = deaf(media);
       status.padHeard = !!(padded.has(media) && padded.get(media).heard);
+      // What each stage after the element's volume does to the level, in dB,
+      // while the audio engine is actually carrying this element's sound.
+      // Crossfeed leaves centred sound alone; this is what it takes off sound
+      // panned hard to one side, where only the direct path carries it.
+      if (padded.has(media) && !deaf(media)) {
+        const feed = effFeed();
+        status.stages = {
+          pad: appliedPad(media),
+          beef: effBeef() === 'off' ? 0 : -beefRoomDb(),
+          feed: feed === 'off' ? 0 : -20 * Math.log10(1 + Math.pow(10, -FEED_DB[feed] / 20)),
+          guard: -guardDb(media)
+        };
+      }
       status.padError = engineError;
       status.padMisses = glideMisses;
       status.padFade = stepped ? 'stepped' : 'scheduled';
@@ -2321,6 +2334,14 @@
     }
     if (settings.showAttenuation && guardDb(media) >= 0.1) {
       lines.push('Clip guard  \u2212' + guardDb(media).toFixed(1) + ' dB');
+    }
+    // The level that actually leaves the browser, once any effect is in the path.
+    if (works && settings.showAttenuation && wantsEngine() && padded.has(media) && !media.muted) {
+      const real = levels(media).real;
+      if (real > 0) {
+        const total = 20 * Math.log10(real) + appliedPad(media) + (effBeef() === 'off' ? 0 : -beefRoomDb()) - guardDb(media);
+        lines.push('Output  ' + (Math.abs(total) < 0.05 ? '0 dB' : (total > 0 ? '+' : '\u2212') + Math.abs(total).toFixed(1) + ' dB'));
+      }
     }
     if (settings.showAttenuation && settings.unity && patchable) {
       lines.push('Purist  ' + (media.muted || rawGet(media) === 0 ? 'muted' : '0 dB, nothing processed'));
