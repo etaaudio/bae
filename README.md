@@ -18,7 +18,7 @@ One folder runs in Safari, Chrome and Firefox.
 | Feature | YouTube | Spotify web player |
 | --- | --- | --- |
 | Purist: 0 dB, nothing processed | Yes | Yes |
-| Bypass YouTube's volume normalization | Yes | Not applicable |
+| Bypass attenuation: full level, normalization and volume slider ignored | Yes | Yes |
 | Choose audio codec (Auto, AAC, Opus) | Yes | Not applicable, AAC only |
 | Choose video codec (Auto, H.264, VP9, AV1) | Yes | Not applicable |
 | Codec readout | Yes | Yes |
