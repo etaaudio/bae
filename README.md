@@ -8,37 +8,44 @@ One folder runs in Safari, Chrome and Firefox.
 ![BAE: hear the web the way it was mastered](screenshots/marquee.png)
 
 <p>
-  <img src="screenshots/hear.png" width="32%" alt="The live readout: codec, bit depth, sample rate and bit rate">
-  <img src="screenshots/purist.png" width="32%" alt="Purist on: full digital level, nothing processed">
-  <img src="screenshots/codec-speed.png" width="32%" alt="Codec choice and speed with pitch correction">
+  <img src="screenshots/hear.png" width="49%" alt="The live readout: codec, bit depth, sample rate and bit rate">
+  <img src="screenshots/true-level.png" width="49%" alt="Attenuation: the true output level, with each effect's share listed">
+  <img src="screenshots/purist.png" width="49%" alt="Purist on: the card turns green, full digital level, nothing processed">
+  <img src="screenshots/codec-speed.png" width="49%" alt="Experimental: padded bits, crossfeed, B-Mode, clip guard and speed">
 </p>
 
 ## What it does
 
-| Feature | YouTube | Spotify web player |
+| Feature | YouTube | Spotify and other sites |
 | --- | --- | --- |
-| Purist: 0 dB, nothing processed | Yes | Yes |
-| Bypass attenuation: full level, normalization and volume slider ignored | Yes | Yes |
-| Choose audio codec (Auto, AAC, Opus) | Yes | Not applicable, AAC only |
-| Choose video codec (Auto, H.264, VP9, AV1) | Yes | Not applicable |
-| Codec readout | Yes | Yes |
-| Speed 0.25x to 3x, with or without pitch correction | Yes | Yes |
+| Purist: full digital level, nothing processed | Yes | Yes |
+| Codec choice: every codec the site offers and the browser plays, including lossless, any of them forceable | Yes | Where the player asks the browser |
+| Live readout: codec, bit rate, sample rate and bit depth, read from the stream | Yes | Yes |
+| True attenuation: the level that actually leaves the browser, with each effect's share | Yes | Yes |
+| Bypass attenuation: full level, the site's normalization and volume slider ignored (starts off) | Yes | Yes |
 | Audio output device picker | Where the browser allows | Where the browser allows |
-| Padded bits: gain above 0 dB, up to +20 dB (experimental) | Yes | Untested |
-| Crossfeed for headphones (experimental) | Yes | Untested |
-| B-Mode: bass shelf, +12 dB at 10, 20 or 40 Hz (experimental) | Yes | Untested |
-| Clip guard: a peak limiter, or a plain cap on the gain, after padded bits and B-Mode (experimental) | Yes | Untested |
+| On-player display: codec, true level, speed and buffer, on the video | Yes | Yes |
+| Experimental: padded bits (up to +20 dB), crossfeed, B-Mode bass, clip guard, audio path | Yes | Untested |
+| Experimental: speed 0.25x to 3x, with or without pitch correction | Yes | Yes |
 
-On every other site, the features marked Yes for Spotify work the same way on any audio or video
-the page plays. Codec choice works on any player that asks the browser which formats it can play.
-| Audio path: Tap, Stream capture or Rebuild, for browsers that don't pass audio to extensions (experimental) | Yes, AAC | Untested |
-| Buffer readout, and a toolbar icon that turns green for Purist and blue while an effect is on | Yes | Yes |
+The toolbar icon turns green while Purist is on, and blue while bypass or an effect is
+changing the sound. BAE runs on YouTube and Spotify from install; on any other site, press
+"Turn on for this site" in the popup.
 
 ### Purist
 
 One switch that supersedes everything that alters the sound: full digital level with the
 player's volume slider ignored, normalization bypassed, speed at 1x, pitch untouched, no
 added gain, no crossfeed and no bass lift. Set the listening volume on your amp or DAC.
+
+### True attenuation
+
+The Attenuation section's big number, and its green **Playing now** bar, show the level
+that leaves the browser: the media element's volume, plus padded bits, minus B-Mode's 12 dB
+of headroom and whatever clip guard is holding back. While an effect is on, each stage is
+listed. Crossfeed has its own row: it leaves centred sound alone and turns sound panned to
+one side down by 2.5 dB (light), 3.5 dB (medium) or 4.1 dB (strong). **Player asked** is the
+level the site's player tried to set: your slider and any normalization.
 
 ### Speed without the popup
 
@@ -50,20 +57,21 @@ added gain, no crossfeed and no bass lift. Set the listening volume on your amp 
 
 ### Warnings
 
+- **Purist and Bypass attenuation play at full level.** Turn your amp or DAC down before
+  switching either on.
 - **Padded bits will clip with clip guard off.** With it on, peaks are held under full
   scale by a limiter, which is audible when it works hard. Either way, gain above 0 dB
   can damage speakers, headphones and hearing.
   It is never saved and returns to 0 dB on every page load.
-- **Purist plays at full level.** Turn your amp or DAC down before switching it on.
 - **B-Mode lowers the overall level by 12 dB** so the bass lift has room below full
   scale. Turn your amp up to compensate, and back down before switching it off.
 - **In Safari the experimental audio features have no effect on YouTube or Spotify.**
   Safari plays streamed video itself and passes no audio to the Web Audio engine (WebKit
   bugs 266922 and 256445), so padded bits, crossfeed, B-Mode and clip guard cannot change
-  the sound there on the standard audio path. BAE detects this and says so. An
-  experimental alternative, Audio path: Rebuild, reads and decodes YouTube's AAC audio
-  itself and plays it in step with the picture; it is untested. Everything else works in
-  Safari.
+  the sound there on the standard audio path. BAE detects this and says so, and leaves them
+  out of the true level. An experimental alternative, Audio path: Rebuild, reads and decodes
+  YouTube's AAC audio itself and plays it in step with the picture; it is untested.
+  Everything else works in Safari.
 - Padded bits, crossfeed and B-Mode route audio through the browser's audio engine, which may
   resample it. Reload the tab to return to the untouched path.
 
@@ -99,12 +107,12 @@ Removed when Firefox quits; a permanent install needs signing at addons.mozilla.
 | `bridge.js` | The extension's isolated world | Passes settings to `page.js` and answers the popup |
 | `popup.html`, `popup.js` | The toolbar popup | The controls and readouts |
 
-The extension collects no data and makes no network requests. It has no dependencies.
+The extension collects no data and sends nothing anywhere. Its only request is for the start of the file or playlist the page is already playing, to read its format. It has no dependencies.
 
 ## Status
 
-Tested in simulation; real-browser testing is in progress. Expect rough edges,
-especially on Spotify and in the experimental section.
+Tested in Chrome on YouTube, end to end in an automated browser, and by hand in Safari.
+Expect rough edges on Spotify and in the experimental section.
 
 ## Releasing
 
