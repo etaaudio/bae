@@ -6,7 +6,7 @@
 
 const api = globalThis.browser || globalThis.chrome;
 const DEFAULTS = {
-  audioCodec: 'auto', videoCodec: 'auto',
+  codecs: {}, // per site: { 'youtube.com': { audioCodec, videoCodec } }
   trueVolume: false, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
   speed: 1, pitchCorrection: true, unity: false, crossfeed: 'off', beef: 'off', beefDb: '12', beefHz: '20', guardMode: 'limiter', audioPath: 'tap',
   outputId: '', outputLabel: ''
@@ -19,6 +19,8 @@ const MINUS = '\u2212';
 
 let tabId = null;
 let reloadingUntil = 0;
+let host = ''; // the site the codec menus are for, as the page names it
+const chosen = key => (settings.codecs[host] || {})[key] || 'auto'; // a site never set plays on Auto
 let site = 'youtube'; // which player the popup is looking at: 'youtube' | 'spotify' | 'other'
 
 async function ask(message) {
@@ -163,13 +165,15 @@ const pickers = { audioCodec: el('audioCodec'), videoCodec: el('videoCodec') };
 let lastChoices = { audio: [], video: [] };
 
 function showPickers() {
-  fillPicker(pickers.audioCodec, 'audio', lastChoices.audio, settings.audioCodec);
-  fillPicker(pickers.videoCodec, 'video', lastChoices.video, settings.videoCodec);
+  fillPicker(pickers.audioCodec, 'audio', lastChoices.audio, chosen('audioCodec'));
+  fillPicker(pickers.videoCodec, 'video', lastChoices.video, chosen('videoCodec'));
+  say('siteNote', host ? 'For ' + host + '. Other sites stay on Auto.' : '');
 }
 
 for (const [key, select] of Object.entries(pickers)) {
   select.addEventListener('change', async () => {
-    settings[key] = select.value;
+    settings.codecs = { ...settings.codecs, [host]: { ...settings.codecs[host], [key]: select.value } };
+    if (chosen('audioCodec') === 'auto' && chosen('videoCodec') === 'auto') delete settings.codecs[host];
     try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
     const reply = await ask({ type: 'yta-apply', settings });
     if (reply) {
@@ -194,7 +198,7 @@ function showCodec(status) {
     say('codec', 'Play something, or reload the tab, to detect the codec.');
     return;
   }
-  const notes = [forcedNote('audio', settings.audioCodec, status), forcedNote('video', settings.videoCodec, status)].filter(Boolean);
+  const notes = [forcedNote('audio', chosen('audioCodec'), status), forcedNote('video', chosen('videoCodec'), status)].filter(Boolean);
   say('codec', notes.length ? notes.join(' ') : SOURCE[status.how] || '', notes.length ? 'bad' : '');
 }
 
@@ -1063,6 +1067,7 @@ function render(reply) {
     return;
   }
   site = status.site || 'youtube';
+  if (reply.host) host = reply.host;
   el('lyteNote').hidden = !status.lyte;
   showCodec(status);
   showAttenuation(status);
@@ -1113,6 +1118,7 @@ async function siteAllowed(tab) {
   try {
     [tab] = await api.tabs.query({ active: true, currentWindow: true });
     if (tab && typeof tab.id === 'number') tabId = tab.id;
+    host = new URL(tab.url).hostname.replace(/^www\./, ''); // until the page says
   } catch (_) { /* no tab */ }
   if (!(await siteAllowed(tab))) return;
   try { Object.assign(settings, await api.storage.local.get({ ...DEFAULTS, bypassFull: false })); } catch (_) { /* defaults */ }
