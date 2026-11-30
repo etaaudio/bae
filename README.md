@@ -14,6 +14,8 @@ One folder runs in Safari, Chrome and Firefox.
   <img src="screenshots/codec-speed.png" width="49%" alt="Experimental: padded bits, crossfeed, B-Mode, clip guard and speed">
   <img src="screenshots/bass.png" width="49%" alt="B-Mode: the bass shelf drawn as a graph, with the 20 Hz preset lit">
   <img src="screenshots/bass-cut.png" width="49%" alt="B-Mode: a custom 6 dB bass cut at 60 Hz, shown in amber, set with the lenses on the axes">
+  <img src="screenshots/codec-per-site.png" width="49%" alt="Codec choice for youtube.com: Opus and AV1, with other sites left on Auto">
+  <img src="screenshots/with-lyte.png" width="49%" alt="With Lyte installed too: the popup says Lyte stands by and BAE's settings apply">
 </p>
 
 ## What it does
@@ -21,7 +23,7 @@ One folder runs in Safari, Chrome and Firefox.
 | Feature | YouTube | Spotify and other sites |
 | --- | --- | --- |
 | Purist: full digital level, nothing processed | Yes | Yes |
-| Codec choice: every codec the site offers and the browser plays, including lossless, any of them forceable | Yes | Where the player asks the browser |
+| Codec choice: every codec the site offers and the browser plays, including lossless, any of them forceable, kept per site (other sites stay on Auto) | Yes | Where the player asks the browser |
 | Live readout: codec, bit rate, sample rate and bit depth, read from the stream | Yes | Yes |
 | True attenuation: the level that actually leaves the browser, with each effect's share | Yes | Yes |
 | Bypass attenuation: full level, the site's normalization and volume slider ignored (starts off) | Yes | Yes |
@@ -32,7 +34,8 @@ One folder runs in Safari, Chrome and Firefox.
 
 The toolbar icon turns green while Purist is on, and blue while bypass or an effect is
 changing the sound. BAE runs on YouTube and Spotify from install; on any other site, press
-"Turn on for this site" in the popup.
+"Turn on for this site" in the popup. With [Lyte](https://github.com/etaaudio/bae-lyte) installed too,
+BAE runs the page and Lyte stands by; BAE's popup says so.
 
 ### Purist
 
