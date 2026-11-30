@@ -22,7 +22,7 @@
   const DEFAULTS = {
     codecs: {}, // per site: { 'youtube.com': { audioCodec, videoCodec } }; a site never set plays on Auto
     trueVolume: false, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
-    speed: 1, pitchCorrection: true, unity: false, crossfeed: 'off', beef: 'off', beefDb: '12', guardMode: 'limiter', audioPath: 'tap',
+    speed: 1, pitchCorrection: true, unity: false, unityAt: 0, crossfeed: 'off', beef: 'off', beefDb: '12', guardMode: 'limiter', audioPath: 'tap',
     outputId: '', outputLabel: ''
   };
   // setting -> attribute / localStorage name read by page.js
@@ -75,6 +75,7 @@
       publish(name, ok ? settings[key] : 'auto');
     }
     publish('yta-output', typeof settings.outputId === 'string' ? settings.outputId : '');
+    publish('yta-unity-at', String(Number(settings.unityAt) || 0));
     document.dispatchEvent(new Event('yta-settings'));
   };
 
@@ -152,10 +153,24 @@
     api.storage.local.set({ trueVolume: false, bypassFull: true }).catch(() => {});
     return { ...settings, trueVolume: false, bypassFull: true };
   };
+  let mine = null; // the saved settings, for adopt()
   const load = () => api.storage.local.get({ ...DEFAULTS, bypassFull: false }).then(settings => {
     current = upgrade({ ...DEFAULTS, ...settings });
+    mine = current;
     push(current);
+    adopt();
   }, () => {});
+  // Purist is shared with Lyte: when its bridge on this page holds a newer
+  // switch than ours, take it on, so both play the same and both icons agree.
+  const adopt = () => {
+    const root = document.documentElement;
+    const at = root ? Number(root.getAttribute('data-lyte-unity-at')) || 0 : 0;
+    if (!at || !mine) return;
+    const on = root.getAttribute('data-lyte-unity') === '1';
+    if (at > (Number(mine.unityAt) || 0) && on !== !!mine.unity) api.storage.local.set({ unity: on, unityAt: at }).catch(() => {});
+  };
+  document.addEventListener('lyte-settings', adopt);
+
   load();
   api.storage.onChanged.addListener((_changes, area) => {
     if (area === 'local') load();

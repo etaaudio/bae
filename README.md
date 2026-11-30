@@ -15,7 +15,7 @@ One folder runs in Safari, Chrome and Firefox.
   <img src="screenshots/bass.png" width="49%" alt="B-Mode: the bass shelf drawn as a graph, with the 20 Hz preset lit">
   <img src="screenshots/bass-cut.png" width="49%" alt="B-Mode: a custom 6 dB bass cut at 60 Hz, shown in amber, set with the lenses on the axes">
   <img src="screenshots/codec-per-site.png" width="49%" alt="Codec choice for youtube.com: Opus and AV1, with other sites left on Auto">
-  <img src="screenshots/with-lyte.png" width="49%" alt="With Lyte installed too: the popup says Lyte stands by and BAE's settings apply">
+  <img src="screenshots/with-lyte.png" width="49%" alt="With Lyte installed too: Purist shared, and Lyte's AV1 pick winning over BAE's">
 </p>
 
 ## What it does
@@ -35,7 +35,8 @@ One folder runs in Safari, Chrome and Firefox.
 The toolbar icon turns green while Purist is on, and blue while bypass or an effect is
 changing the sound. BAE runs on YouTube and Spotify from install; on any other site, press
 "Turn on for this site" in the popup. With [Lyte](https://github.com/etaaudio/bae-lyte) installed too,
-BAE runs the page and Lyte stands by; BAE's popup says so.
+Purist is shared (switch it in either one and both follow), and codec picks combine per site:
+whichever extension picked a codec applies, and where both did, Lyte's wins.
 
 ### Purist
 
