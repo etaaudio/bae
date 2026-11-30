@@ -21,6 +21,11 @@ jobs:
           name: bae-packages
           path: dist/*.zip
       - if: startsWith(github.ref, 'refs/tags/')
-        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --generate-notes
+        # Release notes: this version's section of CHANGELOG.md
+        run: |
+          v=$(jq -r .version manifest.json)
+          awk -v v="$v" '/^## /{on = index($0, "## " v " ") == 1; next} on' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no section for $v"; exit 1; }
+          gh release create "$GITHUB_REF_NAME" dist/*.zip --title "BAE $v" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
