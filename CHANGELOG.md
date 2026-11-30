@@ -4,6 +4,39 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 3.6 (2026-11-29)
+
+### Added
+- **True attenuation.** The Attenuation section's big number is now the level that
+  actually leaves the browser: the video's volume plus padded bits, minus B-Mode's
+  headroom and whatever clip guard is holding back. While an effect is on, a breakdown
+  lists each stage. Crossfeed gets its own row, because it leaves centred sound alone
+  and turns sound panned to one side down by 2.5 to 4.1 dB. The green **Playing now**
+  bar shows the same true level, so with effects on it can sit above or below your
+  volume setting.
+- An **Output** line in the on-player display, with the same true level, while an
+  effect is running.
+- **Safari support.** Safari skips the setting that runs BAE's page script inside the
+  page, so in Safari `bridge.js` loads `page.js` into the page itself. Only the Safari
+  package makes `page.js` web-accessible.
+
+### Changed
+- **Bypass attenuation plays at full level.** With it on, videos play at 100%: the
+  site's loudness normalization and the player's volume slider are both ignored, and
+  a full-level warning shows. Unlike Purist, speed and the experimental effects still
+  work. (Before, bypass undid the normalization but still followed the slider.)
+- **Bypass attenuation starts off.** It used to be on by default.
+- **Lyte's look.** Every switch is a solid pill with a cut-out knob, like the toolbar
+  icon. Purist is a rounded card that turns green when on. Each section is a rounded
+  tile, and the menus, speed buttons and level bars have rounder corners.
+- The middle level bar is now **Player asked**, and the Attenuation section talks about
+  "the site" and "this video" instead of naming YouTube.
+
+### Upgrading
+- Bypass attenuation is switched off once for everyone updating, so nobody is suddenly
+  at full level. Turn your amp or DAC down before switching it back on. Other settings
+  are kept.
+
 ## 3.5 (2026-11-29)
 
 ### Changed

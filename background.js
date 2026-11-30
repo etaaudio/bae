@@ -16,7 +16,7 @@
   const action = api && (api.action || api.browserAction);
   if (!action || typeof action.setIcon !== 'function') return;
 
-  const WATCHED = { unity: false, trueVolume: true, crossfeed: 'off', beef: 'off' };
+  const WATCHED = { unity: false, trueVolume: false, crossfeed: 'off', beef: 'off' };
   const paths = name => (name === 'default'
     ? { 16: 'icons/icon-16.png', 32: 'icons/icon-32.png', 48: 'icons/icon-48.png' }
     : { 16: 'icons/state-' + name + '-16.png', 32: 'icons/state-' + name + '-32.png', 48: 'icons/state-' + name + '-48.png' });
@@ -73,3 +73,4 @@
   api.runtime.onInstalled.addListener(() => sync().catch(log));
   api.runtime.onStartup.addListener(() => sync().catch(log));
 })();
+
