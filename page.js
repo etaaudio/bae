@@ -681,6 +681,7 @@
     settings.pad = readPad();
     settings.crossfeed = readFeed();
     settings.beef = readBeef();
+    settings.beefDb = readBeefDb();
     settings.guard = readGuard();
     for (const media of all) {
       applySpeed(media, speedChanged);
@@ -721,6 +722,7 @@
       status.beefRoom = beefRoomDb();
       status.crossfeed = settings.crossfeed;
       status.beef = settings.beef;
+      status.beefDb = settings.beefDb;
       status.guard = effGuard() && padded.has(media) && padded.get(media).guarded;
       status.guardDb = Math.round(guardDb(media) * 10) / 10;
       status.padOn = padded.has(media);
@@ -900,18 +902,22 @@
   // B-Mode: a gentle bass shelf in the manner of the analogue bass
   // correction on high-end headphone amplifiers. The setting names the
   // frequency at which the lift reaches 12 dB; it keeps rising a little below
-  // that and fades out above. 10 Hz is the mildest, 40 Hz the heaviest.
-  const BEEF_CHOICES = ['10', '20', '40'];
-  const BEEF_AT_DB = 12;   // lift at the named frequency
-  const BEEF_TOP_DB = 14;  // where the shelf levels off, further down
-  // An analogue circuit has headroom above full level; digital audio has
-  // none. The whole signal is turned down by this much so the lift has room.
-  const BEEF_ROOM_DB = 12;
+  // that and fades out above. The lower the frequency, the milder.
+  // The popup also offers a custom shelf: its own frequency and its own
+  // amount, from a 12 dB cut to a 12 dB lift (presets are always +12).
+  // The shelf levels off this much past the named amount, further down.
+  const BEEF_OVER_DB = 2;
+  // Any whole Hz from 5 to 500; the popup offers 10, 20 and 40 or a custom one.
   const readBeef = () => {
-    const value = readChoice('yta-beef', BEEF_CHOICES);
-    return value === 'auto' ? 'off' : value;
+    const hz = Number(readText('yta-beef'));
+    return Number.isInteger(hz) && hz >= 5 && hz <= 500 ? String(hz) : 'off';
+  };
+  const readBeefDb = () => {
+    const db = Number(readText('yta-beefdb') || 12);
+    return Number.isInteger(db) && db >= -12 && db <= 12 ? db : 12;
   };
   settings.beef = readBeef();
+  settings.beefDb = readBeefDb();
 
   // Clip guard: a limiter on the way out, so that whatever padded bits and
   // B-Mode add, peaks are held under full scale instead of being cut off flat.
@@ -930,11 +936,13 @@
   // Purist supersedes all three: no gain, no crossfeed, no bass lift.
   const effPad = () => (settings.unity ? 0 : settings.pad);
   const effFeed = () => (settings.unity ? 'off' : settings.crossfeed);
-  const effBeef = () => (settings.unity ? 'off' : settings.beef);
+  // 0 dB is a flat shelf: the same as off.
+  const effBeef = () => (settings.unity || !settings.beefDb ? 'off' : settings.beef);
   const wantsEngine = () => effPad() > 0 || effFeed() !== 'off' || effBeef() !== 'off';
   // How far past full scale the current settings could push a full-level
-  // signal, in dB. B-Mode lifts up to BEEF_TOP_DB but gives BEEF_ROOM_DB back.
-  const overshootDb = () => effPad() + (effBeef() === 'off' ? 0 : BEEF_TOP_DB - BEEF_ROOM_DB);
+  // signal, in dB. A B-Mode lift peaks BEEF_OVER_DB past what it gives back; a cut can't overshoot.
+  const beefLifts = () => effBeef() !== 'off' && settings.beefDb > 0;
+  const overshootDb = () => effPad() + (beefLifts() ? BEEF_OVER_DB : 0);
   const effGuard = () => settings.guard === 'limiter' && overshootDb() > 0;
 
   // The cap works from how much room there is. A video's sound reaches the
@@ -958,9 +966,10 @@
     return Math.min(asked, headroomDb(media));
   }
   // B-Mode gives up some level to make room for its lift. With the limiter
-  // (or no guard) it gives up 12 dB and may overshoot by 2; under the cap it
-  // gives up the full 14, so the lift never passes full level either.
-  const beefRoomDb = () => (settings.guard === 'cap' ? BEEF_TOP_DB : BEEF_ROOM_DB);
+  // (or no guard) it gives up the named amount and may overshoot by
+  // BEEF_OVER_DB; under the cap it gives up that too, so the lift never passes
+  // full level either. A cut needs no room.
+  const beefRoomDb = () => (!beefLifts() ? 0 : settings.beefDb + (settings.guard === 'cap' ? BEEF_OVER_DB : 0));
   // The video's level changed: under the cap, the room changed with it.
   function recap(el) {
     if (settings.guard !== 'cap' || !padded.has(el)) return;
@@ -1000,21 +1009,25 @@
   }
 
   // A first-order shelf: one zero and one pole, placed so the lift is exactly
-  // BEEF_AT_DB at `hz` and levels off at BEEF_TOP_DB below it.
-  function beefShelf(hz) {
-    const top = Math.pow(10, BEEF_TOP_DB / 20);
-    const at = Math.pow(10, BEEF_AT_DB / 10);
+  // `db` at `hz` and levels off BEEF_OVER_DB further below it. A cut (db < 0)
+  // is the same shelf turned upside down: zero and pole swap places.
+  // (popup.js draws this same curve; keep the two in step.)
+  function beefShelf(hz, db) {
+    const amount = Math.abs(db);
+    const top = Math.pow(10, (amount + BEEF_OVER_DB) / 20);
+    const at = Math.pow(10, amount / 10);
     const pole = hz * Math.sqrt((at - 1) / (top * top - at));
     const zero = pole * top;
     if (typeof engine.createIIRFilter === 'function') {
       const kp = Math.tan(Math.PI * pole / engine.sampleRate);
       const kz = Math.tan(Math.PI * zero / engine.sampleRate);
-      return engine.createIIRFilter([1 + kz, kz - 1], [1 + kp, kp - 1]);
+      const lift = [1 + kz, kz - 1], flat = [1 + kp, kp - 1];
+      return db > 0 ? engine.createIIRFilter(lift, flat) : engine.createIIRFilter(flat, lift);
     }
     const filter = engine.createBiquadFilter(); // nearest stock shape
     filter.type = 'lowshelf';
     filter.frequency.value = Math.sqrt(pole * zero);
-    filter.gain.value = BEEF_TOP_DB;
+    filter.gain.value = Math.sign(db) * (amount + BEEF_OVER_DB);
     return filter;
   }
 
@@ -1161,7 +1174,8 @@
     for (const node of chain.cross) glide(node.gain, amount / (1 + amount));
 
     const beef = effBeef();
-    if (chain.beef !== beef) {
+    const shape = beef === 'off' ? 'off' : beef + '/' + settings.beefDb; // a new amount needs a new shelf too
+    if (chain.beef !== shape) {
       // Fade the old shelf out and take it apart once it is silent.
       const oldShelf = chain.shelf;
       const oldOut = chain.shelfOut;
@@ -1176,7 +1190,7 @@
       chain.shelf = null;
       chain.shelfOut = null;
       if (beef !== 'off') {
-        chain.shelf = beefShelf(Number(beef));
+        chain.shelf = beefShelf(Number(beef), settings.beefDb);
         chain.shelfOut = engine.createGain();
         chain.shelfOut.gain.value = 0; // joins the route silent, then fades in
         chain.pre.connect(chain.shelf);
@@ -1185,9 +1199,9 @@
         glide(chain.shelfOut.gain, 1);
       }
       glide(chain.flat.gain, beef === 'off' ? 1 : 0);
-      chain.beef = beef;
+      chain.beef = shape;
     }
-    glide(chain.pre.gain, beef === 'off' ? 1 : Math.pow(10, -beefRoomDb() / 20));
+    glide(chain.pre.gain, Math.pow(10, -beefRoomDb() / 20));
 
     // The browser's compressor, set up as a limiter: nothing happens below the
     // threshold, and above it the level rises only 1 dB for every GUARD_RATIO.
@@ -2326,7 +2340,7 @@
       lines.push('Crossfeed  ' + effFeed());
     }
     if (works && settings.showAttenuation && effBeef() !== 'off' && padded.has(media)) {
-      lines.push('B-Mode  ' + effBeef() + ' Hz');
+      lines.push('B-Mode  ' + (settings.beefDb > 0 ? '+' : '\u2212') + Math.abs(settings.beefDb) + ' dB at ' + effBeef() + ' Hz');
     }
     if (settings.showAttenuation && guardDb(media) >= 0.1) {
       lines.push('Clip guard  \u2212' + guardDb(media).toFixed(1) + ' dB');
