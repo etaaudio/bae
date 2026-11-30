@@ -33,8 +33,15 @@
     }
   }
   * { box-sizing: border-box; }
+  html { overflow: hidden; } /* else body's overflow passes to the window, and the panel can't scroll itself */
   body {
     width: 310px;
+    /* The panel scrolls itself. Safari sizes its popover to the panel as first drawn and
+       won't scroll it when a section opens and the panel grows; Chrome caps popups at
+       600 px anyway, so the same cap works everywhere. */
+    max-height: 600px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     margin: 0;
     padding: 14px 16px;
     background: var(--paper);

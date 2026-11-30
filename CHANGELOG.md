@@ -4,6 +4,12 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 4.0.1 (2026-11-30)
+
+### Fixed
+- **Safari:** the panel scrolls again once a section is opened and it grows taller than
+  the popover.
+
 ## 4.0 (2026-11-30)
 
 BAE and Lyte now share version numbers, so this release follows 3.7.1 as 4.0.
