@@ -1063,6 +1063,7 @@ function render(reply) {
     return;
   }
   site = status.site || 'youtube';
+  el('lyteNote').hidden = !status.lyte;
   showCodec(status);
   showAttenuation(status);
   showSpeedStatus(status);
