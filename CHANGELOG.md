@@ -6,6 +6,13 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
 
 ## Unreleased
 
+### Changed
+- **Codec choice is per site.** The codec menus now set the codec for the site you are on
+  (the tab's site, also for players embedded in it). Every other site plays on Auto,
+  and the menus still list what each site offers first, with any other codec the browser
+  plays as a "(Force)" choice. Earlier single codec choices are not carried over:
+  everything starts on Auto.
+
 ### Fixed
 - **BAE and Lyte installed together.** If Lyte's page script loaded first, BAE's never
   ran, so B-Mode, crossfeed and padded bits did nothing, and Lyte's Purist switch turned
