@@ -16,7 +16,7 @@
   const action = api && (api.action || api.browserAction);
   if (!action || typeof action.setIcon !== 'function') return;
 
-  const WATCHED = { unity: false, trueVolume: false, crossfeed: 'off', beef: 'off' };
+  const WATCHED = { unity: false, trueVolume: false, crossfeed: 'off', beef: 'off', beefDb: '12' };
   const paths = name => (name === 'default'
     ? { 16: 'icons/icon-16.png', 32: 'icons/icon-32.png', 48: 'icons/icon-48.png' }
     : { 16: 'icons/state-' + name + '-16.png', 32: 'icons/state-' + name + '-32.png', 48: 'icons/state-' + name + '-48.png' });
@@ -24,7 +24,7 @@
   function stateOf(settings) {
     if (settings.unity) return 'green';
     const feed = ['light', 'medium', 'strong'].includes(settings.crossfeed);
-    const beef = ['10', '20', '40'].includes(String(settings.beef));
+    const beef = Number(settings.beef) >= 5 && Number(settings.beef) <= 500 && Number(settings.beefDb) !== 0;
     return settings.trueVolume || feed || beef ? 'blue' : 'default';
   }
 

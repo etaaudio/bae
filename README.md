@@ -41,8 +41,8 @@ added gain, no crossfeed and no bass lift. Set the listening volume on your amp 
 ### True attenuation
 
 The Attenuation section's big number, and its green **Playing now** bar, show the level
-that leaves the browser: the media element's volume, plus padded bits, minus B-Mode's 12 dB
-of headroom and whatever clip guard is holding back. While an effect is on, each stage is
+that leaves the browser: the media element's volume, plus padded bits, minus B-Mode's headroom
+(as many dB as its lift) and whatever clip guard is holding back. While an effect is on, each stage is
 listed. Crossfeed has its own row: it leaves centred sound alone and turns sound panned to
 one side down by 2.5 dB (light), 3.5 dB (medium) or 4.1 dB (strong). **Player asked** is the
 level the site's player tried to set: your slider and any normalization.
@@ -63,8 +63,8 @@ level the site's player tried to set: your slider and any normalization.
   scale by a limiter, which is audible when it works hard. Either way, gain above 0 dB
   can damage speakers, headphones and hearing.
   It is never saved and returns to 0 dB on every page load.
-- **B-Mode lowers the overall level by 12 dB** so the bass lift has room below full
-  scale. Turn your amp up to compensate, and back down before switching it off.
+- **B-Mode lowers the overall level by as much as it lifts** (12 dB for the presets) so
+  the bass lift has room below full scale. A cut lowers nothing. Turn your amp up to compensate, and back down before switching it off.
 - **In Safari the experimental audio features have no effect on YouTube or Spotify.**
   Safari plays streamed video itself and passes no audio to the Web Audio engine (WebKit
   bugs 266922 and 256445), so padded bits, crossfeed, B-Mode and clip guard cannot change
@@ -135,7 +135,8 @@ The following work informed the design:
   and Jan Meier, and Boris Mikhaylov's bs2b library, which documents their cutoff and
   feed levels. The Light, Medium and Strong settings follow those published levels.
 - **B-Mode** is a gentle first-order bass shelf of the kind found on high-end headphone
-  amplifiers: a lift reaching 12 dB at 10, 20 or 40 Hz.
+  amplifiers: a lift reaching 12 dB at 10, 20 or 40 Hz, or a custom shelf from a 12 dB
+  cut to a 12 dB lift anywhere from 5 to 500 Hz.
 - Developed with the assistance of Claude, by Anthropic.
 
 YouTube and Spotify are trademarks of their respective owners. This project is not

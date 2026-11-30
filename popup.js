@@ -8,7 +8,7 @@ const api = globalThis.browser || globalThis.chrome;
 const DEFAULTS = {
   audioCodec: 'auto', videoCodec: 'auto',
   trueVolume: false, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
-  speed: 1, pitchCorrection: true, unity: false, crossfeed: 'off', beef: 'off', guardMode: 'limiter', audioPath: 'tap',
+  speed: 1, pitchCorrection: true, unity: false, crossfeed: 'off', beef: 'off', beefDb: '12', beefHz: '20', guardMode: 'limiter', audioPath: 'tap',
   outputId: '', outputLabel: ''
 };
 const settings = { ...DEFAULTS };
@@ -46,7 +46,7 @@ function showSwitches() {
   for (const key of ['attenuation', 'experimental']) {
     const section = document.querySelector('section[data-group="' + key + '"]');
     section.classList.toggle('superseded', purist);
-    for (const control of section.querySelectorAll('button, input, select')) control.disabled = purist;
+    for (const control of section.querySelectorAll('button, input, select')) if (!control.closest('.beef')) control.disabled = purist;
   }
   speedRange.disabled = !!settings.unity;
   el('speedZone').classList.toggle('off', !!settings.unity);
@@ -359,24 +359,6 @@ for (const button of presets) {
   button.addEventListener('click', () => setSpeed(Number(button.dataset.speed)));
 }
 
-// Scroll over the speed readout or the slider to change the speed: up is
-// faster, down is slower, 0.05x per notch. Trackpads send many small
-// movements, so they are added up until they amount to one notch.
-let wheelTravel = 0;
-function onSpeedWheel(event) {
-  event.preventDefault();
-  if (settings.unity) return;
-  const delta = event.deltaMode === 1 ? event.deltaY * 40 : event.deltaY;
-  if (delta * wheelTravel < 0) wheelTravel = 0; // changed direction: start counting afresh
-  wheelTravel += delta;
-  const notches = Math.trunc(wheelTravel / 40);
-  if (!notches) return;
-  wheelTravel -= notches * 40;
-  setSpeed((Number(settings.speed) || 1) - notches * 0.05);
-}
-for (const zone of [el('speedZone'), speedRange]) {
-  zone.addEventListener('wheel', onSpeedWheel, { passive: false });
-}
 
 // The speed can also change on the page while the popup is open.
 api.storage.onChanged.addListener((changes, area) => {
@@ -527,26 +509,245 @@ function showFeedStatus(status) {
   else say('feedNote', 'Crossfeed is on, for headphones.', 'good');
 }
 
-// B-Mode: a bass shelf.
-const beefSelect = el('beef');
-const BEEF_NAMES = { 10: '10 Hz', 20: '20 Hz', 40: '40 Hz' };
-function showBeef() {
-  beefSelect.value = BEEF_NAMES[settings.beef] ? String(settings.beef) : 'off';
+// B-Mode: a bass shelf, drawn as a graph. Off, 10, 20 and 40 Hz are fixed presets
+// at +12 dB; dragging the axis lenses or the point makes a custom shelf of any whole
+// Hz from 5 to 500 (red past 100, where it reaches beyond the bass) and any amount from a 12 dB cut to a 12 dB lift.
+// settings.beef is the Hz in use or 'off'; settings.beefDb the amount;
+// settings.beefHz remembers the Hz while B-Mode is off.
+const beefBox = el('beefBox');
+const beefGraph = el('beefGraph');
+const beefButtons = Array.from(document.querySelectorAll('[data-beef]'));
+const BEEF_PRESETS = [10, 20, 40];
+const BEEF_HZ = [5, 500];
+const BEEF_BASS_TOP = 100; // past this the shelf reaches into the mids: drawn red
+const BEEF_DB = [-12, 12];
+const beefHz = v => (Number.isInteger(Number(v)) && v >= 5 && v <= 500 ? Number(v) : 0); // 0 means off
+const beefDb = () => { const db = Number(settings.beefDb); return Number.isInteger(db) && db >= -12 && db <= 12 ? db : 12; };
+const signedDbText = db => (db > 0 ? '+' : db < 0 ? MINUS : '') + Math.abs(db) + ' dB';
+const beefName = v => (beefHz(v) ? signedDbText(beefDb()) + ' at ' + beefHz(v) + ' Hz' : '');
+// The lift of page.js's beefShelf at f Hz, in dB: `db` at hz, levelling off 2 dB further. Keep in step with page.js.
+function beefLiftDb(hz, f, db) {
+  if (!db) return 0;
+  const amount = Math.abs(db), top2 = Math.pow(10, (amount + 2) / 10), at = Math.pow(10, amount / 10);
+  const pole2 = hz * hz * (at - 1) / (top2 - at);
+  return Math.sign(db) * 10 * Math.log10((top2 * pole2 + f * f) / (pole2 + f * f));
 }
-beefSelect.addEventListener('change', async () => {
-  settings.beef = beefSelect.value;
+// Graph: 5 Hz to 1 kHz on a log scale across, -15 to +15 dB up. The axis labels are the sliders:
+// a lens rides the Hz row (ly) and the dB column (lx), magnifying the value it sits on.
+const G = { x0: 46, x1: 296, yt: 8, yb: 160, fLo: 5, fHi: 1000, dbHi: 15, dbLo: -15, lx: 21, ly: 180 };
+const gx = f => G.x0 + (G.x1 - G.x0) * Math.log(f / G.fLo) / Math.log(G.fHi / G.fLo);
+const gy = db => G.yt + (G.yb - G.yt) * (G.dbHi - db) / (G.dbHi - G.dbLo);
+const fAt = x => G.fLo * Math.pow(G.fHi / G.fLo, (x - G.x0) / (G.x1 - G.x0));
+const dbAt = y => G.dbHi - (y - G.yt) * (G.dbHi - G.dbLo) / (G.yb - G.yt);
+const clampTo = (v, [lo, hi]) => Math.min(hi, Math.max(lo, Math.round(v)));
+// Purist draws everything sinking to flat: beefScale runs 1 -> 0 as it comes on.
+let beefScale = settings.unity ? 0 : 1;
+let beefShownPurist = null;
+let beefAnim = 0;
+let beefDrag = null;
+let beefHover = 0;
+let beefFocus = null;
+let leftPurist = false;
+
+function beefState() {
+  const on = beefHz(settings.beef);
+  const hz = on || beefHz(settings.beefHz) || 20;
+  const db = beefDb();
+  return { on: !!on, hz, db, custom: db !== 12 || !BEEF_PRESETS.includes(hz) };
+}
+
+function drawBeef() {
+  const { on, hz, db, custom } = beefState();
+  const purist = !!settings.unity;
+  beefBox.classList.toggle('purist', purist);
+  beefBox.classList.toggle('cut', on && db < 0);
+  beefBox.classList.toggle('high', on && hz > BEEF_BASS_TOP);
+  for (const button of beefButtons) {
+    const v = button.dataset.beef;
+    button.setAttribute('aria-pressed', String(v === 'off' ? !on : on && !custom && hz === Number(v)));
+    button.classList.toggle('hov', beefHover === Number(v));
+  }
+  const NS = 'http://www.w3.org/2000/svg';
+  const add = (parent, tag, attrs, text) => {
+    const node = document.createElementNS(NS, tag);
+    for (const k in attrs) node.setAttribute(k, attrs[k]);
+    if (text != null) node.textContent = text;
+    return parent.appendChild(node);
+  };
+  const refocus = beefFocus && beefGraph.contains(document.activeElement);
+  beefGraph.replaceChildren();
+  const shown = db * beefScale;
+  const x = gx(hz), y = gy(shown), accent = on ? 'var(--acc)' : 'var(--soft)';
+  // Labels near a lens fade out, so the lens has the spot to itself.
+  const fade = (dist, near, far) => (dist < near ? 0 : Math.min(1, dist / far));
+  for (const f of [10, 20, 40, 100, 200, 500, 1000]) {
+    add(beefGraph, 'line', { x1: gx(f), x2: gx(f), y1: G.yt, y2: G.yb, stroke: 'var(--groove)' });
+    add(beefGraph, 'text', { x: gx(f), y: G.ly + 4, 'text-anchor': 'middle', opacity: fade(Math.abs(gx(f) - x), 24, 56) }, f >= 1000 ? '1k' : f);
+  }
+  for (const d of [-12, -6, 0, 6, 12]) {
+    add(beefGraph, 'line', { x1: G.x0, x2: G.x1, y1: gy(d), y2: gy(d), stroke: d ? 'var(--groove)' : 'var(--soft)', 'stroke-opacity': d ? 1 : 0.5 });
+    add(beefGraph, 'text', { x: G.lx, y: gy(d) + 4, 'text-anchor': 'middle', opacity: fade(Math.abs(gy(d) - y), 20, 46) }, d ? (d > 0 ? '+' : MINUS) + Math.abs(d) : '0');
+  }
+  // Past 100 Hz the shelf reaches beyond the bass: marked red along the bottom, only once the shelf is there.
+  if (hz > BEEF_BASS_TOP) add(beefGraph, 'line', { x1: gx(BEEF_BASS_TOP), x2: gx(BEEF_HZ[1]), y1: G.yb, y2: G.yb, stroke: 'var(--alarm)', 'stroke-width': 2, 'stroke-opacity': 0.5 });
+  const path = (h, d, s) => {
+    let p = '';
+    for (let i = 0; i <= 80; i++) {
+      const f = G.fLo * Math.pow(G.fHi / G.fLo, i / 80);
+      p += (i ? 'L' : 'M') + gx(f).toFixed(1) + ' ' + gy(beefLiftDb(h, f, d) * s).toFixed(1);
+    }
+    return p;
+  };
+  // While bypassed, a faint outline keeps the saved shelf in view.
+  if (on && beefScale < 1) {
+    add(beefGraph, 'path', { d: path(hz, db, 1), fill: 'none', stroke: 'var(--acc)', 'stroke-width': 1, 'stroke-dasharray': '2 4', opacity: (1 - beefScale) * 0.5, 'pointer-events': 'none' });
+  }
+  const curve = (h, d, lit, dashed, pick) => {
+    const p = path(h, d, beefScale);
+    const hit = add(beefGraph, 'path', { class: 'hit', d: p });
+    hit.addEventListener('click', pick);
+    if (!dashed) {
+      hit.addEventListener('mouseenter', () => { beefHover = h; drawBeef(); });
+      hit.addEventListener('mouseleave', () => { beefHover = 0; drawBeef(); });
+    }
+    const colour = lit ? 'var(--acc)' : h === beefHover && !dashed ? 'var(--ink)' : 'var(--soft)';
+    add(beefGraph, 'path', { d: p, fill: 'none', 'pointer-events': 'none', stroke: colour,
+      'stroke-opacity': lit || h === beefHover ? 1 : 0.55, 'stroke-width': lit ? 2.5 : 1.5, 'stroke-dasharray': dashed ? '4 3' : '' });
+  };
+  // The three presets always; the custom shelf too when it is in use. The lit curve goes on top.
+  const lit = on && !custom ? hz : 0;
+  for (const p of [...BEEF_PRESETS.filter(h => h !== lit), ...BEEF_PRESETS.filter(h => h === lit)]) {
+    curve(p, 12, p === lit, false, () => pickBeef(p));
+  }
+  if (custom) curve(hz, db, on, true, () => setBeef(hz, db, true));
+
+  const guide = { stroke: accent, 'stroke-dasharray': '2 3', 'stroke-opacity': 0.6, 'pointer-events': 'none' };
+  add(beefGraph, 'line', { x1: x, x2: x, y1: y, y2: G.ly - 17, ...guide });
+  add(beefGraph, 'line', { x1: G.lx + 18, x2: x, y1: y, y2: y, ...guide });
+
+  const dot = add(beefGraph, 'circle', { cx: x, cy: y, r: beefDrag === 'dot' ? 7 : 5.5, fill: accent, stroke: 'var(--paper)', 'stroke-width': 2, style: 'cursor: move' });
+  dot.addEventListener('pointerdown', e => startDrag(e, 'dot', q => setBeef(fAt(q.x), dbAt(q.y), false)));
+
+  // A lens: a ring on the axis that magnifies the value under it. Drag it, or focus it and use the arrows.
+  const lens = (id, cx, cy, value, unit, cursor, name, range, now, move, step) => {
+    const t = add(beefGraph, 'g', { class: 'thumb' + (beefDrag === id ? ' drag' : ''), tabindex: 0, role: 'slider', 'data-id': id,
+      'aria-label': name, 'aria-valuemin': range[0], 'aria-valuemax': range[1], 'aria-valuenow': now, 'aria-valuetext': value + ' ' + unit, style: 'cursor: ' + cursor });
+    add(t, 'circle', { cx, cy, r: 17, fill: 'var(--paper)', stroke: accent, 'stroke-width': 1.5 });
+    add(t, 'circle', { cx, cy, r: 14, fill: 'none', stroke: 'var(--groove)' });
+    add(t, 'text', { x: cx, y: cy + 3, 'text-anchor': 'middle', style: 'font-size: 14px; fill: ' + accent }, value);
+    add(t, 'text', { x: cx, y: cy + 12, 'text-anchor': 'middle', style: 'font-size: 8px; font-weight: 400; fill: var(--soft)' }, unit);
+    t.addEventListener('pointerdown', e => startDrag(e, id, move));
+    t.addEventListener('focus', () => { beefFocus = id; });
+    t.addEventListener('keydown', e => {
+      const s = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+      if (!s) return;
+      e.preventDefault();
+      beefFocus = id;
+      step(s * (e.shiftKey ? 5 : 1));
+    });
+  };
+  lens('hz', x, G.ly, String(hz), 'Hz', 'ew-resize', 'B-Mode frequency', BEEF_HZ, hz,
+    q => setBeef(fAt(q.x), db, false), s => setBeef(hz + s, db, true));
+  const dbShown = Math.round(shown);
+  lens('db', G.lx, y, dbShown ? (dbShown > 0 ? '+' : MINUS) + Math.abs(dbShown) : '0', 'dB', 'ns-resize', 'B-Mode amount', BEEF_DB, db,
+    q => setBeef(hz, dbAt(q.y), false), s => setBeef(hz, db + s, true));
+  if (refocus) {
+    const t = beefGraph.querySelector('[data-id="' + beefFocus + '"]');
+    if (t) t.focus({ preventScroll: true });
+  }
+}
+
+function startDrag(e, id, move) {
+  e.preventDefault();
+  beefDrag = id;
+  beefFocus = id === 'dot' ? null : id;
+  beefGraph.setPointerCapture(e.pointerId);
+  const at = ev => new DOMPoint(ev.clientX, ev.clientY).matrixTransform(beefGraph.getScreenCTM().inverse());
+  beefGraph.onpointermove = ev => move(at(ev));
+  move(at(e));
+}
+// Dragging only redraws; the setting is saved and sent once, on letting go.
+beefGraph.addEventListener('pointerup', () => {
+  if (!beefDrag) return;
+  beefDrag = null;
+  beefGraph.onpointermove = null;
+  saveBeef();
+});
+
+function animateBeef(to) {
+  cancelAnimationFrame(beefAnim);
+  const from = beefScale, t0 = performance.now();
+  const step = t => {
+    const p = Math.min(1, (t - t0) / 450);
+    beefScale = from + (to - from) * (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
+    drawBeef();
+    if (p < 1) beefAnim = requestAnimationFrame(step);
+  };
+  beefAnim = requestAnimationFrame(step);
+}
+
+function showBeef() {
+  const purist = !!settings.unity;
+  if (beefShownPurist !== null && beefShownPurist !== purist) animateBeef(purist ? 0 : 1);
+  else if (beefShownPurist === null) beefScale = purist ? 0 : 1;
+  if (purist) leftPurist = false;
+  beefShownPurist = purist;
+  if (!beefDrag) drawBeef();
+}
+
+// Changing B-Mode while Purist is on switches Purist off and uses the new shelf.
+function leavePurist(instant) {
+  if (!settings.unity) return;
+  settings.unity = false;
+  leftPurist = true;
+  setTimeout(() => { leftPurist = false; }, 4000); // the note says so briefly, then just the shelf
+  beefShownPurist = false;
+  if (instant) { cancelAnimationFrame(beefAnim); beefScale = 1; } else animateBeef(1);
+  showSwitches();
+}
+async function saveBeef() {
   try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
   render(await ask({ type: 'yta-apply', settings }));
-});
+}
+function setBeef(hz, db, save) {
+  hz = clampTo(hz, BEEF_HZ);
+  settings.beef = settings.beefHz = String(hz);
+  settings.beefDb = String(clampTo(db, BEEF_DB));
+  leavePurist(!save);
+  drawBeef();
+  if (save) saveBeef();
+}
+function pickBeef(hz) {
+  setBeef(hz, 12, true);
+}
+for (const button of beefButtons) {
+  const v = button.dataset.beef;
+  button.addEventListener('click', () => {
+    if (v !== 'off') return pickBeef(Number(v));
+    settings.beef = 'off'; // keeps beefHz and beefDb for next time; Purist is left as it is
+    drawBeef();
+    saveBeef();
+  });
+  if (v === 'off') continue;
+  button.addEventListener('mouseenter', () => { beefHover = Number(v); drawBeef(); });
+  button.addEventListener('mouseleave', () => { beefHover = 0; drawBeef(); });
+}
 
 function showBeefStatus(status) {
   showBeef();
-  const on = !!BEEF_NAMES[settings.beef];
-  if (!on) say('beefNote', '');
-  else if (settings.unity) say('beefNote', 'Purist is on: B-Mode is off.');
+  const { on, db } = beefState();
+  const what = beefName(settings.beef);
+  if (!on) say('beefNote', 'Off');
+  else if (settings.unity) say('beefNote', 'Bypassed by Purist', 'on');
   else if (status.padCan === false) say('beefNote', 'This browser has no audio engine to do this with.');
   else if (!status.padOn) say('beefNote', 'Click the video once to start it. Browsers hold new audio processing until you touch the page.', 'bad');
-  else say('beefNote', 'B-Mode is on: +12 dB at ' + BEEF_NAMES[settings.beef] + ', overall level down ' + (status.beefRoom || 12) + ' dB.', 'good');
+  else {
+    const lead = leftPurist ? 'Purist off · ' : '';
+    if (!db) say('beefNote', lead + 'Flat', 'on');
+    else if (beefHz(settings.beef) > BEEF_BASS_TOP) say('beefNote', lead + what + ' · past the bass', 'on');
+    else if (db < 0) say('beefNote', lead + what + ' · bass cut', 'on');
+    else say('beefNote', lead + what + ' · level ' + MINUS + (status.beefRoom || db) + ' dB', 'on');
+  }
 }
 
 // Clip guard: which kind, whether it is doing anything, and how much.
@@ -565,7 +766,7 @@ function showGuardStatus(status) {
   showGuard();
   const minus = '\u2212';
   const mode = GUARD_NAMES[settings.guardMode] ? settings.guardMode : 'limiter';
-  const beef = !!BEEF_NAMES[settings.beef];
+  const beef = !!beefHz(settings.beef);
   const canClip = padDb > 0 || beef;
   if (settings.unity) say('guardNote', '');
   else if (mode === 'off') say('guardNote', canClip ? 'Off: peaks past full scale will clip.' : '', 'bad');
@@ -637,7 +838,7 @@ function showPathStatus(status) {
       // Nothing in this section is being applied, whatever the controls say.
       if (padDb > 0) say('padNote', 'Not applied: Rebuild has stopped, so the video is playing its own sound. See Audio path below.', 'bad');
       if (FEED_NAMES[settings.crossfeed]) say('feedNote', 'Not applied: Rebuild has stopped. See Audio path below.', 'bad');
-      if (BEEF_NAMES[settings.beef]) say('beefNote', 'Not applied: Rebuild has stopped. See Audio path below.', 'bad');
+      if (beefHz(settings.beef)) say('beefNote', 'Not applied: Rebuild has stopped. See Audio path below.', 'bad');
     }
     else if (figures.state === 'standing by') note = 'Nothing to process, so the video plays its own sound.';
   } else {
@@ -655,7 +856,7 @@ function showPathStatus(status) {
 
 // Plain facts about the audio engine, for when something here has no effect.
 function showEngineStatus(status) {
-  const wanted = padDb > 0 || !!FEED_NAMES[settings.crossfeed] || !!BEEF_NAMES[settings.beef];
+  const wanted = padDb > 0 || !!FEED_NAMES[settings.crossfeed] || !!beefHz(settings.beef);
   if (status.padDeaf) {
     // Replace the per-control notes: none of them can be true here.
     for (const id of ['padNote', 'feedNote', 'beefNote', 'guardNote']) say(id, '');
@@ -789,7 +990,7 @@ const iconPaths = name => (name === 'default'
   : { 16: 'icons/state-' + name + '-16.png', 32: 'icons/state-' + name + '-32.png', 48: 'icons/state-' + name + '-48.png' });
 function iconState(pad) {
   if (settings.unity) return 'green';
-  return settings.trueVolume || FEED_NAMES[settings.crossfeed] || BEEF_NAMES[settings.beef] || pad > 0 ? 'blue' : 'default';
+  return settings.trueVolume || FEED_NAMES[settings.crossfeed] || beefHz(settings.beef) || pad > 0 ? 'blue' : 'default';
 }
 let painted = '';
 let tabPainted = false;
@@ -822,11 +1023,9 @@ function updatePeeks() {
   el('peek-codec').textContent = formats.join(' / ');
   const chosen = outputSelect.options[outputSelect.selectedIndex];
   el('peek-output').textContent = chosen ? chosen.textContent : '';
-  const shown = ['showCodec', 'showAttenuation', 'showSpeed', 'showBuffer'].filter(key => settings[key]).length;
-  el('peek-display').textContent = shown ? shown + ' of 4' : 'off';
   el('peek-experimental').textContent = settings.unity ? 'off · purist'
     : [padDb > 0 ? '+' + padDb + ' dB' : '', FEED_NAMES[settings.crossfeed] ? 'crossfeed' : '',
-      BEEF_NAMES[settings.beef] ? 'B-Mode ' + BEEF_NAMES[settings.beef] : '',
+      beefHz(settings.beef) ? 'B-Mode ' + beefName(settings.beef) : '',
       speed !== 1 ? times(speed) + (settings.pitchCorrection ? '' : ' pitch free') : ''].filter(Boolean).join(' · ');
 }
 

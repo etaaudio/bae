@@ -4,6 +4,26 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 3.7 (2026-11-30)
+
+### Changed
+- **B-Mode is a graph.** The predicted shelf is drawn, with Off, 10, 20 and 40 Hz as
+  toggles (the presets stay +12 dB). Click a curve to pick it, or drag the lenses on
+  the Hz and dB axes, or the point, for your own shelf: 5 to 500 Hz, from a 12 dB lift to a 12 dB cut. A cut is
+  amber and needs no headroom; past 100 Hz the shelf is red. A lift's headroom now
+  matches its amount, so a +6 dB shelf costs 6 dB, not 12.
+- **B-Mode under Purist** draws itself flat and blue to show it is bypassed. Changing
+  B-Mode while Purist is on switches Purist off and plays the new shelf.
+- **On-player display** settings moved into Customize.
+
+### Known issues
+- **Safari:** like the other experimental audio features, B-Mode can only reach YouTube's
+  sound through Audio path: Rebuild, which is still untested; on Spotify it has no effect.
+
+### Removed
+- Scrolling over the speed readout or slider no longer changes the speed: it caught the
+  scroll meant for the panel. Use the slider or the presets.
+
 ## 3.6.1 (2026-11-29)
 
 ### Changed
