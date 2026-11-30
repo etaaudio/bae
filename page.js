@@ -15,7 +15,7 @@
   const ext = globalThis.browser || globalThis.chrome;
   if (ext && ext.runtime && ext.runtime.id) return;
   if (window.__baePage) return;
-  window.__baePage = true; // Lyte 1.7+ sees this and stands by, in either load order
+  window.__baePage = true; // Lyte 4.0+ sees this and stands by, in either load order
   window.__ytaPage = true; // Lyte 1.6 and older stand down on this if BAE loads first
 
   /* ------------------------------ settings ------------------------------ */
