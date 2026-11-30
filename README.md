@@ -12,6 +12,8 @@ One folder runs in Safari, Chrome and Firefox.
   <img src="screenshots/true-level.png" width="49%" alt="Attenuation: the true output level, with each effect's share listed">
   <img src="screenshots/purist.png" width="49%" alt="Purist on: the card turns green, full digital level, nothing processed">
   <img src="screenshots/codec-speed.png" width="49%" alt="Experimental: padded bits, crossfeed, B-Mode, clip guard and speed">
+  <img src="screenshots/bass.png" width="49%" alt="B-Mode: the bass shelf drawn as a graph, with the 20 Hz preset lit">
+  <img src="screenshots/bass-cut.png" width="49%" alt="B-Mode: a custom 6 dB bass cut at 60 Hz, shown in amber, set with the lenses on the axes">
 </p>
 
 ## What it does
