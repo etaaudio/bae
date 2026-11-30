@@ -22,7 +22,7 @@
   const DEFAULTS = {
     audioCodec: 'auto', videoCodec: 'auto',
     trueVolume: false, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
-    speed: 1, pitchCorrection: true, unity: false, crossfeed: 'off', beef: 'off', guardMode: 'limiter', audioPath: 'tap',
+    speed: 1, pitchCorrection: true, unity: false, crossfeed: 'off', beef: 'off', beefDb: '12', guardMode: 'limiter', audioPath: 'tap',
     outputId: '', outputLabel: ''
   };
   // setting -> attribute / localStorage name read by page.js
@@ -53,7 +53,8 @@
     ['audioCodec', 'yta-audio', /^[a-z0-9.-]{1,16}$/], // any codec family id
     ['videoCodec', 'yta-video', /^[a-z0-9.-]{1,16}$/],
     ['crossfeed', 'yta-xfeed', ['light', 'medium', 'strong']],
-    ['beef', 'yta-beef', ['10', '20', '40']],
+    ['beef', 'yta-beef', /^\d{1,3}$/], // the Hz; page.js keeps it to 5-500
+    ['beefDb', 'yta-beefdb', /^-?\d{1,2}$/], // the shelf's amount; page.js keeps it to -12..12
     ['audioPath', 'yta-path', ['capture', 'rebuild']],
     ['guardMode', 'yta-guardmode', ['off', 'cap']]
   ];
