@@ -3,7 +3,7 @@
 B-audio Enhancer. A browser extension for people who care how YouTube and Spotify's web player sound.
 One folder runs in Safari, Chrome and Firefox.
 
-[**Add to Chrome**](https://chromewebstore.google.com/detail/bae/adcedldohenmfnfdpfnmdcplfipfigbe) · [Downloads](https://github.com/etaaudio/bae/releases/latest) · [bestaudioenhancer.com](https://bestaudioenhancer.com)
+[**Add to Chrome**](https://chromewebstore.google.com/detail/bae/adcedldohenmfnfdpfnmdcplfipfigbe) · [Downloads](https://github.com/etaaudio/bae/releases/latest) · [Changelog](CHANGELOG.md) · [bestaudioenhancer.com](https://bestaudioenhancer.com)
 
 ![BAE: hear the web the way it was mastered](screenshots/marquee.png)
 
@@ -105,6 +105,13 @@ The extension collects no data and makes no network requests. It has no dependen
 
 Tested in simulation; real-browser testing is in progress. Expect rough edges,
 especially on Spotify and in the experimental section.
+
+## Releasing
+
+Set `"version"` in `manifest.json` and add a section for it at the top of
+[CHANGELOG.md](CHANGELOG.md), commit, then `git tag v3.6 && git push && git push origin v3.6`.
+GitHub builds the three packages and attaches them to a Release, with that changelog
+section as its notes. The release fails if the section is missing.
 
 ## Credits
 
