@@ -1,0 +1,109 @@
+# Changelog
+
+Every BAE release in this repository, newest first. Each version has packages for
+Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
+page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
+
+## 3.5 (2026-11-29)
+
+### Changed
+- **Asks only for YouTube and Spotify at install.** On any other site the popup shows
+  **Turn on for this site**, which asks the browser for that one site, then reloads
+  the tab with BAE running.
+- The privacy policy uses Lyte's new name and says BAE runs on other sites only after
+  you turn them on.
+
+### Upgrading
+- If you updated from 3.3 or 3.4, which ran on every site, you keep every site.
+
+### Permissions
+- Adds `scripting`, to run BAE on the sites you turn on, and `activeTab`, so the popup
+  can see which site the current tab is on. Sites other than YouTube and Spotify are
+  now optional, and granted one at a time.
+
+## 3.4 (2026-11-27)
+
+### Added
+- The readout reads MP3 files (skipping the ID3 tag).
+- When a player streams where the page can't see (a worker or another frame), the
+  readout names the codec if only one is possible, marks it as likely, and measures
+  the bit rate.
+- The readout says where its figures came from: the stream, an HLS playlist, a file,
+  or a best guess.
+
+## 3.3.2 (2026-11-27)
+
+### Changed
+- BAE and Lyte share one privacy policy, the same text as
+  [bestaudioenhancer.com/privacy](https://bestaudioenhancer.com/privacy).
+
+## 3.3.1 (2026-11-27)
+
+### Fixed
+- The package now ships the updated privacy policy, which describes the one request
+  BAE makes for the readout: fetching the start of the file or playlist the page is
+  already playing, to read its format.
+
+## 3.3 (2026-11-27)
+
+### Added
+- **Sample rate and bit depth.** The readout shows the codec, bit rate, sample rate
+  and bit depth of the stream playing now. It reads them from the MP4 or WebM header
+  segments, or from the first 64 KB of a plain file. Bit depth is shown for lossless
+  codecs (FLAC, ALAC) only.
+- **HLS streams.** In Safari, which plays `.m3u8` playlists itself, BAE reads the
+  playlist and picks the version nearest the measured bit rate. Any player whose
+  segments can't be seen still gets a measured bit rate.
+- **Codec choice on every site.** The menus list every codec the site offers and the
+  browser plays, found by watching the player and asking the browser directly, not
+  from a fixed list. Any of them can be forced, and codecs the site didn't offer are
+  marked (Force).
+
+### Changed
+- BAE runs on every site, so its settings apply in every tab. (3.5 narrowed this to
+  YouTube and Spotify plus sites you turn on.)
+
+### Permissions
+- Host access widened from YouTube and Spotify to all sites.
+
+## 3.2 (2026-11-26)
+
+### Changed
+- Padded bits is capped at +20 dB, down from +30 dB.
+
+### Removed
+- Scrolling over padded bits no longer changes the gain. Use the slider.
+
+### Fixed
+- The Safari app is ad-hoc signed, so Safari can load it with
+  Develop > Allow Unsigned Extensions.
+
+## 3.1 (2026-11-26)
+
+### Changed
+- Separate packages for Chrome, Firefox and Safari, each with only the manifest keys
+  that browser uses, so none of them warns about the others'.
+
+### Fixed
+- The Safari app and its extension now have matching bundle IDs.
+
+## 3.0 (2026-11-26)
+
+First release in this repository. What BAE does:
+
+- **Purist:** full digital level with the player's volume slider ignored,
+  normalization bypassed, speed at 1x, pitch untouched, and no added gain, crossfeed
+  or bass lift. Set your listening level on your amp or DAC.
+- **Codec choice:** audio (Auto, AAC, Opus) and video (Auto, H.264, VP9, AV1) on
+  YouTube.
+- **Codec readout** on YouTube and Spotify.
+- **Speed** from 0.25x to 3x, with or without pitch correction, from the popup or with
+  Option (Alt) + scroll, Up, Down, and 0 to reset.
+- **Output device:** send audio to a chosen device, such as a USB DAC, where the
+  browser allows it.
+- **Experimental:** padded bits (gain above 0 dB, up to +30 dB), crossfeed for
+  headphones, B-Mode (a bass shelf, +12 dB at 10, 20 or 40 Hz), clip guard, and
+  alternative audio paths for browsers that don't pass audio to extensions.
+- A toolbar icon that turns green for Purist and blue while an effect is on.
+- New extension icons. Site names removed from the description and privacy policy.
+- Packages built from version tags instead of committed to the repository.
