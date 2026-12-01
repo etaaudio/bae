@@ -26,7 +26,7 @@
     const feed = ['light', 'medium', 'strong', 'custom'].includes(settings.crossfeed);
     const beef = Number(settings.beef) >= 5 && Number(settings.beef) <= 500 && Number(settings.beefDb) !== 0;
     const conv = settings.convOn && !!settings.irName;
-    const tube = ['300b-amp', 'we-300b'].includes(settings.tube);
+    const tube = settings.tube === '300b';
     return settings.trueVolume || feed || beef || conv || tube ? 'blue' : 'default';
   }
 

@@ -7,13 +7,13 @@
 <script src="../tube.js"></script>
 <script>
 const RATE = 48000;
-// 1 s of a 1 kHz sine at `dbfs` through gain(drive) -> curve -> gain(1/drive): H1..H5 in dBc.
+// 1 s of a 1 kHz sine at `dbfs` through gain(drive / span) -> curve -> gain(1/drive), as page.js does: level change and H2, H3 in dBc.
 async function harmonics(name, dbfs, driveDb) {
   const ctx = new OfflineAudioContext(1, RATE, RATE);
   const osc = ctx.createOscillator();
   osc.frequency.value = 1000;
   const level = ctx.createGain(); level.gain.value = Math.pow(10, dbfs / 20);
-  const drive = ctx.createGain(); drive.gain.value = Math.pow(10, driveDb / 20);
+  const drive = ctx.createGain(); drive.gain.value = Math.pow(10, driveDb / 20) / TUBE_SPAN;
   const shaper = ctx.createWaveShaper(); shaper.curve = new Float32Array(TUBE_CURVES[name]); shaper.oversample = '4x';
   const makeup = ctx.createGain(); makeup.gain.value = Math.pow(10, -driveDb / 20);
   osc.connect(level).connect(drive).connect(shaper).connect(makeup).connect(ctx.destination);
@@ -33,7 +33,7 @@ async function latency() {
   const ctx = new OfflineAudioContext(1, 256, RATE);
   const b = ctx.createBuffer(1, 256, RATE); b.getChannelData(0)[0] = 0.5;
   const src = ctx.createBufferSource(); src.buffer = b;
-  const shaper = ctx.createWaveShaper(); shaper.curve = new Float32Array(TUBE_CURVES['we-300b']); shaper.oversample = '4x';
+  const shaper = ctx.createWaveShaper(); shaper.curve = new Float32Array(TUBE_CURVES['300b']); shaper.oversample = '4x';
   src.connect(shaper).connect(ctx.destination); src.start();
   const y = (await ctx.startRendering()).getChannelData(0);
   let peak = 0;
@@ -47,17 +47,20 @@ async function latency() {
     lines.push((ok ? 'ok   ' : 'FAIL ') + what + ': ' + got.toFixed(1) + ' (want ' + want + ' ±' + tol + ')');
     if (!ok) fails.push(what);
   };
-  // The measured figures the curves were built to (see tube.js).
-  let r = await harmonics('300b-amp', 0, 0);
-  check('300b-amp 0 dBFS H2', r.h[0], -73.7, 1); check('300b-amp 0 dBFS H3', r.h[1], -83.6, 1.5);
-  r = await harmonics('we-300b', 0, 0);
-  check('we-300b 0 dBFS H2', r.h[0], -39.8, 1); check('we-300b 0 dBFS H3', r.h[1], -57.6, 1.5);
-  r = await harmonics('we-300b', -6, 0);
-  check('we-300b -6 dBFS H2', r.h[0], -46, 1.5); check('we-300b -6 dBFS H3', r.h[1], -71, 2);
-  check('we-300b -6 dBFS level change', r.level, 0, 0.3);
+  // The certificate figures the curve was built to (see tube.js): full level is grid to 0 V.
+  let r = await harmonics('300b', 0, 0);
+  check('300b 0 dBFS H2', r.h[0], -39.8, 1); check('300b 0 dBFS H3', r.h[1], -57.6, 1.5);
+  const atFull = r.h[1] - r.h[0];
+  r = await harmonics('300b', -6, 0);
+  check('300b -6 dBFS H2', r.h[0], -46, 1.5); check('300b -6 dBFS H3', r.h[1], -71, 2);
+  check('300b -6 dBFS level change', r.level, 0, 0.3);
   // Drive: +6 dB into the curve with 6 dB taken back after is the 0 dBFS figure at -6 dBFS, same level.
-  r = await harmonics('we-300b', -6, 6);
-  check('we-300b -6 dBFS, drive +6, H2', r.h[0], -39.8, 1); check('we-300b -6 dBFS, drive +6, level change', r.level, 0, 0.5);
+  r = await harmonics('300b', -6, 6);
+  check('300b -6 dBFS, drive +6, H2', r.h[0], -39.8, 1); check('300b -6 dBFS, drive +6, level change', r.level, 0, 0.5);
+  // Past grid 0 V the odd harmonics take over: at drive +6 a full-level tone swings the grid
+  // to twice its bias, and the 3rd climbs past the 2nd (set by the modelled shoulders in tube.js).
+  r = await harmonics('300b', 0, 6);
+  check('300b 0 dBFS, drive +6, 3rd gains on 2nd (dB)', (r.h[1] - r.h[0]) - atFull, 36, 3);
   lines.push('4x shaper delay: ' + await latency() + ' samples');
   document.getElementById('out').textContent = lines.join('\n') + '\n\n' + (fails.length ? 'FAIL' : 'PASS');
   document.title = fails.length ? 'FAIL' : 'PASS';

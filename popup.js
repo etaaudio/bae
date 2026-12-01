@@ -1184,23 +1184,23 @@ function showConvStatus(status) {
 }
 
 // Tube: a measured 300B curve (tube.js). The note says what it adds: the 2nd
-// and 3rd harmonic of a full-level tone at the drive and mix set, worked out
-// from the same curve page.js uses, and where peaks start to clip.
-const TUBE_NAMES = { '300b-amp': '300B amp', 'we-300b': 'WE 300B' };
-function tubeHarmonics() {
+// and 3rd harmonic of a full-level tone at the drive and mix set, and the odd
+// harmonics against the even ones, worked out from the same curve page.js uses.
+const TUBE_NAMES = { '300b': '300B' };
+function tubeHarmonics() { // [H2..H6] in dB below the tone
   const points = TUBE_CURVES[settings.tube];
   const mix = Number(settings.tubeMix) / 100;
   const drive = Math.pow(10, Number(settings.tubeDrive) / 20);
   const last = points.length - 1;
   const shape = x => { // as the WaveShaperNode does: linear between points, held past the ends
-    const at = Math.min(last, Math.max(0, (x + 1) / 2 * last));
+    const at = Math.min(last, Math.max(0, (x / TUBE_SPAN + 1) / 2 * last));
     const i = Math.min(last - 1, Math.floor(at));
     const y = points[i] + (points[i + 1] - points[i]) * (at - i);
-    return mix * y + (1 - mix) * Math.min(1, Math.max(-1, x));
+    return mix * y + (1 - mix) * Math.min(TUBE_SPAN, Math.max(-TUBE_SPAN, x));
   };
   const N = 1024;
-  const bins = [0, 0, 0];
-  for (let k = 1; k <= 3; k++) {
+  const bins = [];
+  for (let k = 1; k <= 6; k++) {
     let re = 0, im = 0;
     for (let n = 0; n < N; n++) {
       const y = shape(drive * Math.sin(2 * Math.PI * n / N));
@@ -1209,7 +1209,7 @@ function tubeHarmonics() {
     }
     bins[k - 1] = Math.hypot(re, im);
   }
-  return [bins[1], bins[2]].map(b => 20 * Math.log10(Math.max(b, 1e-12) / bins[0]));
+  return bins.slice(1).map(b => 20 * Math.log10(Math.max(b, 1e-12) / bins[0]));
 }
 function showTubeStatus(status) {
   const on = !!TUBE_NAMES[settings.tube];
@@ -1220,9 +1220,13 @@ function showTubeStatus(status) {
   else if (!status.padOn) say('tubeNote', 'Click the video once to start it. Browsers hold new audio processing until you touch the page.', 'bad');
   else if (!status.tubeReady) say('tubeNote', status.padError && /tube/.test(status.padError) ? "Couldn't start the tube: " + status.padError : 'Getting the tube ready...');
   else {
-    const [h2, h3] = tubeHarmonics().map(db => MINUS + Math.round(-db) + ' dB');
+    const h = tubeHarmonics();
+    const power = list => list.reduce((sum, db) => sum + Math.pow(10, db / 10), 0);
+    const oddDb = 10 * Math.log10(power([h[1], h[3]]) / power([h[0], h[2], h[4]]));
+    const dbText = db => (db < 0 ? MINUS : '+') + Math.abs(Math.round(db)) + ' dB';
     const drive = Number(settings.tubeDrive);
-    say('tubeNote', 'At full level: 2nd harmonic ' + h2 + ', 3rd ' + h3 + (drive ? '. Peaks above ' + MINUS + drive + ' dB clip.' : '.'), 'good');
+    say('tubeNote', 'At full level: 2nd harmonic ' + dbText(h[0]) + ', 3rd ' + dbText(h[1]) + ', odd vs even ' + dbText(oddDb) +
+      (drive ? '. Peaks above ' + MINUS + drive + ' dB swing the grid past 0 V.' : '.'), 'good');
   }
 }
 
@@ -1316,6 +1320,7 @@ async function siteAllowed(tab) {
   } catch (_) { /* no tab */ }
   if (!(await siteAllowed(tab))) return;
   try { Object.assign(settings, await api.storage.local.get({ ...DEFAULTS, bypassFull: false })); } catch (_) { /* defaults */ }
+  if (!TUBE_NAMES[settings.tube]) settings.tube = 'off'; // 4.0.6 test builds had two 300B choices
   // The same one-time 3.6 change bridge.js makes: Bypass attenuation now plays at
   // full level, so it starts off for anyone who had the old, slider-following one on.
   if (!settings.bypassFull) {
