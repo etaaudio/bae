@@ -1,0 +1,65 @@
+<!doctype html>
+<!-- Checks the Tube stage's curves in the browser's own WaveShaperNode (4x oversampled).
+     Open this file in Chrome; it prints PASS or FAIL. -->
+<meta charset="utf-8">
+<title>Tube check</title>
+<pre id="out">running...</pre>
+<script src="../tube.js"></script>
+<script>
+const RATE = 48000;
+// 1 s of a 1 kHz sine at `dbfs` through gain(drive) -> curve -> gain(1/drive): H1..H5 in dBc.
+async function harmonics(name, dbfs, driveDb) {
+  const ctx = new OfflineAudioContext(1, RATE, RATE);
+  const osc = ctx.createOscillator();
+  osc.frequency.value = 1000;
+  const level = ctx.createGain(); level.gain.value = Math.pow(10, dbfs / 20);
+  const drive = ctx.createGain(); drive.gain.value = Math.pow(10, driveDb / 20);
+  const shaper = ctx.createWaveShaper(); shaper.curve = new Float32Array(TUBE_CURVES[name]); shaper.oversample = '4x';
+  const makeup = ctx.createGain(); makeup.gain.value = Math.pow(10, -driveDb / 20);
+  osc.connect(level).connect(drive).connect(shaper).connect(makeup).connect(ctx.destination);
+  osc.start();
+  const x = (await ctx.startRendering()).getChannelData(0).subarray(RATE / 4); // skip the start
+  const bin = k => { // one DFT bin at k kHz, over whole cycles
+    const n = Math.floor(x.length / 48) * 48;
+    let re = 0, im = 0;
+    for (let i = 0; i < n; i++) { const p = 2 * Math.PI * 1000 * k * i / RATE; re += x[i] * Math.cos(p); im -= x[i] * Math.sin(p); }
+    return Math.hypot(re, im) * 2 / n;
+  };
+  const h1 = bin(1);
+  return { level: 20 * Math.log10(h1) - dbfs, h: [2, 3].map(k => 20 * Math.log10(bin(k) / h1)) };
+}
+// Where an impulse comes out of the 4x shaper: the delay the dry path must match.
+async function latency() {
+  const ctx = new OfflineAudioContext(1, 256, RATE);
+  const b = ctx.createBuffer(1, 256, RATE); b.getChannelData(0)[0] = 0.5;
+  const src = ctx.createBufferSource(); src.buffer = b;
+  const shaper = ctx.createWaveShaper(); shaper.curve = new Float32Array(TUBE_CURVES['we-300b']); shaper.oversample = '4x';
+  src.connect(shaper).connect(ctx.destination); src.start();
+  const y = (await ctx.startRendering()).getChannelData(0);
+  let peak = 0;
+  for (let i = 1; i < y.length; i++) if (Math.abs(y[i]) > Math.abs(y[peak])) peak = i;
+  return peak;
+}
+(async () => {
+  const lines = [], fails = [];
+  const check = (what, got, want, tol) => {
+    const ok = Math.abs(got - want) <= tol;
+    lines.push((ok ? 'ok   ' : 'FAIL ') + what + ': ' + got.toFixed(1) + ' (want ' + want + ' ±' + tol + ')');
+    if (!ok) fails.push(what);
+  };
+  // The measured figures the curves were built to (see tube.js).
+  let r = await harmonics('300b-amp', 0, 0);
+  check('300b-amp 0 dBFS H2', r.h[0], -73.7, 1); check('300b-amp 0 dBFS H3', r.h[1], -83.6, 1.5);
+  r = await harmonics('we-300b', 0, 0);
+  check('we-300b 0 dBFS H2', r.h[0], -39.8, 1); check('we-300b 0 dBFS H3', r.h[1], -57.6, 1.5);
+  r = await harmonics('we-300b', -6, 0);
+  check('we-300b -6 dBFS H2', r.h[0], -46, 1.5); check('we-300b -6 dBFS H3', r.h[1], -71, 2);
+  check('we-300b -6 dBFS level change', r.level, 0, 0.3);
+  // Drive: +6 dB into the curve with 6 dB taken back after is the 0 dBFS figure at -6 dBFS, same level.
+  r = await harmonics('we-300b', -6, 6);
+  check('we-300b -6 dBFS, drive +6, H2', r.h[0], -39.8, 1); check('we-300b -6 dBFS, drive +6, level change', r.level, 0, 0.5);
+  lines.push('4x shaper delay: ' + await latency() + ' samples');
+  document.getElementById('out').textContent = lines.join('\n') + '\n\n' + (fails.length ? 'FAIL' : 'PASS');
+  document.title = fails.length ? 'FAIL' : 'PASS';
+})();
+</script>

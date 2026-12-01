@@ -397,6 +397,19 @@
     </div>
     <p class="line" id="feedNote"></p>
     <p class="line help">Crossfeed mixes a little of each channel into the other, low-passed and slightly delayed, so headphones sound less split down the middle. It is for headphones only. Custom sets the three by hand: how far below the direct sound the crossfed sound sits, where its low-pass starts, and how late it arrives.</p>
+    <label class="pick"><span>Tube</span>
+      <select data-set="tube">
+        <option value="off">Off</option>
+        <option value="300b-amp">300B amp</option>
+        <option value="we-300b">WE 300B tube</option>
+      </select>
+    </label>
+    <div class="knobs" id="tubeKnobs" hidden>
+      <label class="knob"><span>Drive</span><input type="range" data-set="tubeDrive" min="0" max="24" step="1" data-unit=" dB"><output></output></label>
+      <label class="knob"><span>Mix</span><input type="range" data-set="tubeMix" min="0" max="100" step="1" data-unit="%"><output></output></label>
+    </div>
+    <p class="line" id="tubeNote"></p>
+    <p class="line help">Tube adds the harmonics of a real 300B, measured: 300B amp is a complete amplifier (from its 1 kHz distortion spectrum, very clean), WE 300B tube is a Western Electric 300B on its own, from its test certificate (mostly 2nd harmonic, much stronger). Drive pushes the sound harder into the tube for more harmonics and takes the same gain back out after, so the level stays put; too much and loud peaks clip. Mix blends it with the original. Pair it with a 300B impulse response under Convolution for the tone as well.</p>
     <button class="switch" type="button" role="switch" aria-checked="false" data-key="convOn">
       <span>Convolution</span>
       <span class="track" aria-hidden="true"></span>
@@ -513,6 +526,7 @@
     </details>
   </section>
 
+  <script src="tube.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
