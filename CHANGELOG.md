@@ -57,8 +57,8 @@ Harmonics: four real triodes from a 300B to a 12AU7, tape, vinyl, or your own.
   your pick (Auto, or the codec you chose). Click it for the details and the codec choices.
 - **Attenuation is now Volume**, with 0 dB, full level, as the goal: the reading turns green
   there. The output device picker moved into it, so the separate Output section is gone.
-- **Volume's warnings are a mark, not a paragraph.** A small grey ! by the Volume heading, for a
-  problem or for advice (at full level: set the volume on your amp or DAC); hover for the words.
+- **Volume is calmer.** No more orange or red warning lines: one plain line under the meter says
+  what is going on.
 - **Loading an impulse response no longer switches convolution on.** It used to, on every
   site at once, so a test file could be heard everywhere by surprise. Load the file, then
   switch Convolution on.

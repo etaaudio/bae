@@ -74,18 +74,10 @@ function say(id, text, tone) {
   if (id === 'verdict') volumeAlert();
 }
 
-// Volume's warnings don't take up lines of their own: a grey mark by its
-// heading, for a problem or for advice at full level, the words on hover.
+// Volume shows no warning marks (they alarmed people): its line under the meter
+// says what is going on, in the ordinary muted colour.
 function volumeAlert() {
-  const verdict = el('verdict');
-  const red = verdict.classList.contains('bad') ? verdict.textContent : '';
-  verdict.hidden = !!red;
-  const text = red || (settings.unity || settings.trueVolume ? 'Full level. Set the volume on your amp or DAC.' : '');
-  const mark = el('volAlert');
-  mark.hidden = !text;
-  mark.classList.remove('bad'); // one quiet grey mark for anything Volume has to say; the words are on hover
-  mark.title = text;
-  mark.setAttribute('aria-label', text);
+  el('volAlert').hidden = true; // no warning marks: Volume's own line says what is going on, calmly
 }
 
 /* ------------------------------- codec ------------------------------- */
@@ -266,14 +258,6 @@ function showDb(main, detail) {
   }
 }
 
-// Shown whenever playback sits below full level: turning a digital signal
-// down throws away resolution.
-function showBitsWarning(status) {
-  const below = status && typeof status.real === 'number' && !status.muted &&
-    status.real > 0 && status.real < 0.995;
-  el('bits').hidden = !below;
-}
-
 // dB with a sign; anything within 0.05 dB of zero reads as 0 dB.
 const signedDb = db => (Math.abs(db) < 0.05 ? '0 dB' : (db > 0 ? '+' : MINUS) + Math.abs(db).toFixed(1) + ' dB');
 
@@ -305,7 +289,6 @@ function showAttenuation(status) {
 }
 
 function showAttenuationSteps(status) {
-  showBitsWarning(status);
   const unity = settings.unity && status.canPatch;
   const full = (settings.unity || settings.trueVolume) && status.canPatch; // both play at 100%
   const who = settings.unity ? 'Purist' : 'Bypassed';
@@ -1114,7 +1097,6 @@ function blank(message, tone) {
   say('engineNote', '');
   say('pathNote', '');
   showStats('pathStats', []);
-  el('bits').hidden = true;
   say('verdict', message, tone);
   updatePeeks();
 }
