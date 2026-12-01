@@ -28,6 +28,16 @@ let host = ''; // the site the codec menus are for, as the page names it
 const chosen = key => (settings.codecs[host] || {})[key] || 'auto'; // a site never set plays on Auto
 let site = 'youtube'; // which player the popup is looking at: 'youtube' | 'spotify' | 'other'
 
+// What the effects' notes say when the audio engine can't run yet.
+const NO_ENGINE = 'This browser has no audio engine to do this with.';
+const CLICK_TO_START = 'Click the video once to start it. Browsers hold new audio processing until you touch the page.';
+
+// Save the settings, send them to the page, and redraw with its answer.
+async function saveApply() {
+  try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
+  render(await ask({ type: 'yta-apply', settings }));
+}
+
 async function ask(message) {
   if (tabId === null) return null;
   try {
@@ -47,15 +57,12 @@ function showSwitches() {
     if (button.dataset.key === 'trueVolume') button.disabled = !!settings.unity;
     if (button.dataset.key === 'pitchCorrection') button.disabled = !!settings.unity;
   }
-  // Purist supersedes everything that alters the sound: those sections are
-  // dimmed and locked while it is on. Their own settings are kept for later.
+  // Purist locks Volume and hides Tone; their settings are kept for later.
   const purist = !!settings.unity;
   volumeAlert();
-  for (const key of ['attenuation', 'tone']) {
-    const section = document.querySelector('section[data-group="' + key + '"]');
-    section.classList.toggle('superseded', purist);
-    for (const control of section.querySelectorAll('button, input, select')) if (!control.closest('.keep')) control.disabled = purist;
-  }
+  const volume = document.querySelector('section[data-group="attenuation"]');
+  volume.classList.toggle('superseded', purist);
+  for (const control of volume.querySelectorAll('button, input, select')) control.disabled = purist;
   speedRange.disabled = !!settings.unity;
   el('speedZone').classList.toggle('off', !!settings.unity);
   for (const preset of presets) preset.disabled = !!settings.unity;
@@ -267,7 +274,7 @@ function showDb(main, detail) {
 const signedDb = db => (Math.abs(db) < 0.05 ? '0 dB' : (db > 0 ? '+' : MINUS) + Math.abs(db).toFixed(1) + ' dB');
 
 // The level that actually leaves the browser: the element's volume, then every
-// effect stage after it (padded bits, B-Mode's headroom, clip guard). Crossfeed
+// effect stage after it (gain, B-Mode's headroom, clip guard). Crossfeed
 // leaves centred sound alone, so it gets its own row, for sound panned to one side.
 function showTrueLevel(status) {
   const s = status && status.stages;
@@ -385,8 +392,7 @@ async function setSpeed(value) {
   if (!isFinite(speed) || speed === settings.speed) return;
   settings.speed = speed;
   showSpeed();
-  try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
-  render(await ask({ type: 'yta-apply', settings }));
+  await saveApply();
 }
 
 speedRange.addEventListener('input', () => setSpeed(parseFloat(speedRange.value)));
@@ -550,8 +556,7 @@ for (const button of feedButtons) {
     showKnobs();
     showItems();
     showFeed();
-    try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
-    render(await ask({ type: 'yta-apply', settings }));
+    await saveApply();
   });
 }
 
@@ -646,16 +651,15 @@ function showFeedStatus(status) {
   const on = !!FEED_NAMES[settings.crossfeed];
   if (!on) say('feedNote', '');
   else if (settings.unity) say('feedNote', 'Purist is on: crossfeed is off.');
-  else if (status.padCan === false) say('feedNote', 'This browser has no audio engine to do this with.');
-  else if (!status.padOn) say('feedNote', 'Click the video once to start it. Browsers hold new audio processing until you touch the page.', 'bad');
+  else if (status.padCan === false) say('feedNote', NO_ENGINE);
+  else if (!status.padOn) say('feedNote', CLICK_TO_START, 'bad');
   else say('feedNote', 'Crossfeed is on', 'good');
 }
 
-// B-Mode: a bass shelf, drawn as a graph. Off, 10, 20 and 40 Hz are fixed presets
-// at +12 dB; dragging the axis lenses or the point makes a custom shelf of any whole
-// Hz from 5 to 500 (red past 100, where it reaches beyond the bass) and any amount from a 12 dB cut to a 12 dB lift.
-// settings.beef is the Hz in use or 'off'; settings.beefDb the amount;
-// settings.beefHz remembers the Hz while B-Mode is off.
+// B-Mode: a bass shelf, drawn as a graph. 10, 20 and 40 Hz are presets at +12 dB;
+// dragging the lenses or the point sets any whole Hz from 5 to 500 (red past 100)
+// and any amount from a 12 dB cut to a 12 dB lift. settings.beef is the Hz in use
+// or 'off', settings.beefDb the amount, settings.beefHz the Hz kept while off.
 const beefBox = el('beefBox');
 const beefGraph = el('beefGraph');
 const beefButtons = Array.from(document.querySelectorAll('[data-beef]'));
@@ -682,14 +686,9 @@ const gy = db => G.yt + (G.yb - G.yt) * (G.dbHi - db) / (G.dbHi - G.dbLo);
 const fAt = x => G.fLo * Math.pow(G.fHi / G.fLo, (x - G.x0) / (G.x1 - G.x0));
 const dbAt = y => G.dbHi - (y - G.yt) * (G.dbHi - G.dbLo) / (G.yb - G.yt);
 const clampTo = (v, [lo, hi]) => Math.min(hi, Math.max(lo, Math.round(v)));
-// Purist draws everything sinking to flat: beefScale runs 1 -> 0 as it comes on.
-let beefScale = settings.unity ? 0 : 1;
-let beefShownPurist = null;
-let beefAnim = 0;
 let beefDrag = null;
 let beefHover = 0;
 let beefFocus = null;
-let leftPurist = false;
 
 function beefState() {
   const on = beefHz(settings.beef);
@@ -700,13 +699,11 @@ function beefState() {
 
 function drawBeef() {
   const { on, hz, db, custom } = beefState();
-  const purist = !!settings.unity;
-  beefBox.classList.toggle('purist', purist);
   beefBox.classList.toggle('cut', on && db < 0);
   beefBox.classList.toggle('high', on && hz > BEEF_BASS_TOP);
   for (const button of beefButtons) {
     const v = button.dataset.beef;
-    button.setAttribute('aria-pressed', String(v === 'off' ? !on : on && !custom && hz === Number(v)));
+    button.setAttribute('aria-pressed', String(on && !custom && hz === Number(v)));
     button.classList.toggle('hov', beefHover === Number(v));
   }
   const NS = 'http://www.w3.org/2000/svg';
@@ -718,8 +715,7 @@ function drawBeef() {
   };
   const refocus = beefFocus && beefGraph.contains(document.activeElement);
   beefGraph.replaceChildren();
-  const shown = db * beefScale;
-  const x = gx(hz), y = gy(shown), accent = on ? 'var(--acc)' : 'var(--soft)';
+  const x = gx(hz), y = gy(db), accent = on ? 'var(--acc)' : 'var(--soft)';
   // Labels near a lens fade out, so the lens has the spot to itself.
   const fade = (dist, near, far) => (dist < near ? 0 : Math.min(1, dist / far));
   for (const f of [10, 20, 40, 100, 200, 500, 1000]) {
@@ -732,20 +728,16 @@ function drawBeef() {
   }
   // Past 100 Hz the shelf reaches beyond the bass: marked red along the bottom, only once the shelf is there.
   if (hz > BEEF_BASS_TOP) add(beefGraph, 'line', { x1: gx(BEEF_BASS_TOP), x2: gx(BEEF_HZ[1]), y1: G.yb, y2: G.yb, stroke: 'var(--alarm)', 'stroke-width': 2, 'stroke-opacity': 0.5 });
-  const path = (h, d, s) => {
+  const path = (h, d) => {
     let p = '';
     for (let i = 0; i <= 80; i++) {
       const f = G.fLo * Math.pow(G.fHi / G.fLo, i / 80);
-      p += (i ? 'L' : 'M') + gx(f).toFixed(1) + ' ' + gy(beefLiftDb(h, f, d) * s).toFixed(1);
+      p += (i ? 'L' : 'M') + gx(f).toFixed(1) + ' ' + gy(beefLiftDb(h, f, d)).toFixed(1);
     }
     return p;
   };
-  // While bypassed, a faint outline keeps the saved shelf in view.
-  if (on && beefScale < 1) {
-    add(beefGraph, 'path', { d: path(hz, db, 1), fill: 'none', stroke: 'var(--acc)', 'stroke-width': 1, 'stroke-dasharray': '2 4', opacity: (1 - beefScale) * 0.5, 'pointer-events': 'none' });
-  }
   const curve = (h, d, lit, dashed, pick) => {
-    const p = path(h, d, beefScale);
+    const p = path(h, d);
     const hit = add(beefGraph, 'path', { class: 'hit', d: p });
     hit.addEventListener('click', pick);
     if (!dashed) {
@@ -790,7 +782,7 @@ function drawBeef() {
   };
   lens('hz', x, G.ly, String(hz), 'Hz', 'ew-resize', 'B-Mode frequency', BEEF_HZ, hz,
     q => setBeef(fAt(q.x), db, false), s => setBeef(hz + s, db, true));
-  const dbShown = Math.round(shown);
+  const dbShown = Math.round(db);
   lens('db', G.lx, y, dbShown ? (dbShown > 0 ? '+' : MINUS) + Math.abs(dbShown) : '0', 'dB', 'ns-resize', 'B-Mode amount', BEEF_DB, db,
     q => setBeef(hz, dbAt(q.y), false), s => setBeef(hz, db + s, true));
   if (refocus) {
@@ -813,65 +805,26 @@ beefGraph.addEventListener('pointerup', () => {
   if (!beefDrag) return;
   beefDrag = null;
   beefGraph.onpointermove = null;
-  saveBeef();
+  saveApply();
 });
 
-function animateBeef(to) {
-  cancelAnimationFrame(beefAnim);
-  const from = beefScale, t0 = performance.now();
-  const step = t => {
-    const p = Math.min(1, (t - t0) / 450);
-    beefScale = from + (to - from) * (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
-    drawBeef();
-    if (p < 1) beefAnim = requestAnimationFrame(step);
-  };
-  beefAnim = requestAnimationFrame(step);
-}
-
 function showBeef() {
-  const purist = !!settings.unity;
-  if (beefShownPurist !== null && beefShownPurist !== purist) animateBeef(purist ? 0 : 1);
-  else if (beefShownPurist === null) beefScale = purist ? 0 : 1;
-  if (purist) leftPurist = false;
-  beefShownPurist = purist;
   if (!beefDrag) drawBeef();
 }
 
-// Changing B-Mode while Purist is on switches Purist off and uses the new shelf.
-function leavePurist(instant) {
-  if (!settings.unity) return;
-  settings.unity = false;
-  settings.unityAt = Date.now();
-  leftPurist = true;
-  setTimeout(() => { leftPurist = false; }, 4000); // the note says so briefly, then just the shelf
-  beefShownPurist = false;
-  if (instant) { cancelAnimationFrame(beefAnim); beefScale = 1; } else animateBeef(1);
-  showSwitches();
-}
-async function saveBeef() {
-  try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
-  render(await ask({ type: 'yta-apply', settings }));
-}
 function setBeef(hz, db, save) {
   hz = clampTo(hz, BEEF_HZ);
   settings.beef = settings.beefHz = String(hz);
   settings.beefDb = String(clampTo(db, BEEF_DB));
-  leavePurist(!save);
   drawBeef();
-  if (save) saveBeef();
+  if (save) saveApply();
 }
 function pickBeef(hz) {
   setBeef(hz, 12, true);
 }
 for (const button of beefButtons) {
   const v = button.dataset.beef;
-  button.addEventListener('click', () => {
-    if (v !== 'off') return pickBeef(Number(v));
-    settings.beef = 'off'; // keeps beefHz and beefDb for next time; Purist is left as it is
-    drawBeef();
-    saveBeef();
-  });
-  if (v === 'off') continue;
+  button.addEventListener('click', () => pickBeef(Number(v)));
   button.addEventListener('mouseenter', () => { beefHover = Number(v); drawBeef(); });
   button.addEventListener('mouseleave', () => { beefHover = 0; drawBeef(); });
 }
@@ -881,15 +834,13 @@ function showBeefStatus(status) {
   const { on, db } = beefState();
   const what = beefName(settings.beef);
   if (!on) say('beefNote', 'Off');
-  else if (settings.unity) say('beefNote', 'Bypassed by Purist', 'on');
-  else if (status.padCan === false) say('beefNote', 'This browser has no audio engine to do this with.');
-  else if (!status.padOn) say('beefNote', 'Click the video once to start it. Browsers hold new audio processing until you touch the page.', 'bad');
+  else if (status.padCan === false) say('beefNote', NO_ENGINE);
+  else if (!status.padOn) say('beefNote', CLICK_TO_START, 'bad');
   else {
-    const lead = leftPurist ? 'Purist off · ' : '';
-    if (!db) say('beefNote', lead + 'Flat', 'on');
-    else if (beefHz(settings.beef) > BEEF_BASS_TOP) say('beefNote', lead + what + ' · past the bass', 'on');
-    else if (db < 0) say('beefNote', lead + what + ' · bass cut', 'on');
-    else say('beefNote', lead + what + ' · level ' + MINUS + (status.beefRoom || db) + ' dB', 'on');
+    if (!db) say('beefNote', 'Flat', 'on');
+    else if (beefHz(settings.beef) > BEEF_BASS_TOP) say('beefNote', what + ' · past the bass', 'on');
+    else if (db < 0) say('beefNote', what + ' · bass cut', 'on');
+    else say('beefNote', what + ' · level ' + MINUS + (status.beefRoom || db) + ' dB', 'on');
   }
 }
 
@@ -901,8 +852,7 @@ function showGuard() {
 }
 guardSelect.addEventListener('change', async () => {
   settings.guardMode = guardSelect.value;
-  try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
-  render(await ask({ type: 'yta-apply', settings }));
+  await saveApply();
 });
 
 function showGuardStatus(status) {
@@ -933,8 +883,7 @@ function showPath() {
 }
 pathSelect.addEventListener('change', async () => {
   settings.audioPath = pathSelect.value;
-  try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
-  render(await ask({ type: 'yta-apply', settings }));
+  await saveApply();
 });
 
 // Set out label/value rows in the stats grid. Rows are reused, so a figure
@@ -1030,11 +979,11 @@ function showPadStatus(status) {
     return;
   }
   if (status.padCan === false) {
-    say('padNote', "This browser has no audio engine to do this with.");
+    say('padNote', NO_ENGINE);
   } else if (padDb > 0 && status.padState === 'suspended') {
     say('padNote', 'The browser is holding the audio. Click the video once to start it.', 'bad');
   } else if (padDb > 0 && !status.padOn) {
-    say('padNote', 'Click the video once to start it. Browsers hold new audio processing until you touch the page.', 'bad');
+    say('padNote', CLICK_TO_START, 'bad');
   } else if (padDb > 0 && status.guard && status.guardDb >= 0.5) {
     // Raising the level and holding the peaks down pull against each other.
     // Say so, or the slider looks as though it does nothing.
@@ -1255,8 +1204,7 @@ async function toggle(key) {
   }
   if (key === 'unity') settings.unityAt = Date.now(); // shared with Lyte: the newest switch wins
   showSwitches();
-  try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
-  render(await ask({ type: 'yta-apply', settings }));
+  await saveApply();
 }
 
 for (const button of switches) {
@@ -1288,8 +1236,7 @@ for (const input of knobs) {
     if (knobSave) return; // a dragged slider saves at most once a frame
     knobSave = requestAnimationFrame(async () => {
       knobSave = null;
-      try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
-      render(await ask({ type: 'yta-apply', settings }));
+      await saveApply();
     });
   });
 }
@@ -1308,15 +1255,15 @@ function showConvStatus(status) {
   if (!settings.convOn) say('convNote', '');
   else if (!settings.irName) say('convNote', 'Load an impulse response to use convolution.', 'bad');
   else if (settings.unity) say('convNote', 'Purist is on: convolution is off.');
-  else if (status.padCan === false) say('convNote', 'This browser has no audio engine to do this with.');
-  else if (!status.padOn) say('convNote', 'Click the video once to start it. Browsers hold new audio processing until you touch the page.', 'bad');
+  else if (status.padCan === false) say('convNote', NO_ENGINE);
+  else if (!status.padOn) say('convNote', CLICK_TO_START, 'bad');
   else if (!status.convReady) say('convNote', status.padError && /impulse|convolution/.test(status.padError) ? "Couldn't use this file: " + status.padError : 'Getting the response ready...');
   else say('convNote', 'Convolution is on.', 'good');
 }
 
-// Tube: a measured 300B curve (tube.js). The note says what it adds: the 2nd
-// and 3rd harmonic of a full-level tone at the drive and mix set, and the odd
-// harmonics against the even ones, worked out from the same curve page.js uses.
+// Harmonics: the curves in tube.js (Custom: harmonics.js). The note gives the 2nd
+// and 3rd harmonic of a full-level tone at the drive and mix set, and odd vs even,
+// from the same curve page.js uses.
 const TUBE_NAMES = { '300b': '300B', 845: '845', '6sn7': '6SN7', '12au7': '12AU7', tape: 'Tape', vinyl: 'Vinyl', custom: 'Custom' };
 // The curve for a model: from tube.js, or for Custom built from the five levels (harmonics.js).
 let customCurve = { key: '', points: null };
@@ -1475,8 +1422,8 @@ function showTubeStatus(status) {
   const on = !!TUBE_NAMES[settings.tube];
   if (!on) say('tubeNote', '');
   else if (settings.unity) say('tubeNote', 'Purist is on: harmonics are off.');
-  else if (status.padCan === false) say('tubeNote', 'This browser has no audio engine to do this with.');
-  else if (!status.padOn) say('tubeNote', 'Click the video once to start it. Browsers hold new audio processing until you touch the page.', 'bad');
+  else if (status.padCan === false) say('tubeNote', NO_ENGINE);
+  else if (!status.padOn) say('tubeNote', CLICK_TO_START, 'bad');
   else if (!status.tubeReady) say('tubeNote', status.padError && /tube/.test(status.padError) ? "Couldn't start the tube: " + status.padError : 'Getting the tube ready...');
   else {
     const h = tubeHarmonics();
@@ -1541,10 +1488,10 @@ function drawWire() {
 }
 if (typeof ResizeObserver === 'function') new ResizeObserver(drawWire).observe(signalPath);
 
-/* ------------------------- tone: the effect switches ------------------------- */
+/* ------------------------- tone: the effect buttons ------------------------- */
 
-// Each effect has a switch on its left; switched on, its settings open under it.
-// Switched off, an effect keeps its settings (tubeName, feedName, beefHz) for next time.
+// Each effect's round button switches it; switched off, it keeps its settings
+// (tubeName, feedName, beefHz) for next time.
 const tubePick = el('tubeName');
 const ITEMS = {
   beef: { on: () => !!beefHz(settings.beef), sub: () => beefName(settings.beef), menu: 'beefBox' },
@@ -1593,8 +1540,7 @@ document.addEventListener('click', event => {
 }, true);
 async function saveTone() {
   showItems();
-  try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
-  render(await ask({ type: 'yta-apply', settings }));
+  await saveApply();
 }
 async function switchItem(key) {
   const on = !ITEMS[key].on();
@@ -1603,7 +1549,7 @@ async function switchItem(key) {
   else if (!el(ITEMS[key].menu).hidden) layout.folded[key] = false;
   if (key === 'beef') {
     if (on) setBeef(Number(settings.beefHz) || 20, beefDb(), true); // also switches Purist off, as any B-Mode change does
-    else { settings.beef = 'off'; drawBeef(); saveBeef(); }
+    else { settings.beef = 'off'; drawBeef(); saveApply(); }
   } else if (key === 'tube') {
     settings.tube = on ? settings.tubeName : 'off';
     saveTone();
@@ -1640,8 +1586,7 @@ const orderList = () => {
 async function saveOrder(list) {
   settings.order = list.join(',');
   showOrder();
-  try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
-  render(await ask({ type: 'yta-apply', settings }));
+  await saveApply();
 }
 function moveStage(from, to) {
   const list = orderList();
