@@ -37,7 +37,7 @@
     trueVolume: false, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
     speed: 1, pitchCorrection: true, unity: false, unityAt: 0, crossfeed: 'off', beef: 'off', beefDb: '12', guardMode: 'limiter', audioPath: 'tap',
     outputId: '', outputLabel: '',
-    feedDb: '6', feedHz: '700', feedUs: '280', order: 'beef,feed,tube,conv,pad,guard',
+    feedDb: '6', feedHz: '700', feedUs: '280', order: 'beef,tube,feed,conv,pad,guard',
     convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
     tube: 'off', tubeDrive: '0', tubeMix: '100'
   };

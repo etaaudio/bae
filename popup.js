@@ -10,9 +10,10 @@ const DEFAULTS = {
   trueVolume: false, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
   speed: 1, pitchCorrection: true, unity: false, unityAt: 0, crossfeed: 'off', beef: 'off', beefDb: '12', beefHz: '20', guardMode: 'limiter', audioPath: 'tap',
   outputId: '', outputLabel: '',
-  feedDb: '6', feedHz: '700', feedUs: '280', order: 'beef,feed,tube,conv,pad,guard',
+  feedDb: '6', feedHz: '700', feedUs: '280', order: 'beef,tube,feed,conv,pad,guard',
   convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
   tube: 'off', tubeDrive: '0', tubeMix: '100',
+  tubeName: '300b', feedName: 'medium', // the tube and crossfeed picked, kept while they are switched off
   irName: '', irInfo: '' // the response itself (irData) is stored apart: it can be megabytes
 };
 const settings = { ...DEFAULTS };
@@ -50,14 +51,15 @@ function showSwitches() {
   // dimmed and locked while it is on. Their own settings are kept for later.
   const purist = !!settings.unity;
   volumeAlert();
-  for (const key of ['attenuation', 'experimental']) {
+  for (const key of ['attenuation', 'tone']) {
     const section = document.querySelector('section[data-group="' + key + '"]');
     section.classList.toggle('superseded', purist);
-    for (const control of section.querySelectorAll('button, input, select')) if (!control.closest('.beef')) control.disabled = purist;
+    for (const control of section.querySelectorAll('button, input, select')) if (!control.closest('.keep')) control.disabled = purist;
   }
   speedRange.disabled = !!settings.unity;
   el('speedZone').classList.toggle('off', !!settings.unity);
   for (const preset of presets) preset.disabled = !!settings.unity;
+  showItems();
   foldForPurist();
 }
 
@@ -283,7 +285,7 @@ function showTrueLevel(status) {
   level('real', Math.pow(10, total / 20)); // the green bar shows the same true level, as a share of full scale
   if (!s) { showStats('stages', []); return; }
   const rows = [['Volume', signedDb(volume)]];
-  if (s.pad) rows.push(['Padded bits', signedDb(s.pad)]);
+  if (s.pad) rows.push(['Gain', signedDb(s.pad)]);
   if (s.beef) rows.push(['B-Mode headroom', signedDb(s.beef)]);
   if (s.guard <= -0.05) rows.push(['Clip guard, now', signedDb(s.guard)]);
   if (s.feed) rows.push(['Crossfeed, panned sound', signedDb(s.feed)]);
@@ -503,7 +505,7 @@ unlockButton.addEventListener('click', async () => {
   showOutputs(await ask({ type: 'yta-output-unlock' }));
 });
 
-/* -------------------- experimental: padded bits (gain above 0 dB) -------------------- */
+/* -------------------------- tone: gain (above 0 dB) -------------------------- */
 
 const padRange = el('pad');
 let padDb = 0;
@@ -528,11 +530,13 @@ padRange.addEventListener('input', () => setPad(parseFloat(padRange.value)));
 const feedSelect = el('crossfeed');
 const FEED_NAMES = { light: 'light', medium: 'medium', strong: 'strong', custom: 'custom' };
 function showFeed() {
-  feedSelect.value = FEED_NAMES[settings.crossfeed] ? settings.crossfeed : 'off';
-  el('feedKnobs').hidden = settings.crossfeed !== 'custom';
+  feedSelect.value = settings.feedName;
+  el('feedKnobs').hidden = settings.feedName !== 'custom';
 }
 feedSelect.addEventListener('change', async () => {
-  settings.crossfeed = feedSelect.value;
+  settings.feedName = feedSelect.value;
+  if (FEED_NAMES[settings.crossfeed]) settings.crossfeed = settings.feedName;
+  showFeed();
   try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
   render(await ask({ type: 'yta-apply', settings }));
 });
@@ -900,7 +904,7 @@ function showEngineStatus(status) {
     // Replace the per-control notes: none of them can be true here.
     for (const id of ['padNote', 'feedNote', 'tubeNote', 'beefNote', 'guardNote']) say(id, '');
     say('engineNote', 'No effect in this browser. It plays the video itself and passes no audio to extensions ' +
-      '(a known Safari limitation with streamed video), so padded bits, crossfeed, B-Mode and clip guard cannot ' +
+      '(a known Safari limitation with streamed video), so gain, tube, crossfeed, B-Mode and clip guard cannot ' +
       'change the sound on this audio path. Try Audio path: Rebuild below, then reload the tab.', 'bad');
     return;
   }
@@ -962,6 +966,8 @@ try {
 } catch (_) { /* first run, or storage unavailable */ }
 // Codec always opens folded to its one line (codec and rate); a click shows the choices.
 layout.open = layout.open.filter(key => key !== 'codec' && key !== 'output');
+// Experimental became Tone (4.0.6).
+for (const list of [layout.open, layout.hidden]) list.forEach((key, i) => { if (key === 'experimental') list[i] = 'tone'; });
 const saveLayout = () => {
   try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (_) { /* not remembered */ }
 };
@@ -978,7 +984,17 @@ function applyLayout() {
   }
   const count = layout.hidden.length;
   el('peek-customize').textContent = count ? count + ' hidden' : '';
+  // Speed lives in Customize unless the user brings it out into the main panel.
+  const out = !!layout.speedOut;
+  el(out ? 'speedMain' : 'speedCustom').append(el('speedBlock'));
+  el('speedSection').hidden = !out;
+  el('speedOut').setAttribute('aria-checked', String(out));
 }
+el('speedOut').addEventListener('click', () => {
+  layout.speedOut = !layout.speedOut;
+  saveLayout();
+  applyLayout();
+});
 
 for (const section of groups) {
   const key = section.dataset.group;
@@ -1060,10 +1076,10 @@ function updatePeeks() {
   const db = text('db');
   el('peek-attenuation').textContent = settings.unity ? '0 dB · purist'
     : (db === '…' || db === '–' ? '' : db + ' · ') + (settings.trueVolume ? 'bypassed' : 'off');
-  el('peek-experimental').textContent = settings.unity ? 'off · purist'
-    : [padDb > 0 ? '+' + padDb + ' dB' : '', FEED_NAMES[settings.crossfeed] ? 'crossfeed' : '', TUBE_NAMES[settings.tube] || '',
-      beefHz(settings.beef) ? 'B-Mode ' + beefName(settings.beef) : '',
-      speed !== 1 ? times(speed) + (settings.pitchCorrection ? '' : ' pitch free') : ''].filter(Boolean).join(' · ');
+  el('peek-tone').textContent = settings.unity ? 'off · purist'
+    : [beefHz(settings.beef) ? 'B-Mode' : '', TUBE_NAMES[settings.tube] || '', FEED_NAMES[settings.crossfeed] ? 'crossfeed' : '',
+      padDb > 0 ? '+' + padDb + ' dB' : ''].filter(Boolean).join(' · ');
+  el('peek-speed').textContent = times(speed) + (speed !== 1 && !settings.pitchCorrection ? ' pitch free' : '');
 }
 
 /* ------------------------------- plumbing ------------------------------- */
@@ -1117,6 +1133,7 @@ function render(reply) {
   showGuardStatus(status);
   showTubeStatus(status);
   showConvStatus(status);
+  showItems();
   showEngineStatus(status);
   showPathStatus(status);
   updatePeeks();
@@ -1188,7 +1205,7 @@ function showConvStatus(status) {
 // harmonics against the even ones, worked out from the same curve page.js uses.
 const TUBE_NAMES = { '300b': '300B', 45: '45', '2a3': '2A3', 845: '845', '10y': '10Y', '6sn7': '6SN7', '12au7': '12AU7' };
 function tubeHarmonics() { // [H2..H6] in dB below the tone
-  const points = TUBE_CURVES[settings.tube];
+  const points = TUBE_CURVES[settings.tubeName];
   const mix = Number(settings.tubeMix) / 100;
   const drive = Math.pow(10, Number(settings.tubeDrive) / 20);
   const last = points.length - 1;
@@ -1213,7 +1230,6 @@ function tubeHarmonics() { // [H2..H6] in dB below the tone
 }
 function showTubeStatus(status) {
   const on = !!TUBE_NAMES[settings.tube];
-  el('tubeKnobs').hidden = !on;
   if (!on) say('tubeNote', '');
   else if (settings.unity) say('tubeNote', 'Purist is on: tube is off.');
   else if (status.padCan === false) say('tubeNote', 'This browser has no audio engine to do this with.');
@@ -1230,9 +1246,66 @@ function showTubeStatus(status) {
   }
 }
 
+/* ------------------------- tone: the effect switches ------------------------- */
+
+// Each effect has a switch on its left; switched on, its settings open under it.
+// Switched off, an effect keeps its settings (tubeName, feedName, beefHz) for next time.
+let gainOpen = false; // Gain switched on at 0 dB: its slider shows until it is switched off
+let gainLast = 0;     // the gain before it was switched off, in this popup (gain is never saved)
+const tubePick = el('tubeName');
+const ITEMS = {
+  beef: { on: () => !!beefHz(settings.beef), sub: () => beefName(settings.beef), menu: 'beefBox' },
+  tube: { on: () => !!TUBE_NAMES[settings.tube], menu: 'menu-tube',
+    sub: () => TUBE_NAMES[settings.tubeName] + (Number(settings.tubeDrive) ? ' · drive +' + settings.tubeDrive + ' dB' : '') },
+  feed: { on: () => !!FEED_NAMES[settings.crossfeed], sub: () => settings.feedName, menu: 'menu-feed' },
+  gain: { on: () => gainOpen || padDb > 0, sub: () => '+' + padDb + ' dB', menu: 'menu-gain' }
+};
+function showItems() {
+  for (const [key, item] of Object.entries(ITEMS)) {
+    const on = item.on();
+    document.querySelector('[data-item="' + key + '"]').setAttribute('aria-checked', String(on));
+    el('sub-' + key).textContent = on ? item.sub() : '';
+    el(item.menu).hidden = !on;
+  }
+  el('menu-conv').hidden = !settings.convOn;
+  el('sub-conv').textContent = settings.convOn ? settings.irName : '';
+  tubePick.value = settings.tubeName;
+}
+async function saveTone() {
+  showItems();
+  try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
+  render(await ask({ type: 'yta-apply', settings }));
+}
+async function switchItem(key) {
+  const on = !ITEMS[key].on();
+  if (key === 'beef') {
+    if (on) setBeef(Number(settings.beefHz) || 20, beefDb(), true); // also switches Purist off, as any B-Mode change does
+    else { settings.beef = 'off'; drawBeef(); saveBeef(); }
+  } else if (key === 'tube') {
+    settings.tube = on ? settings.tubeName : 'off';
+    saveTone();
+  } else if (key === 'feed') {
+    settings.crossfeed = on ? settings.feedName : 'off';
+    saveTone();
+  } else if (key === 'gain') {
+    gainOpen = on;
+    if (!on && padDb > 0) gainLast = padDb;
+    await setPad(on ? gainLast : 0);
+  }
+  showItems();
+}
+for (const button of document.querySelectorAll('[data-item]')) {
+  button.addEventListener('click', () => switchItem(button.dataset.item));
+}
+tubePick.addEventListener('change', () => {
+  settings.tubeName = tubePick.value;
+  if (TUBE_NAMES[settings.tube]) settings.tube = settings.tubeName;
+  saveTone();
+});
+
 // Sound path: the order BAE's effects run in, any the user likes. Clip guard
 // anywhere but last is allowed, with a warning: what follows it can clip.
-const STAGE_NAMES = { beef: 'B-Mode', feed: 'Crossfeed', tube: 'Tube', conv: 'Convolution', pad: 'Padded bits', guard: 'Clip guard' };
+const STAGE_NAMES = { beef: 'B-Mode', tube: 'Tube', feed: 'Crossfeed', conv: 'Convolution', pad: 'Gain', guard: 'Clip guard' };
 const STAGES = Object.keys(STAGE_NAMES);
 const orderList = () => {
   const list = String(settings.order).split(',');
@@ -1321,6 +1394,10 @@ async function siteAllowed(tab) {
   if (!(await siteAllowed(tab))) return;
   try { Object.assign(settings, await api.storage.local.get({ ...DEFAULTS, bypassFull: false })); } catch (_) { /* defaults */ }
   if (!TUBE_NAMES[settings.tube]) settings.tube = 'off'; // 4.0.6 test builds had two 300B choices
+  if (TUBE_NAMES[settings.tube]) settings.tubeName = settings.tube;
+  if (!TUBE_NAMES[settings.tubeName]) settings.tubeName = DEFAULTS.tubeName;
+  if (FEED_NAMES[settings.crossfeed]) settings.feedName = settings.crossfeed;
+  if (!FEED_NAMES[settings.feedName]) settings.feedName = DEFAULTS.feedName;
   // The same one-time 3.6 change bridge.js makes: Bypass attenuation now plays at
   // full level, so it starts off for anyone who had the old, slider-following one on.
   if (!settings.bypassFull) {

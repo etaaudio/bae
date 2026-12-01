@@ -9,7 +9,7 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
 Tube character: the harmonics of seven real triodes, from a 300B to a 12AU7.
 
 ### Added
-- **Tube.** Experimental > Tube adds the harmonics of a real triode: **300B** (a Western
+- **Tube.** Tone > Tube adds the harmonics of a real triode: **300B** (a Western
   Electric 300B on its load line, from its test certificate), and from their RCA and other
   datasheets at their published operating points **45**, **2A3**, **845** and **10Y** as
   single-ended output tubes and **6SN7** and **12AU7** as preamp stages. Drive pushes the sound harder into the tube
@@ -21,6 +21,13 @@ Tube character: the harmonics of seven real triodes, from a 300B to a 12AU7.
   with a 300B impulse response for the tone too.
 
 ### Changed
+- **A new layout.** Experimental is now **Tone**: B-Mode, Tube, Crossfeed and Gain, in the
+  order the sound meets them, each with a switch on its left that opens its settings when on.
+  Switched off, an effect keeps its settings for next time. Padded bits is now **Gain**, with
+  Clip guard (still the peak limiter by default) under it. Speed, Convolution, Sound path and
+  Audio path (under Experimental) moved into **Customize**; Speed can be brought back into the
+  main panel from there. Sound path now starts B-Mode, Tube, Crossfeed, Convolution, Gain,
+  Clip guard. The readout on the video says Gain instead of Padded.
 - **The codec is a line, not a section.** No heading: just what is playing (Opus · 48 kHz) and
   your pick (Auto, or the codec you chose). Click it for the details and the codec choices.
 - **Attenuation is now Volume**, with 0 dB, full level, as the goal: the reading turns green
