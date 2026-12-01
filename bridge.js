@@ -176,6 +176,16 @@
     if (area === 'local') load();
   });
 
+  // page.js asks for the start of a Bandcamp file it can't read itself
+  // (Safari); the background script fetches it. Only bcbits.com, checked there too.
+  document.addEventListener('yta-head', event => {
+    let ask;
+    try { ask = JSON.parse(event.detail); } catch (_) { return; }
+    if (!ask || !/^yta-head-[a-z0-9]+$/.test(ask.id) || !/^https:\/\/[^/]+\.bcbits\.com\//.test(ask.url)) return;
+    Promise.resolve(api.runtime.sendMessage({ type: 'yta-head', url: ask.url })).catch(() => null)
+      .then(reply => document.dispatchEvent(new CustomEvent(ask.id, { detail: JSON.stringify(reply || null) })));
+  });
+
   /* ------------------------------ popup messages ------------------------------ */
 
   api.runtime.onMessage.addListener((message, _sender, sendResponse) => {
