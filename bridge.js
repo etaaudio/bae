@@ -37,7 +37,7 @@
     outputId: '', outputLabel: '',
     feedDb: '6', feedHz: '700', feedUs: '280', feedRes: '6', feedSrc: '0', order: 'beef,tube,feed,conv,pad,guard',
     convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
-    tube: 'off', tubeDrive: '0', tubeMix: '100', tubeHp: '0', tubeCustom: '-40,-58,-73,-86,-98', tubePhase: '1,1,1,1,1'
+    tube: 'off', tubeDrive: '0', tubeMix: '100', tubeHp: '150', tubeCustom: '-40,-58,-73,-86,-98', tubePhase: '1,1,1,1,1'
   };
   // setting -> attribute / localStorage name for page.js
   const NAMES = {

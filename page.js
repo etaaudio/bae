@@ -912,7 +912,7 @@
     curve: /^[a-z0-9]{2,8}$/.test(readText('yta-tube')) ? readText('yta-tube') : 'auto', // any tube in tube.js
     drive: clampNum(readText('yta-tubedrive'), 0, 5, 0), // past +5 dB it stops sounding like a tube and starts sounding broken
     mix: clampNum(readText('yta-tubemix'), 0, 100, 100) / 100,
-    hp: clampNum(readText('yta-tubehp'), 0, 2000, 0) // Saturator: below this skips the shaper
+    hp: clampNum(readText('yta-tubehp'), 60, 1200, 150) // Saturator: below this skips the shaper; always on
   });
   const STAGES = ['beef', 'tube', 'feed', 'conv', 'pad', 'guard'];
   const readOrder = () => {
@@ -1332,35 +1332,37 @@
     }
     const tubeOn = !!chain.shaper;
     const driveGain = SATURATORS.has(tube) ? 1 : Math.pow(10, settings.tube.drive / 20);
-    // Saturator high-pass: the band below hz goes round the shaper and back in clean, through a
-    // straight-line 4x shaper so both paths run equally late (a plain dry path would comb).
+    // Saturator high-pass (12 dB/oct): the band below goes round the shaper and back in clean as
+    // in - highpass(in), exact at any slope, through a straight-line 4x shaper so both run equally late.
     const satHz = SATURATORS.has(tube) ? settings.tube.hp : 0;
-    if (chain.tubeHz !== satHz && (satHz || chain.tubeHp)) {
-      if (!chain.tubeLow) {
-        chain.tubeLow = engine.createGain(); // in - highpass(in)
-        chain.tubeInv = engine.createGain();
-        chain.tubeInv.gain.value = -1;
-        chain.tubeInv.connect(chain.tubeLow);
-        chain.tubeLowShaper = engine.createWaveShaper();
-        chain.tubeLowShaper.curve = new Float32Array([-1, 1]);
-        chain.tubeLowShaper.oversample = '4x';
-        chain.tubeLowOut = engine.createGain();
-        chain.tubeLowOut.gain.value = 0;
-        chain.tubeIn.connect(chain.tubeLow);
-        chain.tubeLow.connect(chain.tubeLowShaper);
-        chain.tubeLowShaper.connect(chain.tubeLowOut);
-        chain.tubeLowOut.connect(chain.tubeOut);
-      }
-      const a = satHz ? Math.exp(-2 * Math.PI * satHz / engine.sampleRate) : 0;
-      const hp = satHz ? engine.createIIRFilter([(1 + a) / 2, -(1 + a) / 2], [1, -a]) : engine.createIIRFilter([1], [1]);
-      if (chain.tubeHp) cut(chain.tubeHp);
-      else try { chain.tubeIn.disconnect(chain.tubeDrive); } catch (_) { /* not joined */ }
-      chain.tubeIn.connect(hp);
-      hp.connect(chain.tubeDrive);
-      hp.connect(chain.tubeInv);
-      chain.tubeHp = hp;
-      chain.tubeHz = satHz;
+    if (satHz && !chain.tubeHp) {
+      chain.tubeHp = engine.createBiquadFilter();
+      chain.tubeHp.type = 'highpass';
+      chain.tubeHp.Q.value = -3.0103; // Web Audio reads a high-pass's Q in dB: -3 dB is Butterworth, flat
+      chain.tubeInv = engine.createGain();
+      chain.tubeInv.gain.value = -1;
+      chain.tubeLow = engine.createGain();
+      chain.tubeLow.gain.value = 0.25; // headroom: in - highpass(in) peaks above full level near the cutoff
+      chain.tubeLowShaper = engine.createWaveShaper();
+      chain.tubeLowShaper.curve = new Float32Array([-4, 4]); // undoes the 0.25: a straight line up to 4x full level
+      chain.tubeLowShaper.oversample = '4x';
+      chain.tubeLowOut = engine.createGain();
+      chain.tubeLowOut.gain.value = 0;
+      chain.tubeHp.connect(chain.tubeInv);
+      chain.tubeInv.connect(chain.tubeLow);
+      chain.tubeIn.connect(chain.tubeLow);
+      chain.tubeLow.connect(chain.tubeLowShaper);
+      chain.tubeLowShaper.connect(chain.tubeLowOut);
+      chain.tubeLowOut.connect(chain.tubeOut);
     }
+    if (chain.tubeHp && !!satHz !== !!chain.tubeSplit) { // tubes go straight in; saturators through the high-pass
+      try { chain.tubeIn.disconnect(chain.tubeHp); } catch (_) { /* not joined */ }
+      try { chain.tubeHp.disconnect(chain.tubeDrive); } catch (_) { /* not joined */ }
+      try { chain.tubeIn.disconnect(chain.tubeDrive); } catch (_) { /* not joined */ }
+      if (satHz) { chain.tubeIn.connect(chain.tubeHp); chain.tubeHp.connect(chain.tubeDrive); } else chain.tubeIn.connect(chain.tubeDrive);
+      chain.tubeSplit = !!satHz;
+    }
+    if (satHz) glide(chain.tubeHp.frequency, satHz);
     if (chain.tubeLowOut) glide(chain.tubeLowOut.gain, tubeOn && satHz ? 1 : 0);
     glide(chain.tubeThru.gain, tubeOn ? 0 : 1);
     glide(chain.tubeDrive.gain, driveGain / tubeSpan);
