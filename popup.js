@@ -1077,9 +1077,6 @@ function foldForPurist() {
 // something is changing the sound, the usual colours otherwise. background.js
 // keeps it right between openings; this paints it at once, and adds padded
 // bits, which belongs to this tab alone.
-const iconPaths = name => (name === 'default'
-  ? { 16: 'icons/icon-16.png', 32: 'icons/icon-32.png', 48: 'icons/icon-48.png' }
-  : { 16: 'icons/state-' + name + '-16.png', 32: 'icons/state-' + name + '-32.png', 48: 'icons/state-' + name + '-48.png' });
 function iconState(pad) {
   if (settings.unity) return 'green';
   return settings.trueVolume || FEED_NAMES[settings.crossfeed] || beefHz(settings.beef) || pad > 0 || (settings.convOn && settings.irName) || TUBE_NAMES[settings.tube] ? 'blue' : 'default';
@@ -1095,12 +1092,11 @@ function paintIcon() {
   const key = everywhere + '/' + here + '/' + tabId;
   if (key === painted) return;
   painted = key;
+  // background.js paints it: a popup closing mid-load leaves Chrome unable to read the image.
+  const tab = typeof tabId === 'number' && (here !== everywhere || tabPainted) ? tabId : null;
+  if (tab !== null) tabPainted = true;
   try {
-    Promise.resolve(action.setIcon({ path: iconPaths(everywhere) })).catch(() => {});
-    if (typeof tabId === 'number' && (here !== everywhere || tabPainted)) {
-      tabPainted = true;
-      Promise.resolve(action.setIcon({ tabId, path: iconPaths(here) })).catch(() => {});
-    }
+    Promise.resolve(api.runtime.sendMessage({ type: 'yta-icon', everywhere, here, tabId: tab })).catch(() => {});
   } catch (_) { /* the icon keeps its last colour */ }
 }
 
@@ -1465,7 +1461,7 @@ function drawWire() {
     wire.classList.toggle('lit', !!colour);
   });
 }
-if (typeof ResizeObserver === 'function') new ResizeObserver(drawWire).observe(signalPath);
+if (typeof ResizeObserver === 'function') new ResizeObserver(() => requestAnimationFrame(drawWire)).observe(signalPath); // next frame: no observer loop
 
 /* ------------------------- tone: the effect buttons ------------------------- */
 
