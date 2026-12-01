@@ -79,7 +79,7 @@
     ['feedHz', 'yta-feedhz', /^\d{3,4}$/],
     ['feedUs', 'yta-feedus', /^\d{3}$/],
     ['order', 'yta-order', /^[a-z]{3,5}(,[a-z]{3,5}){5}$/],
-    ['tube', 'yta-tube', ['300b']],
+    ['tube', 'yta-tube', Object.keys(TUBE_CURVES)],
     ['tubeDrive', 'yta-tubedrive', /^\d{1,2}$/], // page.js keeps these to their ranges
     ['tubeMix', 'yta-tubemix', /^\d{1,3}$/],
     ['convMix', 'yta-convmix', /^\d{1,3}$/],
