@@ -1215,7 +1215,7 @@ function curveFor(name) {
   if (customCurve.key !== key) customCurve = { key, points: harmonicsCurve(levels, TUBE_SPAN, phases) };
   return customCurve.points;
 }
-// Custom moves each harmonic up to 10 dB either side of the model it started from.
+// Custom adds up to 10 dB to each harmonic of the model it started from, in phase or flipped.
 const CUSTOM_RANGE_DB = 10;
 let baseLevels = { name: '', levels: null };
 function customBase() {
@@ -1274,22 +1274,22 @@ function drawTubeGraph() {
   });
   el('tubeGraph').innerHTML = svg;
 }
-// Custom, bipolar: each bar grows up (in phase) or down (phase flipped) from the
-// centre line; how far is the level, from 10 dB under the model it started from
-// (at the centre) through the model's own level (halfway) to 10 dB over (the edge).
+// Custom, signed: the centre line is the model it started from, as it is. A bar
+// up to +10 adds that many dB to the harmonic; a bar down to -10 adds as many dB
+// with the harmonic's phase flipped.
 const CG = { X0: 34, W: 246, Y0: 8, H: 112 };
-const customValues = () => { // [-1..1] per bar: sign the phase, size the level
+const customValues = () => { // -10..10 per bar: the sign is the phase, the size the dB added
   const base = customBase();
   const levels = parseHarmonics(settings.tubeCustom) || base;
   const phases = parsePhases(settings.tubePhase);
-  return levels.map((db, i) => phases[i] * Math.max(0, Math.min(1, (db - base[i] + CUSTOM_RANGE_DB) / (2 * CUSTOM_RANGE_DB))));
+  return levels.map((db, i) => phases[i] * Math.max(0, Math.min(CUSTOM_RANGE_DB, db - base[i])));
 };
 function drawCustomGraph() {
   const { X0, W, Y0, H } = CG;
   const mid = Y0 + H / 2, half = H / 2;
-  const at = v => mid - v * half;
+  const at = v => mid - v / CUSTOM_RANGE_DB * half;
   let svg = '';
-  for (const [v, label] of [[1, '+10'], [0.5, '0'], [0, MINUS + '10'], [-0.5, '0'], [-1, '+10']]) {
+  for (const [v, label] of [[10, '+10'], [5, '+5'], [0, '0'], [-5, MINUS + '5'], [-10, MINUS + '10']]) {
     svg += '<line class="grid"' + (v === 0 ? ' style="stroke: var(--soft)"' : '') + ' x1="' + X0 + '" x2="' + (X0 + W) + '" y1="' + at(v) + '" y2="' + at(v) + '"/>' +
       '<text x="' + (X0 - 6) + '" y="' + (at(v) + 4) + '" text-anchor="end">' + label + '</text>';
   }
@@ -1300,7 +1300,7 @@ function drawCustomGraph() {
   values.forEach((v, i) => {
     const x = X0 + i * slot + slot * 0.2, w = slot * 0.6;
     const top = Math.min(at(v), mid), height = Math.max(1, Math.abs(at(v) - mid));
-    const trim = Math.round(Math.abs(v) * 2 * CUSTOM_RANGE_DB - CUSTOM_RANGE_DB);
+    const trim = Math.round(v);
     svg += '<rect class="' + (i % 2 ? 'odd' : 'even') + '" x="' + x.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + height.toFixed(1) + '" rx="3"/>' +
       '<text class="val" x="' + (x + w / 2).toFixed(1) + '" y="' + (v >= 0 ? top - 4 : top + height + 12).toFixed(1) + '" text-anchor="middle">' +
       (trim > 0 ? '+' : trim < 0 ? MINUS : '') + Math.abs(trim) + '</text>' +
@@ -1316,12 +1316,12 @@ function dragBar(event) {
   const box = el('tubeGraph').getBoundingClientRect();
   const vx = (event.clientX - box.left) / box.width * 300, vy = (event.clientY - box.top) / box.height * 150;
   if (barDrag < 0) barDrag = Math.max(0, Math.min(4, Math.floor((vx - X0) / (W / 5))));
-  const v = Math.max(-1, Math.min(1, (Y0 + H / 2 - vy) / (H / 2)));
+  const v = Math.round(Math.max(-1, Math.min(1, (Y0 + H / 2 - vy) / (H / 2))) * CUSTOM_RANGE_DB);
   const base = customBase();
   const levels = parseHarmonics(settings.tubeCustom) || base.slice();
   const phases = parsePhases(settings.tubePhase);
-  if (Math.abs(v) > 0.03) phases[barDrag] = v < 0 ? -1 : 1; // right at the centre the phase stays as it was
-  levels[barDrag] = base[barDrag] + Math.round(Math.abs(v) * 2 * CUSTOM_RANGE_DB - CUSTOM_RANGE_DB);
+  phases[barDrag] = v < 0 ? -1 : 1;
+  levels[barDrag] = base[barDrag] + Math.abs(v);
   const levelText = levels.join(','), phaseText = phases.join(',');
   if (levelText === settings.tubeCustom && phaseText === settings.tubePhase) return;
   settings.tubeCustom = levelText;
