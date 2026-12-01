@@ -1064,7 +1064,7 @@ function iconState(pad) {
 let painted = '';
 let tabPainted = false;
 function paintIcon() {
-  document.body.classList.toggle('icon-blue', iconState(padDb) === 'blue'); // the Purist card matches the icon
+  document.body.classList.toggle('icon-blue', !settings.unity); // the Purist card: blue, or green under Purist
   const action = api.action || api.browserAction;
   if (!action || typeof action.setIcon !== 'function') return;
   const everywhere = iconState(0);
