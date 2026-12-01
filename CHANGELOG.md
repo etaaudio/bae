@@ -19,6 +19,10 @@ Tube character: the harmonics of a real 300B, measured.
   path, before convolution by default; pair it with a 300B impulse response for the tone too.
 
 ### Changed
+- **Codec opens folded** to one line, the codec and sample rate playing now (Opus · 48 kHz).
+  Click it for the details and the codec choices.
+- **Attenuation is now Volume**, with 0 dB, full level, as the goal: the reading turns green
+  there. The output device picker moved into it, so the separate Output section is gone.
 - **Loading an impulse response no longer switches convolution on.** It used to, on every
   site at once, so a test file could be heard everywhere by surprise. Load the file, then
   switch Convolution on.
