@@ -1010,7 +1010,7 @@
   });
   document.dispatchEvent(new Event('yta-tube-query'));
   const readTube = () => ({
-    curve: readChoice('yta-tube', ['300b']),
+    curve: /^[a-z0-9]{2,8}$/.test(readText('yta-tube')) ? readText('yta-tube') : 'auto', // any tube in tube.js
     drive: clampNum(readText('yta-tubedrive'), 0, 24, 0),
     mix: clampNum(readText('yta-tubemix'), 0, 100, 100) / 100
   });
@@ -1122,7 +1122,9 @@
   // How far past full scale the current settings could push a full-level
   // signal, in dB. A B-Mode lift peaks BEEF_OVER_DB past what it gives back; a cut can't overshoot.
   const beefLifts = () => effBeef() !== 'off' && settings.beefDb > 0;
-  const overshootDb = () => effPad() + (beefLifts() ? BEEF_OVER_DB : 0) + (effConv() ? Math.max(0, settings.conv.trim) : 0);
+  const TUBE_OVER_DB = 0.5; // a full swing comes out up to 6% (0.5 dB) above full scale (bae_tubes.py prints each peak)
+  const overshootDb = () => effPad() + (beefLifts() ? BEEF_OVER_DB : 0) + (effConv() ? Math.max(0, settings.conv.trim) : 0) +
+    (effTube() !== 'off' ? TUBE_OVER_DB : 0);
   const effGuard = () => settings.guard === 'limiter' && overshootDb() > 0;
 
   // The cap works from how much room there is. A video's sound reaches the
@@ -2666,7 +2668,7 @@
       lines.push('Crossfeed  ' + effFeed());
     }
     if (works && settings.showAttenuation && effTube() !== 'off' && padded.has(media)) {
-      lines.push('Tube  300B' + (settings.tube.drive ? ', drive +' + settings.tube.drive + ' dB' : ''));
+      lines.push('Tube  ' + effTube().toUpperCase() + (settings.tube.drive ? ', drive +' + settings.tube.drive + ' dB' : ''));
     }
     if (works && settings.showAttenuation && effBeef() !== 'off' && padded.has(media)) {
       lines.push('B-Mode  ' + (settings.beefDb > 0 ? '+' : '\u2212') + Math.abs(settings.beefDb) + ' dB at ' + effBeef() + ' Hz');

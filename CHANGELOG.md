@@ -6,11 +6,13 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
 
 ## 4.0.6 (2026-11-30)
 
-Tube character: the harmonics of a real 300B, measured.
+Tube character: the harmonics of seven real triodes, from a 300B to a 12AU7.
 
 ### Added
-- **Tube.** Experimental > Tube adds the harmonics of a real 300B: a Western Electric 300B
-  on its load line, from its test certificate. Drive pushes the sound harder into the tube
+- **Tube.** Experimental > Tube adds the harmonics of a real triode: **300B** (a Western
+  Electric 300B on its load line, from its test certificate), and from their RCA and other
+  datasheets at their published operating points **45**, **2A3**, **845** and **10Y** as
+  single-ended output tubes and **6SN7** and **12AU7** as preamp stages. Drive pushes the sound harder into the tube
   and takes the same gain back out after, so the level stays put while the character changes:
   gently driven it adds mostly 2nd harmonic; once peaks swing the grid past 0 V, grid current
   rounds them off and odd harmonics rise. The popup says what it adds at the drive set ("At
@@ -32,8 +34,9 @@ Tube character: the harmonics of a real 300B, measured.
 ### Good to know
 - A Sound path order you set in 4.0.5 goes back to the default once, now that it has a sixth step.
 - Tube runs 4x oversampled, which delays the sound by about 4 ms.
-- How the 300B behaves past grid 0 V (grid current) is modelled, not measured: real amps differ
-  with their driver stage.
+- How the tubes behave past grid 0 V (grid current) is modelled, not measured: real amps differ
+  with their driver stage. The datasheet tubes are models fitted to their sheets (operating point,
+  and for the output tubes the rated 5% 2nd harmonic at full output), not measurements of real tubes.
 - As with BAE's other experimental effects, Safari passes only silence to the audio engine
   on YouTube and Spotify, so Tube can't act there.
 
