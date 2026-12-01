@@ -4,6 +4,20 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 4.3 (unreleased)
+
+A saturator in Harmonics, and Clip guard is now Peak guard.
+
+### Added
+- **Saturator.** Harmonics > Model > Saturator: Soft (rounds peaks off, mostly 3rd harmonic), Hard
+  (cuts them flat, every odd harmonic), Asymmetric (one side bends sooner, adding 2nd and 4th) and
+  Gentle (a cubic curve with no hard edge). Drive goes to +24 dB, built into the curve so a full
+  swing still comes out at full scale. High-pass (Off, or up to 1,200 Hz) keeps the bass out of the
+  saturator and adds it back clean, through a matching path so the two stay in time. Mix blends it in.
+
+### Changed
+- **Clip guard is now Peak guard.** Same job, same settings; "clip" now belongs to the Saturator.
+
 ## 4.2 (2026-12-01)
 
 The same BAE in less code: about 480 fewer lines and 5,700 fewer words (15%), with nothing you use taken away.

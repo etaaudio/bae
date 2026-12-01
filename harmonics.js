@@ -72,3 +72,18 @@ const parsePhases = text => {
   const list = String(text).split(',').map(Number);
   return list.length === 5 && list.every(v => v === 1 || v === -1) ? list : [1, 1, 1, 1, 1];
 };
+
+// Saturator shapes: unity slope at 0, x in, y out. Drive is built into the curve (f(kx) over its own
+// peak), so a full swing still comes out at full scale and quieter sound comes up to meet it.
+const SATURATORS = {
+  soft: x => Math.tanh(x), // rounds peaks off: mostly 3rd harmonic
+  hard: x => Math.max(-1, Math.min(1, x)), // cuts them flat: every odd harmonic
+  asym: x => Math.tanh(x + 0.35) - Math.tanh(0.35), // one side bends sooner: 2nd and 4th too
+  gentle: x => (Math.abs(x) >= 1.5 ? Math.sign(x) : x - 4 * x * x * x / 27) // a cubic with no hard edge
+};
+// eslint-disable-next-line no-unused-vars
+function saturatorCurve(name, driveDb, span, points) {
+  const n = points || 4097, f = SATURATORS[name], k = Math.pow(10, driveDb / 20);
+  const peak = Math.max(Math.abs(f(k)), Math.abs(f(-k)));
+  return Array.from({ length: n }, (_, i) => f(k * span * (2 * i / (n - 1) - 1)) / peak);
+}
