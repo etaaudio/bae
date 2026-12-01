@@ -976,6 +976,7 @@ try {
 } catch (_) { /* first run, or storage unavailable */ }
 // Codec always opens folded to its one line (codec and rate); a click shows the choices.
 layout.open = layout.open.filter(key => key !== 'codec');
+layout.folded = layout.folded && typeof layout.folded === 'object' ? layout.folded : {}; // cards folded by hand
 // Experimental became Tone (4.0.6).
 for (const list of [layout.open, layout.hidden]) list.forEach((key, i) => { if (key === 'experimental') list[i] = 'tone'; });
 const saveLayout = () => {
@@ -1157,6 +1158,7 @@ async function check() {
 
 async function toggle(key) {
   settings[key] = !settings[key];
+  if (key === 'convOn') delete layout.folded.conv;
   if (key === 'unity') settings.unityAt = Date.now(); // shared with Lyte: the newest switch wins
   showSwitches();
   try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
@@ -1421,10 +1423,10 @@ function showItems() {
     document.querySelector('[data-item="' + key + '"]').setAttribute('aria-checked', String(on));
     el('item-' + key).classList.toggle('on', on); // its bubble on the path glows
     el('sub-' + key).textContent = on ? item.sub() : '';
-    el(item.menu).hidden = !on;
+    el(item.menu).hidden = !cardOpen(key, on);
   }
   if (!el('menu-tube').hidden) drawTubeGraph();
-  el('menu-conv').hidden = !settings.convOn;
+  el('menu-conv').hidden = !cardOpen('conv', !!settings.convOn);
   el('item-conv').classList.toggle('on', !!settings.convOn);
   el('sub-conv').textContent = settings.convOn ? settings.irName : '';
   // Tone lists its effects in sound path order (set in Customize). Convolution
@@ -1438,6 +1440,20 @@ function showItems() {
   drawWire();
   tubePick.value = settings.tubeName;
 }
+// A card opens when its effect is switched on and closes when it is switched off;
+// in between, clicking its name folds or unfolds it without touching the effect.
+// Only the round button switches the effect (or the keyboard, on the focused row).
+const cardOpen = (key, on) => (key in layout.folded ? !layout.folded[key] : on);
+document.addEventListener('click', event => {
+  const row = event.target.closest('.path .switch.lead');
+  if (!row || event.target.closest('.bubble') || event.detail === 0) return; // the button, or a key press: on/off as usual
+  event.stopImmediatePropagation();
+  event.preventDefault();
+  const key = row.dataset.item || 'conv';
+  layout.folded[key] = !el(key === 'conv' ? 'menu-conv' : ITEMS[key].menu).hidden;
+  saveLayout();
+  showItems();
+}, true);
 async function saveTone() {
   showItems();
   try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
@@ -1445,6 +1461,7 @@ async function saveTone() {
 }
 async function switchItem(key) {
   const on = !ITEMS[key].on();
+  delete layout.folded[key]; // switching it opens or closes its card again
   if (key === 'beef') {
     if (on) setBeef(Number(settings.beefHz) || 20, beefDb(), true); // also switches Purist off, as any B-Mode change does
     else { settings.beef = 'off'; drawBeef(); saveBeef(); }
