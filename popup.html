@@ -348,7 +348,11 @@
   .path .item .switch.lead { margin-top: 0; gap: 8px; position: static; }
   .path .item .switch.lead .track { display: none; }
   .path .item .menu { margin-left: 0; padding-left: 0; border-left: 0; }
-  .path .stage, .path .item { position: relative; }
+  .path .stage, .path .item { position: relative; z-index: 1; background: var(--paper); } /* the wire shows only between cards */
+  .path > section[data-group="tone"] { background: none; z-index: auto; }
+  /* A lit card glows in its signal's colour: blue processing, green bypassed or Purist. */
+  .path .lit { border-color: var(--lit); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--lit) 40%, transparent);
+    transition: border-color .2s, box-shadow .2s; }
   .bubble { display: none; }
   /* The button: 16 px round, 12 px in from its card's edge and 12 px down, so its
      centre is on the wire (21 px in) and 21 px below the card's top. */

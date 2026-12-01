@@ -1415,6 +1415,11 @@ function drawWire() {
     signalPath.prepend(wire);
     wires.push(wire);
   }
+  stages.forEach(stage => {
+    const colour = bubbleColour(stage);
+    stage.classList.toggle('lit', !!colour);
+    stage.style.setProperty('--lit', colour || 'var(--groove)');
+  });
   wires.forEach((wire, i) => {
     const shown = i < stages.length - 1;
     wire.hidden = !shown;
