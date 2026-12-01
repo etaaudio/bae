@@ -905,12 +905,14 @@
     tubeStamp++;
     retuneAll();
   });
-  const curveOf = name => (name === 'custom' ? tubeCustom : tubeCurves && tubeCurves[name]);
+  const SATURATORS = new Set(['soft', 'hard', 'asym', 'gentle']); // harmonics.js draws these, drive included
+  const curveOf = name => (name === 'custom' || SATURATORS.has(name) ? tubeCustom : tubeCurves && tubeCurves[name]);
   document.dispatchEvent(new Event('yta-tube-query'));
   const readTube = () => ({
     curve: /^[a-z0-9]{2,8}$/.test(readText('yta-tube')) ? readText('yta-tube') : 'auto', // any tube in tube.js
     drive: clampNum(readText('yta-tubedrive'), 0, 5, 0), // past +5 dB it stops sounding like a tube and starts sounding broken
-    mix: clampNum(readText('yta-tubemix'), 0, 100, 100) / 100
+    mix: clampNum(readText('yta-tubemix'), 0, 100, 100) / 100,
+    hp: clampNum(readText('yta-tubehp'), 60, 1200, 150) // Saturator: below this skips the shaper; always on
   });
   const STAGES = ['beef', 'tube', 'feed', 'conv', 'pad', 'guard'];
   const readOrder = () => {
@@ -984,10 +986,10 @@
   settings.beef = readBeef();
   settings.beefDb = readBeefDb();
 
-  // Clip guard: an output limiter keeping gain peaks under full scale; in the path only while needed.
+  // Peak guard: an output limiter keeping gain peaks under full scale; in the path only while needed.
   const GUARD_RATIO = 20;        // the steepest the browser's compressor goes
   const GUARD_CEILING_DB = -0.3; // where the loudest possible peak should land
-  // Clip guard: limiter (hold peaks), cap (gain only up to the room), or off.
+  // Peak guard: limiter (hold peaks), cap (gain only up to the room), or off.
   const readGuard = () => readChoice('yta-guardmode', ['off', 'cap'], 'limiter');
   settings.guard = readGuard();
 
@@ -1329,7 +1331,39 @@
       chain.tubeKey = tubeKey;
     }
     const tubeOn = !!chain.shaper;
-    const driveGain = Math.pow(10, settings.tube.drive / 20);
+    const driveGain = SATURATORS.has(tube) ? 1 : Math.pow(10, settings.tube.drive / 20);
+    // Saturator high-pass (12 dB/oct): the band below goes round the shaper and back in clean as
+    // in - highpass(in), exact at any slope, through a straight-line 4x shaper so both run equally late.
+    const satHz = SATURATORS.has(tube) ? settings.tube.hp : 0;
+    if (satHz && !chain.tubeHp) {
+      chain.tubeHp = engine.createBiquadFilter();
+      chain.tubeHp.type = 'highpass';
+      chain.tubeHp.Q.value = -3.0103; // Web Audio reads a high-pass's Q in dB: -3 dB is Butterworth, flat
+      chain.tubeInv = engine.createGain();
+      chain.tubeInv.gain.value = -1;
+      chain.tubeLow = engine.createGain();
+      chain.tubeLow.gain.value = 0.25; // headroom: in - highpass(in) peaks above full level near the cutoff
+      chain.tubeLowShaper = engine.createWaveShaper();
+      chain.tubeLowShaper.curve = new Float32Array([-4, 4]); // undoes the 0.25: a straight line up to 4x full level
+      chain.tubeLowShaper.oversample = '4x';
+      chain.tubeLowOut = engine.createGain();
+      chain.tubeLowOut.gain.value = 0;
+      chain.tubeHp.connect(chain.tubeInv);
+      chain.tubeInv.connect(chain.tubeLow);
+      chain.tubeIn.connect(chain.tubeLow);
+      chain.tubeLow.connect(chain.tubeLowShaper);
+      chain.tubeLowShaper.connect(chain.tubeLowOut);
+      chain.tubeLowOut.connect(chain.tubeOut);
+    }
+    if (chain.tubeHp && !!satHz !== !!chain.tubeSplit) { // tubes go straight in; saturators through the high-pass
+      try { chain.tubeIn.disconnect(chain.tubeHp); } catch (_) { /* not joined */ }
+      try { chain.tubeHp.disconnect(chain.tubeDrive); } catch (_) { /* not joined */ }
+      try { chain.tubeIn.disconnect(chain.tubeDrive); } catch (_) { /* not joined */ }
+      if (satHz) { chain.tubeIn.connect(chain.tubeHp); chain.tubeHp.connect(chain.tubeDrive); } else chain.tubeIn.connect(chain.tubeDrive);
+      chain.tubeSplit = !!satHz;
+    }
+    if (satHz) glide(chain.tubeHp.frequency, satHz);
+    if (chain.tubeLowOut) glide(chain.tubeLowOut.gain, tubeOn && satHz ? 1 : 0);
     glide(chain.tubeThru.gain, tubeOn ? 0 : 1);
     glide(chain.tubeDrive.gain, driveGain / tubeSpan);
     glide(chain.tubeMakeup.gain, tubeOn ? 1 / driveGain : 0);
@@ -1425,7 +1459,7 @@
     return !!chain && !!chain.ear && !chain.heard && (chain.silentMs || 0) >= DEAF_AFTER_MS;
   }
 
-  // dB the clip guard is holding back now (0 or more).
+  // dB the peak guard is holding back now (0 or more).
   function guardDb(media) {
     const chain = padded.get(media);
     if (!chain || !chain.guarded) return 0;
@@ -2423,7 +2457,7 @@
       if (effBeef() !== 'off') lines.push('B-Mode  ' + signed(settings.beefDb) + ' at ' + effBeef() + ' Hz');
     }
     if (settings.showAttenuation && guardDb(media) >= 0.1) {
-      lines.push('Clip guard  \u2212' + guardDb(media).toFixed(1) + ' dB');
+      lines.push('Peak guard  \u2212' + guardDb(media).toFixed(1) + ' dB');
     }
     if (settings.showBuffer) {
       const ahead = bufferAhead(media);
