@@ -548,7 +548,7 @@ function showFeedStatus(status) {
   else if (settings.unity) say('feedNote', 'Purist is on: crossfeed is off.');
   else if (status.padCan === false) say('feedNote', 'This browser has no audio engine to do this with.');
   else if (!status.padOn) say('feedNote', 'Click the video once to start it. Browsers hold new audio processing until you touch the page.', 'bad');
-  else say('feedNote', 'Crossfeed is on, for headphones.', 'good');
+  else say('feedNote', 'Crossfeed is on', 'good');
 }
 
 // B-Mode: a bass shelf, drawn as a graph. Off, 10, 20 and 40 Hz are fixed presets
