@@ -20,45 +20,30 @@
 
   const rootEl = () => document.documentElement;
 
-  // bridge.js publishes each switch as data-<name>="0|1" on <html>; until then,
-  // use the value remembered from the last page load.
-  function readSwitch(name) {
+  // bridge.js publishes each setting as data-<name> on <html>; until it has (or
+  // when the value isn't usable), use the one remembered from the last page load.
+  function readRaw(name, usable) {
     const el = rootEl();
-    let value = el ? el.getAttribute('data-' + name) : null;
-    if (value !== '0' && value !== '1') {
-      try { value = localStorage.getItem(name); } catch (_) { value = null; }
-    }
-    return value !== '0';
+    const value = el ? el.getAttribute('data-' + name) : null;
+    if (usable(value)) return value;
+    try { return localStorage.getItem(name); } catch (_) { return null; }
   }
-
-  // A numeric setting published the same way, e.g. data-yta-speed="1.25".
+  const isBit = v => v === '0' || v === '1';
+  const readSwitch = name => readRaw(name, isBit) !== '0'; // on unless turned off
+  const readOff = name => readRaw(name, isBit) === '1';    // off unless turned on
+  const readText = name => readRaw(name, v => v !== null) ?? ''; // e.g. data-yta-output="<device id>"
+  // e.g. data-yta-speed="1.25"
   function readNumber(name, fallback) {
-    const el = rootEl();
-    let value = el ? el.getAttribute('data-' + name) : null;
-    if (value === null || value === '') {
-      try { value = localStorage.getItem(name); } catch (_) { value = null; }
-    }
-    const n = parseFloat(value);
+    const n = parseFloat(readRaw(name, v => v !== null && v !== ''));
     return Number.isFinite(n) && n >= 0.25 && n <= 4 ? n : fallback;
   }
-
-  // A text setting published the same way, e.g. data-yta-output="<device id>".
-  function readText(name) {
-    const el = rootEl();
-    let value = el ? el.getAttribute('data-' + name) : null;
-    if (value === null) {
-      try { value = localStorage.getItem(name); } catch (_) { value = null; }
-    }
-    return typeof value === 'string' ? value : '';
-  }
-
-  // A setting that is one of a few named choices; anything else means 'auto'.
-  function readChoice(name, allowed) {
+  // One of a few named choices; anything else means the fallback ('auto' unless given).
+  function readChoice(name, allowed, fallback = 'auto') {
     const value = readText(name);
-    return allowed.includes(value) ? value : 'auto';
+    return allowed.includes(value) ? value : fallback;
   }
   // A codec family id like 'flac' or 'h264'; anything else means Auto.
-  const readCodec = name => (/^[a-z0-9.-]{1,16}$/.test(readText(name)) ? readText(name) : 'auto');
+  const readCodec = name => { const v = readText(name); return /^[a-z0-9.-]{1,16}$/.test(v) ? v : 'auto'; };
   // With Lyte on the page too, Purist is shared (the bridges keep it in step);
   // per codec, whichever extension picked one applies, Lyte's if both did.
   const lyteHere = () => window.__lytePage === true;
@@ -72,16 +57,6 @@
   const HOST = (typeof location !== 'undefined' && location.hostname) || '';
   const SITE = /(^|\.)youtube(-nocookie)?\.com$/.test(HOST) ? 'youtube'
     : /(^|\.)spotify\.com$/.test(HOST) ? 'spotify' : 'other';
-
-  // A switch that is off unless it has been turned on.
-  function readOff(name) {
-    const el = rootEl();
-    let value = el ? el.getAttribute('data-' + name) : null;
-    if (value !== '0' && value !== '1') {
-      try { value = localStorage.getItem(name); } catch (_) { value = null; }
-    }
-    return value === '1';
-  }
 
   const settings = {
     unity: readOff('yta-unity'),
@@ -99,11 +74,7 @@
 
   // How the sound reaches the audio engine (see "other ways of getting at the
   // sound" below). Read once, at page load.
-  const PATH_CHOICES = ['capture', 'rebuild'];
-  const audioPath = (() => {
-    const value = readChoice('yta-path', PATH_CHOICES);
-    return value === 'auto' ? 'tap' : value;
-  })();
+  const audioPath = readChoice('yta-path', ['capture', 'rebuild'], 'tap');
   // The rebuild path decodes AAC itself, so it asks YouTube for AAC whatever the
   // picker says; Opus would leave it nothing to work with.
   const audioChoice = () => (audioPath === 'rebuild' ? 'aac' : settings.audioCodec);
@@ -506,7 +477,7 @@
     const from = file || audioStream;
     return {
       audio: opened.audio, video: opened.video, audioId, videoId, how, likely,
-      audioName: audioId ? familyName('audio', audioId) : '', videoName: videoId ? familyName('video', videoId) : '',
+      audioName: audioId ? familyName('audio', audioId) : '',
       audioRate: from.rate,
       audioBits: /^(flac|alac|pcm)$/.test(audioId) ? from.bits : 0, // lossy codecs have no bit depth
       audioKbps: Math.round(kbps),
@@ -722,10 +693,7 @@
       lyteAudio: lytePick('lyte-audio'),
       lyteVideo: lytePick('lyte-video'),
       audioCodec: settings.audioCodec,
-      audioForced: audioChoice() !== settings.audioCodec ? audioChoice() : '',
       videoCodec: settings.videoCodec,
-      audioOk: settings.audioCodec === 'auto' || forceable('audio', settings.audioCodec),
-      videoOk: settings.videoCodec === 'auto' || forceable('video', settings.videoCodec),
       trueVolume: settings.trueVolume,
       canPatch: patchable,
       ...codecStatus(currentMedia())
@@ -746,7 +714,6 @@
       status.convOn = effConv();
       status.tubeReady = !!(padded.has(media) && padded.get(media).shaper);
       status.convReady = !!(padded.has(media) && padded.get(media).convolver);
-      status.irLoaded = !!irBytes;
       status.order = settings.order.join(',');
       status.beef = settings.beef;
       status.beefDb = settings.beefDb;
@@ -756,7 +723,6 @@
       status.padState = engine ? engine.state : '';
       status.padCan = !!AudioEngine;
       status.path = audioPath;
-      status.pathReport = pathReport(media);
       status.pathFigures = pathFigures(media);
       status.buffer = Math.round(bufferAhead(media) * 10) / 10;
       listen(media);
@@ -866,15 +832,14 @@
   function register(media) {
     if (known.has(media)) return;
     known.add(media);
-    for (const type of ['playing', 'loadeddata', 'ratechange']) {
-      media.addEventListener(type, () => {
-        applySpeed(media, false);
-        route(media);
-      });
-    }
+    for (const type of ['playing', 'loadeddata', 'ratechange']) media.addEventListener(type, () => follow(media));
+    follow(media);
+    if (patchable && managing()) takeOver(media);
+  }
+  // Keep an element's speed and its route to the audio engine up to date.
+  function follow(media) {
     applySpeed(media, false);
     route(media);
-    if (patchable && managing()) takeOver(media);
   }
 
   // bcbits.com (Bandcamp) doesn't allow cross-origin reads, so the engine would
@@ -911,9 +876,7 @@
 
   for (const type of ['playing', 'loadeddata', 'ratechange']) {
     document.addEventListener(type, event => {
-      if (!(event.target instanceof HTMLMediaElement)) return;
-      applySpeed(event.target, false);
-      route(event.target);
+      if (event.target instanceof HTMLMediaElement) follow(event.target);
     }, true);
   }
 
@@ -933,7 +896,7 @@
   const FEED_CUTOFF_HZ = 700;
   const FEED_DELAY_S = 0.00028; // roughly the extra path to the far ear
 
-  const AudioEngine = window.AudioContext || window.webkitAudioContext;
+  const AudioEngine = window.AudioContext;
   let engine = null;
   const padded = new WeakMap(); // media element -> its processing chain
   const waiting = new Set();    // elements to reroute once the engine may run
@@ -1064,12 +1027,8 @@
   }
 
   settings.pad = 0;
-  settings.crossfeed = readChoice('yta-xfeed', FEED_CHOICES);
-  if (settings.crossfeed === 'auto') settings.crossfeed = 'off';
-  const readFeed = () => {
-    const value = readChoice('yta-xfeed', FEED_CHOICES);
-    return value === 'auto' ? 'off' : value;
-  };
+  const readFeed = () => readChoice('yta-xfeed', FEED_CHOICES, 'off');
+  settings.crossfeed = readFeed();
 
   // B-Mode: a gentle bass shelf like the analogue bass correction on high-end
   // headphone amps. The setting names the frequency where the lift reaches
@@ -1096,10 +1055,7 @@
   // Two ways of guarding against clipping, or neither:
   //   limiter  let the gain through and hold peaks down as they come
   //   cap      never add more gain than there is room for
-  const readGuard = () => {
-    const value = readChoice('yta-guardmode', ['off', 'cap']);
-    return value === 'auto' ? 'limiter' : value;
-  };
+  const readGuard = () => readChoice('yta-guardmode', ['off', 'cap'], 'limiter');
   settings.guard = readGuard();
 
   // Purist supersedes all three: no gain, no crossfeed, no bass lift.
@@ -1165,15 +1121,8 @@
 
   // A one-pole low-pass for the crossfed sound, as in the classic circuits.
   function lowpass(hz = FEED_CUTOFF_HZ) {
-    if (typeof engine.createIIRFilter === 'function') {
-      const a = Math.exp(-2 * Math.PI * hz / engine.sampleRate);
-      return engine.createIIRFilter([1 - a], [1, -a]);
-    }
-    const filter = engine.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = Math.min(hz, engine.sampleRate / 2);
-    filter.Q.value = 0.5;
-    return filter;
+    const a = Math.exp(-2 * Math.PI * hz / engine.sampleRate);
+    return engine.createIIRFilter([1 - a], [1, -a]);
   }
 
   // A first-order shelf: lift exactly `db` at `hz`, levelling off BEEF_OVER_DB
@@ -1184,17 +1133,10 @@
     const at = Math.pow(10, amount / 10);
     const pole = hz * Math.sqrt((at - 1) / (top * top - at));
     const zero = pole * top;
-    if (typeof engine.createIIRFilter === 'function') {
-      const kp = Math.tan(Math.PI * pole / engine.sampleRate);
-      const kz = Math.tan(Math.PI * zero / engine.sampleRate);
-      const lift = [1 + kz, kz - 1], flat = [1 + kp, kp - 1];
-      return db > 0 ? engine.createIIRFilter(lift, flat) : engine.createIIRFilter(flat, lift);
-    }
-    const filter = engine.createBiquadFilter(); // nearest stock shape
-    filter.type = 'lowshelf';
-    filter.frequency.value = Math.sqrt(pole * zero);
-    filter.gain.value = Math.sign(db) * (amount + BEEF_OVER_DB);
-    return filter;
+    const kp = Math.tan(Math.PI * pole / engine.sampleRate);
+    const kz = Math.tan(Math.PI * zero / engine.sampleRate);
+    const lift = [1 + kz, kz - 1], flat = [1 + kp, kp - 1];
+    return db > 0 ? engine.createIIRFilter(lift, flat) : engine.createIIRFilter(flat, lift);
   }
 
   // Every change of level or route is a short fade: a jump in the waveform is a click.
@@ -1600,7 +1542,7 @@
     try {
       if (!engine) {
         engine = new AudioEngine();
-        if (typeof engine.addEventListener === 'function') engine.addEventListener('statechange', attachWaiting);
+        engine.addEventListener('statechange', attachWaiting);
         route(media);
       }
       waiting.add(media);
@@ -1737,7 +1679,6 @@
   // reads that format only as far as AAC needs.
   const u32 = (b, o) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
   const u64 = (b, o) => u32(b, o) * 4294967296 + u32(b, o + 4);
-  const boxName = (b, o) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
 
   // visit(name, start, end) for each box in from..to (start/end bound its
   // contents); stops if visit returns false.
@@ -1754,7 +1695,7 @@
         size = to - o;
       }
       if (size < head || o + size > to) return;
-      if (visit(boxName(b, o + 4), o + head, o + size) === false) return;
+      if (visit(boxTag(b, o + 4), o + head, o + size) === false) return;
       o += size;
     }
   }
@@ -1915,7 +1856,7 @@
       while (all.length - o >= 8) {
         let size = u32(all, o);
         let head = 8;
-        const name = boxName(all, o + 4);
+        const name = boxTag(all, o + 4);
         if (size === 1) {
           if (all.length - o < 16) break;
           size = u64(all, o + 8);
@@ -2412,20 +2353,6 @@
     }
   }
 
-  // One line for the popup about how the chosen path is doing.
-  function pathReport(media) {
-    if (audioPath !== 'rebuild') return '';
-    const rb = rebuilds.get(media);
-    const store = rb ? rb.store : storeFor(media);
-    const seen = store ? store.frames.length + ' frames read' : (otherAudio ? 'audio is ' + otherAudio : 'no audio stream seen yet');
-    if (!rb) return seen + ', not started';
-    if (rb.failed) return 'stopped: ' + rb.failed;
-    if (rb.resting) return seen + ', standing by: nothing to process, so the video plays its own sound';
-    const queued = rb.ready.reduce((sum, chunk) => sum + chunk.dur, 0);
-    return seen + ', ' + queued.toFixed(1) + ' s ready, ' +
-      (rb.anchor ? 'playing, ' + Math.round(rb.drift * 1000) + ' ms off, lined up ' + rb.lineUps + ' times' : 'not playing');
-  }
-
   // The same facts as figures, so the popup can place them without reflowing a sentence.
   function pathFigures(media) {
     if (audioPath !== 'rebuild') return null;
@@ -2512,9 +2439,7 @@
   function disarm() {
     if (!armed) return;
     armed = false;
-    if (typeof document.removeEventListener === 'function') {
-      document.removeEventListener('wheel', blockingWheel, BLOCKING);
-    }
+    document.removeEventListener('wheel', blockingWheel, BLOCKING);
   }
   document.addEventListener('wheel', event => {
     if (!event.altKey) { disarm(); return; }
@@ -2525,7 +2450,7 @@
   document.addEventListener('keyup', event => {
     if (event.key === 'Alt') disarm();
   }, true);
-  if (typeof window.addEventListener === 'function') window.addEventListener('blur', disarm);
+  window.addEventListener('blur', disarm);
 
   document.addEventListener('keydown', event => {
     if (event.key === 'Alt') arm();
@@ -2593,20 +2518,18 @@
       if (settings.unity && patchable) lines.push('Purist  ' + text);
       else lines.push('Attenuation  ' + text + (settings.trueVolume && patchable ? ', bypassed' : ''));
     }
-    if (works && settings.showAttenuation && effPad() !== 0 && padded.has(media)) {
-      const applied = appliedPad(media);
+    if (works && settings.showAttenuation && padded.has(media)) { // the effects running on this element
       const signed = db => (db > 0 ? '+' : '\u2212') + Math.abs(db) + ' dB';
-      lines.push('Gain  ' + (applied < settings.pad - 0.05 ? applied.toFixed(1) + ' dB of ' + signed(settings.pad) : signed(settings.pad)));
-    }
-    if (works && settings.showAttenuation && effFeed() !== 'off' && padded.has(media)) {
-      lines.push('Crossfeed  ' + effFeed());
-    }
-    if (works && settings.showAttenuation && effTube() !== 'off' && padded.has(media)) {
-      const named = { tape: 'Tape', vinyl: 'Vinyl', custom: 'Custom' }[effTube()] || effTube().toUpperCase();
-      lines.push('Harmonics  ' + named + (settings.tube.drive ? ', drive +' + settings.tube.drive + ' dB' : ''));
-    }
-    if (works && settings.showAttenuation && effBeef() !== 'off' && padded.has(media)) {
-      lines.push('B-Mode  ' + (settings.beefDb > 0 ? '+' : '\u2212') + Math.abs(settings.beefDb) + ' dB at ' + effBeef() + ' Hz');
+      if (effPad() !== 0) {
+        const applied = appliedPad(media);
+        lines.push('Gain  ' + (applied < settings.pad - 0.05 ? applied.toFixed(1) + ' dB of ' + signed(settings.pad) : signed(settings.pad)));
+      }
+      if (effFeed() !== 'off') lines.push('Crossfeed  ' + effFeed());
+      if (effTube() !== 'off') {
+        const named = { tape: 'Tape', vinyl: 'Vinyl', custom: 'Custom' }[effTube()] || effTube().toUpperCase();
+        lines.push('Harmonics  ' + named + (settings.tube.drive ? ', drive +' + settings.tube.drive + ' dB' : ''));
+      }
+      if (effBeef() !== 'off') lines.push('B-Mode  ' + signed(settings.beefDb) + ' at ' + effBeef() + ' Hz');
     }
     if (settings.showAttenuation && guardDb(media) >= 0.1) {
       lines.push('Clip guard  \u2212' + guardDb(media).toFixed(1) + ' dB');
@@ -2674,8 +2597,5 @@
   document.addEventListener('visibilitychange', refreshBadge);
 
   if (patchable && managing()) everyMedia().forEach(el => takeOver(el));
-  everyMedia().forEach(media => {
-    applySpeed(media, false);
-    route(media);
-  });
+  everyMedia().forEach(follow);
 })();

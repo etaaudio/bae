@@ -21,6 +21,7 @@ const el = id => document.getElementById(id);
 const switches = Array.from(document.querySelectorAll('.switch[data-key]'));
 const percent = value => Math.round(value * 100) + '%';
 const MINUS = '\u2212';
+const signed = n => (n > 0 ? '+' : n < 0 ? MINUS : '') + Math.abs(n); // '+3', '−3', '0'
 
 let tabId = null;
 let reloadingUntil = 0;
@@ -296,11 +297,6 @@ function showTrueLevel(status) {
   showStats('stages', rows.length > 1 ? rows : []);
 }
 
-function showAttenuation(status) {
-  showAttenuationSteps(status);
-  showTrueLevel(status);
-}
-
 function showAttenuationSteps(status) {
   const unity = settings.unity && status.canPatch;
   const full = (settings.unity || settings.trueVolume) && status.canPatch; // both play at 100%
@@ -442,17 +438,11 @@ function showSpeedStatus(status) {
 const outputSelect = el('output');
 const unlockButton = el('unlock');
 
-function option(value, text) {
-  const item = document.createElement('option');
-  item.value = value;
-  item.textContent = text;
-  return item;
-}
 
 // info comes from bridge.js: { supported, devices: [{id, label}], named, selected, current, error? }
 function showOutputs(info) {
   outputSelect.textContent = '';
-  outputSelect.append(option('', 'System default'));
+  outputSelect.append(new Option('System default', ''));
   unlockButton.hidden = true;
 
   if (!info) {
@@ -467,11 +457,11 @@ function showOutputs(info) {
   }
 
   info.devices.forEach((device, index) => {
-    outputSelect.append(option(device.id, device.label || 'Output ' + (index + 1)));
+    outputSelect.append(new Option(device.label || 'Output ' + (index + 1), device.id));
   });
   const selected = info.selected || '';
   if (selected && !info.devices.some(device => device.id === selected)) {
-    outputSelect.append(option(selected, (settings.outputLabel || 'Saved device') + ' (not connected)'));
+    outputSelect.append(new Option((settings.outputLabel || 'Saved device') + ' (not connected)', selected));
   }
   outputSelect.value = selected;
   outputSelect.disabled = false;
@@ -514,7 +504,7 @@ let padDb = 0;
 
 function showPad() {
   padRange.value = String(padDb);
-  el('padNow').textContent = padDb ? (padDb > 0 ? '+' : MINUS) + Math.abs(padDb) + ' dB' : '0 dB';
+  el('padNow').textContent = signedDbText(padDb);
   if (!(padDb > 0)) el('padWarn').hidden = true;
 }
 
@@ -669,7 +659,7 @@ const BEEF_BASS_TOP = 100; // past this the shelf reaches into the mids: drawn r
 const BEEF_DB = [-12, 12];
 const beefHz = v => (Number.isInteger(Number(v)) && v >= 5 && v <= 500 ? Number(v) : 0); // 0 means off
 const beefDb = () => { const db = Number(settings.beefDb); return Number.isInteger(db) && db >= -12 && db <= 12 ? db : 12; };
-const signedDbText = db => (db > 0 ? '+' : db < 0 ? MINUS : '') + Math.abs(db) + ' dB';
+const signedDbText = db => signed(db) + ' dB';
 const beefName = v => (beefHz(v) ? signedDbText(beefDb()) + ' at ' + beefHz(v) + ' Hz' : '');
 // The lift of page.js's beefShelf at f Hz, in dB: `db` at hz, levelling off 2 dB further. Keep in step with page.js.
 function beefLiftDb(hz, f, db) {
@@ -724,7 +714,7 @@ function drawBeef() {
   }
   for (const d of [-12, -6, 0, 6, 12]) {
     add(beefGraph, 'line', { x1: G.x0, x2: G.x1, y1: gy(d), y2: gy(d), stroke: d ? 'var(--groove)' : 'var(--soft)', 'stroke-opacity': d ? 1 : 0.5 });
-    add(beefGraph, 'text', { x: G.lx, y: gy(d) + 4, 'text-anchor': 'middle', opacity: fade(Math.abs(gy(d) - y), 22, 46) }, d ? (d > 0 ? '+' : MINUS) + Math.abs(d) : '0');
+    add(beefGraph, 'text', { x: G.lx, y: gy(d) + 4, 'text-anchor': 'middle', opacity: fade(Math.abs(gy(d) - y), 22, 46) }, signed(d));
   }
   // Past 100 Hz the shelf reaches beyond the bass: marked red along the bottom, only once the shelf is there.
   if (hz > BEEF_BASS_TOP) add(beefGraph, 'line', { x1: gx(BEEF_BASS_TOP), x2: gx(BEEF_HZ[1]), y1: G.yb, y2: G.yb, stroke: 'var(--alarm)', 'stroke-width': 2, 'stroke-opacity': 0.5 });
@@ -751,7 +741,7 @@ function drawBeef() {
   // The three presets always; the custom shelf too when it is in use. The lit curve goes on top.
   const lit = on && !custom ? hz : 0;
   for (const p of [...BEEF_PRESETS.filter(h => h !== lit), ...BEEF_PRESETS.filter(h => h === lit)]) {
-    curve(p, 12, p === lit, false, () => pickBeef(p));
+    curve(p, 12, p === lit, false, () => setBeef(p, 12, true));
   }
   if (custom) curve(hz, db, on, true, () => setBeef(hz, db, true));
 
@@ -783,7 +773,7 @@ function drawBeef() {
   lens('hz', x, G.ly, String(hz), 'Hz', 'ew-resize', 'B-Mode frequency', BEEF_HZ, hz,
     q => setBeef(fAt(q.x), db, false), s => setBeef(hz + s, db, true));
   const dbShown = Math.round(db);
-  lens('db', G.lx, y, dbShown ? (dbShown > 0 ? '+' : MINUS) + Math.abs(dbShown) : '0', 'dB', 'ns-resize', 'B-Mode amount', BEEF_DB, db,
+  lens('db', G.lx, y, signed(dbShown), 'dB', 'ns-resize', 'B-Mode amount', BEEF_DB, db,
     q => setBeef(hz, dbAt(q.y), false), s => setBeef(hz, db + s, true));
   if (refocus) {
     const t = beefGraph.querySelector('[data-id="' + beefFocus + '"]');
@@ -819,12 +809,9 @@ function setBeef(hz, db, save) {
   drawBeef();
   if (save) saveApply();
 }
-function pickBeef(hz) {
-  setBeef(hz, 12, true);
-}
 for (const button of beefButtons) {
   const v = button.dataset.beef;
-  button.addEventListener('click', () => pickBeef(Number(v)));
+  button.addEventListener('click', () => setBeef(Number(v), 12, true));
   button.addEventListener('mouseenter', () => { beefHover = Number(v); drawBeef(); });
   button.addEventListener('mouseleave', () => { beefHover = 0; drawBeef(); });
 }
@@ -857,7 +844,6 @@ guardSelect.addEventListener('change', async () => {
 
 function showGuardStatus(status) {
   showGuard();
-  const minus = '\u2212';
   const mode = GUARD_NAMES[settings.guardMode] ? settings.guardMode : 'limiter';
   const beef = !!beefHz(settings.beef);
   const canClip = padDb > 0 || beef;
@@ -871,7 +857,7 @@ function showGuardStatus(status) {
   }
   else if (!status.guard) say('guardNote', 'Standing by. Nothing here can clip at these settings.');
   // One line that only changes its number, so the panel doesn't jump as peaks come and go.
-  else say('guardNote', 'On. Holding peaks back: ' + minus + (status.guardDb >= 0.1 ? status.guardDb : 0).toFixed(1) + ' dB', 'good');
+  else say('guardNote', 'On. Holding peaks back: ' + MINUS + (status.guardDb >= 0.1 ? status.guardDb : 0).toFixed(1) + ' dB', 'good');
 }
 
 // Audio path: which way the sound gets into the engine. Read by the page when it loads.
@@ -908,7 +894,6 @@ function showStats(id, rows) {
 function showPathStatus(status) {
   showPath();
   const chosen = PATH_NAMES[settings.audioPath] ? settings.audioPath : 'tap';
-  const minus = '\u2212';
   const rows = [];
   let note = '';
   let tone = '';
@@ -922,7 +907,7 @@ function showPathStatus(status) {
     rows.push(['Frames read', String(figures.frames)]);
     if (typeof figures.decoded === 'number') rows.push(['Decoded ahead', figures.decoded.toFixed(1) + ' s']);
     if (typeof figures.off === 'number') {
-      rows.push(['Sync', (figures.off < 0 ? minus : figures.off > 0 ? '+' : '') + Math.abs(figures.off) + ' ms']);
+      rows.push(['Sync', signed(figures.off) + ' ms']);
       rows.push(['Re-aligned', figures.lineUps + (figures.lineUps === 1 ? ' time' : ' times')]);
     }
     if (figures.state === 'stopped') {
@@ -1145,13 +1130,7 @@ function blank(message, tone) {
   el('peek-codec').textContent = 'Not playing';
   showDb('–');
   say('codec', message, tone); // the Codec section is the one that's open, so the reason shows there too
-  say('speedNote', '');
-  say('padNote', '');
-  say('feedNote', '');
-  say('beefNote', '');
-  say('guardNote', '');
-  say('engineNote', '');
-  say('pathNote', '');
+  for (const id of ['speedNote', 'padNote', 'feedNote', 'beefNote', 'guardNote', 'engineNote', 'pathNote']) say(id, '');
   showStats('pathStats', []);
   say('verdict', message, tone);
   updatePeeks();
@@ -1178,7 +1157,8 @@ function render(reply) {
   el('lyteNote').hidden = !status.lyte;
   lytePicks = status.lyte ? { audio: status.lyteAudio || 'auto', video: status.lyteVideo || 'auto' } : { audio: 'auto', video: 'auto' };
   showCodec(status);
-  showAttenuation(status);
+  showAttenuationSteps(status);
+  showTrueLevel(status);
   showSpeedStatus(status);
   showPadStatus(status);
   showFeedStatus(status);
@@ -1382,7 +1362,7 @@ function drawCustomGraph() {
     const trim = Math.round(v);
     svg += '<rect class="' + (i % 2 ? 'odd' : 'even') + '" x="' + x.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + height.toFixed(1) + '" rx="3"/>' +
       '<text class="val" x="' + (x + w / 2).toFixed(1) + '" y="' + (v >= 0 ? top - 4 : top + height + 12).toFixed(1) + '" text-anchor="middle">' +
-      (trim > 0 ? '+' : trim < 0 ? MINUS : '') + Math.abs(trim) + '</text>' +
+      signed(trim) + '</text>' +
       '<text x="' + (X0 + i * slot + slot / 2).toFixed(1) + '" y="' + (Y0 + H + 22) + '" text-anchor="middle">' + ['2nd', '3rd', '4th', '5th', '6th'][i] + '</text>';
   });
   el('tubeGraph').innerHTML = svg;
@@ -1429,7 +1409,7 @@ function showTubeStatus(status) {
     const h = tubeHarmonics();
     const power = list => list.reduce((sum, db) => sum + Math.pow(10, db / 10), 0);
     const oddDb = 10 * Math.log10(power([h[1], h[3]]) / power([h[0], h[2], h[4]]));
-    const dbText = db => { const r = Math.round(db); return (r < 0 ? MINUS : r > 0 ? '+' : '') + Math.abs(r) + ' dB'; };
+    const dbText = db => signedDbText(Math.round(db));
     const drive = Number(settings.tubeDrive);
     say('tubeNote', 'At full level: 2nd harmonic ' + dbText(h[0]) + ', 3rd ' + dbText(h[1]) + ', odd vs even ' + dbText(oddDb) +
       (drive ? '. Peaks above ' + MINUS + drive + ' dB swing the grid past 0 V.' : '.'), 'good');
