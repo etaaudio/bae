@@ -381,24 +381,15 @@
       <input type="range" id="pad" min="-20" max="20" step="0.5" value="0" aria-label="Gain, to bring the level to 0 dB">
     </div>
     <button class="plain" type="button" id="padZero">Set to 0 dB</button>
-    <p class="line warn" id="bits" hidden>⚠ May crush your bits</p>
-    <p class="line warn" id="padWarn" hidden>⚠ Pushes the level past 0 dB, up to +20 dB. With clip guard off it will clip. Either way it can damage speakers, headphones and hearing. Raise it slowly.</p>
-    <p class="line" id="padNote"></p>
-    <p class="line help">Gain turns the level up or down by up to 20 dB, so the reading above can sit at 0 dB, full level: Set to 0 dB does it in one step. Turned up, it makes up for a quiet recording or player; past 0 dB it can clip. Not saved: it returns to 0 dB whenever the page reloads.</p>
-    <label class="pick"><span>Clip guard</span>
-      <select id="guardMode">
-        <option value="limiter">Intelligent (peak limiter)</option>
-        <option value="cap">Gain limit (stay under 0 dB)</option>
-        <option value="off">Off</option>
-      </select>
-    </label>
-    <p class="line" id="guardNote"></p>
-    <p class="line help">Clip guard keeps gain, B-Mode and tube from clipping, in one of two ways. Intelligent lets the full gain through and holds individual peaks down as they come, like a mastering limiter: the most loudness, at the cost of some squashing when it works hard. Gain limit does no processing at all: it simply never adds more gain than there is room for under 0 dB, which is however far the video's own volume is turned down. At full volume that is no room, so nothing is added; lower the video's volume slider to make room.</p>
-    <p class="line" id="verdict">Checking...</p>
     <button class="switch main" type="button" role="switch" aria-checked="true" data-key="trueVolume">
       <span>Bypass attenuation <small class="sub">Full level: the site's normalization and volume slider are ignored</small></span>
       <span class="track" aria-hidden="true"></span>
     </button>
+    <p class="line warn" id="bits" hidden>⚠ May crush your bits</p>
+    <p class="line warn" id="padWarn" hidden>⚠ Pushes the level past 0 dB, up to +20 dB. With clip guard off it will clip. Either way it can damage speakers, headphones and hearing. Raise it slowly.</p>
+    <p class="line" id="padNote"></p>
+    <p class="line help">Gain turns the level up or down by up to 20 dB, so the reading above can sit at 0 dB, full level: Set to 0 dB does it in one step. Turned up, it makes up for a quiet recording or player; past 0 dB it can clip. Not saved: it returns to 0 dB whenever the page reloads.</p>
+    <p class="line" id="verdict">Checking...</p>
     <label class="pick"><span>Output device</span>
       <select id="output" disabled>
         <option value="">System default</option>
@@ -413,6 +404,7 @@
     <details>
       <summary><h2>Tone</h2><span class="peek" id="peek-tone"></span></summary>
     <!-- Each effect: a switch on the left; switching it on opens its settings. -->
+    <div id="toneItems">
     <div class="item keep" id="item-beef">
     <button class="switch lead" type="button" role="switch" aria-checked="false" data-item="beef">
       <span class="track" aria-hidden="true"></span><span>B-Mode <small class="sub" id="sub-beef"></small></span>
@@ -479,6 +471,7 @@
     <p class="line help">Crossfeed mixes a little of each channel into the other, low-passed and slightly delayed, so headphones sound less split down the middle. It is for headphones only. Custom sets the three by hand: how far below the direct sound the crossfed sound sits, where its low-pass starts, and how late it arrives.</p>
     </div>
     </div>
+    </div>
     <p class="line" id="engineNote"></p>
     </details>
   </section>
@@ -519,6 +512,8 @@
         <span class="track" aria-hidden="true"></span>
       </button>
       <h3 class="subhead">Convolution</h3>
+      <div id="convHome">
+    <div class="item" id="item-conv">
     <button class="switch lead" type="button" role="switch" aria-checked="false" data-key="convOn">
       <span class="track" aria-hidden="true"></span><span>Convolution <small class="sub" id="sub-conv"></small></span>
     </button>
@@ -546,11 +541,25 @@
     <p class="line" id="convNote"></p>
     <p class="line help">Convolution runs your own impulse response on the sound: headphone or speaker correction (AutoEQ and similar export these), a room, or a reverb. Mono or stereo WAV, up to 10 seconds; it stays in BAE and is never uploaded. Mix blends it with the original. Level match lets the browser scale the response so it doesn't jump the volume. IR length cuts the tail, faded, to save processing. Where it sits among the other effects is set under Customize, Sound path.</p>
     </div>
+    </div>
+      </div>
+      <p class="line" id="convAway" hidden>On: it is in Tone, in its place in the sound path.</p>
       <h3 class="subhead">Sound path</h3>
+
       <p class="line help">The order the sound passes through BAE's effects, top to bottom. Drag a row, or use its arrows.</p>
       <ol class="order" id="order"></ol>
       <p class="line warn" id="orderWarn" hidden></p>
       <button class="plain" type="button" id="orderReset">Reset order</button>
+      <h3 class="subhead">Clip guard</h3>
+    <label class="pick"><span>Clip guard</span>
+      <select id="guardMode">
+        <option value="limiter">Intelligent (peak limiter)</option>
+        <option value="cap">Gain limit (stay under 0 dB)</option>
+        <option value="off">Off</option>
+      </select>
+    </label>
+    <p class="line" id="guardNote"></p>
+    <p class="line help">Clip guard keeps gain, B-Mode and tube from clipping, in one of two ways. Intelligent lets the full gain through and holds individual peaks down as they come, like a mastering limiter: the most loudness, at the cost of some squashing when it works hard. Gain limit does no processing at all: it simply never adds more gain than there is room for under 0 dB, which is however far the video's own volume is turned down. At full volume that is no room, so nothing is added; lower the video's volume slider to make room.</p>
       <h3 class="subhead">Experimental</h3>
     <label class="pick"><span>Audio path</span>
       <select id="audioPath">
