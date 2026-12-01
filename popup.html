@@ -258,6 +258,11 @@
     text-overflow: ellipsis;
   }
   details[open] > summary .peek { visibility: hidden; }
+  /* Codec: no heading, just what is playing and the pick (Auto); a click shows the choices */
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #peek-codec { text-align: left; }
+  details[open] > summary #peek-codec { visibility: visible; }
+  .pickd { flex: none; color: var(--soft); font-size: 12px; }
   section + section { margin-top: 11px; padding-top: 11px; }
   body:not(.with-help) .help { display: none; }
   .check { display: flex; align-items: center; gap: 8px; margin-top: 6px; cursor: pointer; }
@@ -321,7 +326,7 @@
 
   <section data-group="codec">
     <details>
-      <summary><h2>Codec</h2><span class="peek" id="peek-codec"></span></summary>
+      <summary><h2 class="sr">Codec</h2><span class="peek" id="peek-codec">Not playing</span><span class="pickd" id="peek-pick">Auto</span></summary>
     <dl class="facts">
       <div><dt>Audio</dt><dd id="audio">…</dd></div>
       <div><dt>Video</dt><dd id="video">…</dd></div>

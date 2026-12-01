@@ -194,6 +194,8 @@ function showPickers() {
   fillPicker(pickers.videoCodec, 'video', lastChoices.video, applied('videoCodec'));
   pickers.audioCodec.disabled = lytePicks.audio !== 'auto';
   pickers.videoCodec.disabled = lytePicks.video !== 'auto';
+  const picks = ['audioCodec', 'videoCodec'].filter(k => applied(k) !== 'auto').map(k => codecLabel(k === 'audioCodec' ? 'audio' : 'video', applied(k)));
+  el('peek-pick').textContent = picks.length ? picks.join(' · ') : 'Auto';
   const lyte = ['audio', 'video'].filter(k => lytePicks[k] !== 'auto').map(k => codecLabel(k, lytePicks[k]) + ' ' + k);
   say('siteNote', (host ? 'For ' + host + '. Other sites stay on Auto.' : '') +
     (lyte.length ? ' Lyte picked ' + lyte.join(' and ') + " here, and Lyte's pick wins." : ''));
@@ -221,7 +223,7 @@ function showCodec(status) {
   const video = codec(status.video);
   showFact('audio', audio && { ...audio, name: audioLine({ ...status, audioName: audio.name }) });
   showFact('video', video);
-  el('peek-codec').textContent = audio ? [audio.name, status.audioRate ? status.audioRate / 1000 + ' kHz' : ''].filter(Boolean).join(' · ') : '';
+  el('peek-codec').textContent = audio ? [audio.name, status.audioRate ? status.audioRate / 1000 + ' kHz' : ''].filter(Boolean).join(' · ') : 'Not playing';
   if (status.choices) lastChoices = status.choices;
   showPickers();
   if (!audio && !video) {
@@ -1070,7 +1072,7 @@ function blank(message, tone) {
   clearMeter();
   el('audio').textContent = '–';
   el('video').textContent = '–';
-  el('peek-codec').textContent = '';
+  el('peek-codec').textContent = 'Not playing';
   showDb('–');
   say('codec', message, tone); // the Codec section is the one that's open, so the reason shows there too
   say('speedNote', '');
