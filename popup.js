@@ -74,10 +74,15 @@ function say(id, text, tone) {
   if (id === 'verdict') volumeAlert();
 }
 
-// Volume shows no warning marks (they alarmed people): its line under the meter
-// says what is going on, in the ordinary muted colour.
+// Volume's mark shows for one thing only: the level going above 0 dB, where it
+// can clip. Everything else is said calmly in the line under the meter.
 function volumeAlert() {
-  el('volAlert').hidden = true; // no warning marks: Volume's own line says what is going on, calmly
+  const over = typeof lastTotal === 'number' && lastTotal > 0.05 && !settings.unity;
+  const text = over ? 'Playing ' + Math.abs(lastTotal).toFixed(1) + ' dB above full level, where it can clip. Lower Gain, or press Set to 0 dB.' : '';
+  const mark = el('volAlert');
+  mark.hidden = !over;
+  mark.title = text;
+  mark.setAttribute('aria-label', text);
 }
 
 /* ------------------------------- codec ------------------------------- */
@@ -271,6 +276,7 @@ function showTrueLevel(status) {
   const volume = 20 * Math.log10(status.real);
   const total = volume + (s ? s.pad + s.beef + s.guard : 0);
   lastTotal = total;
+  volumeAlert();
   el('padWarn').hidden = !(padDb > 0 && total > 0.05); // only while gain has actually taken it past full level
   showDb(signedDb(total), Math.abs(total) < 0.05 ? 'full level' : total < 0 ? 'goal 0 dB' : 'above full level');
   level('real', Math.pow(10, total / 20)); // the green bar shows the same true level, as a share of full scale
