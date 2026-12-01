@@ -16,6 +16,8 @@ A saturator in Harmonics, and Clip guard is now Peak guard.
   saturator and adds it back clean, through a matching path so the two stay in time. Mix blends it in.
 
 ### Changed
+- **Harmonics in percent.** The graph and note give each harmonic as a share of the note it rides on
+  (a 300B's 2nd is 1%, its 3rd 0.13%), plus the total as THD, instead of dB below it.
 - **Clip guard is now Peak guard.** Same job, same settings; "clip" now belongs to the Saturator.
 
 ## 4.2 (2026-12-01)

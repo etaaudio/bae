@@ -647,6 +647,11 @@ const BEEF_DB = [-12, 12];
 const beefHz = v => (Number.isInteger(Number(v)) && v >= 5 && v <= 500 ? Number(v) : 0); // 0 means off
 const beefDb = () => { const db = Number(settings.beefDb); return Number.isInteger(db) && db >= -12 && db <= 12 ? db : 12; };
 const signedDbText = db => signed(db) + ' dB';
+// A harmonic as a share of the note it rides on: -40 dB is 1%.
+const pctText = db => {
+  const p = 100 * Math.pow(10, db / 20);
+  return p >= 10 ? Math.round(p) + '%' : p >= 1 ? +p.toFixed(1) + '%' : p >= 0.0001 ? +p.toPrecision(2) + '%' : '<0.0001%';
+};
 const beefName = v => (beefHz(v) ? signedDbText(beefDb()) + ' at ' + beefHz(v) + ' Hz' : '');
 // page.js's beefShelf lift at f Hz, dB: `db` at hz, levelling off 2 dB further. Keep in step with page.js.
 function beefLiftDb(hz, f, db) {
@@ -1268,12 +1273,12 @@ function drawTubeGraph() {
   el('tubeGraph').classList.toggle('custom', custom);
   if (custom) return drawCustomGraph();
   const h = tubeHarmonics();
-  const TOP = 0, BOT = -110, X0 = 34, W = 260, Y0 = 8, H = 112;
+  const TOP = 0, BOT = -110, X0 = 46, W = 250, Y0 = 8, H = 112; // X0: room for 0.001%
   const y = db => Y0 + (TOP - Math.max(BOT, Math.min(TOP, db))) / (TOP - BOT) * H;
   let svg = '';
-  for (let db = -20; db >= BOT; db -= 30) {
+  for (let db = -20; db >= -100; db -= 20) {
     svg += '<line class="grid" x1="' + X0 + '" x2="' + (X0 + W) + '" y1="' + y(db) + '" y2="' + y(db) + '"/>' +
-      '<text x="' + (X0 - 6) + '" y="' + (y(db) + 4) + '" text-anchor="end">' + String(db).replace('-', MINUS) + '</text>';
+      '<text x="' + (X0 - 6) + '" y="' + (y(db) + 4) + '" text-anchor="end">' + pctText(db) + '</text>';
   }
   const slot = W / h.length;
   h.forEach((db, i) => {
@@ -1281,7 +1286,7 @@ function drawTubeGraph() {
     svg += '<rect class="' + (i % 2 ? 'odd' : 'even') + '" x="' + x.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + w.toFixed(1) +
       '" height="' + (y(BOT) - top).toFixed(1) + '" rx="3"/>' +
       '<text class="val" x="' + (x + w / 2).toFixed(1) + '" y="' + (top - 4).toFixed(1) + '" text-anchor="middle">' +
-      (db <= BOT ? '' : MINUS + Math.round(-db)) + '</text>' +
+      (db <= BOT ? '' : pctText(db)) + '</text>' +
       '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (Y0 + H + 16) + '" text-anchor="middle">' + ['2nd', '3rd', '4th', '5th', '6th'][i] + '</text>';
   });
   el('tubeGraph').innerHTML = svg;
@@ -1357,10 +1362,10 @@ function showTubeStatus(status) {
   else {
     const h = tubeHarmonics();
     const power = list => list.reduce((sum, db) => sum + Math.pow(10, db / 10), 0);
-    const oddDb = 10 * Math.log10(power([h[1], h[3]]) / power([h[0], h[2], h[4]]));
-    const dbText = db => signedDbText(Math.round(db));
+    const odd = power([h[1], h[3]]), even = power([h[0], h[2], h[4]]);
     const drive = Number(settings.tubeDrive);
-    say('tubeNote', 'At full level: 2nd harmonic ' + dbText(h[0]) + ', 3rd ' + dbText(h[1]) + ', odd vs even ' + dbText(oddDb) +
+    say('tubeNote', 'At full level: the 2nd harmonic is ' + pctText(h[0]) + ' of the note, the 3rd ' + pctText(h[1]) +
+      '. All together ' + pctText(10 * Math.log10(odd + even)) + ' THD, mostly ' + (odd > even ? 'odd' : 'even') +
       (drive && !isSat(settings.tubeName) ? '. Peaks above ' + MINUS + drive + ' dB swing the grid past 0 V.' : '.'), 'good');
   }
 }
