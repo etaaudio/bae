@@ -49,8 +49,7 @@ function showSwitches() {
   // Purist supersedes everything that alters the sound: those sections are
   // dimmed and locked while it is on. Their own settings are kept for later.
   const purist = !!settings.unity;
-  el('puristNote').hidden = !purist;
-  el('bypassNote').hidden = purist || !settings.trueVolume;
+  volumeAlert();
   for (const key of ['attenuation', 'experimental']) {
     const section = document.querySelector('section[data-group="' + key + '"]');
     section.classList.toggle('superseded', purist);
@@ -65,6 +64,21 @@ function showSwitches() {
 function say(id, text, tone) {
   el(id).textContent = text;
   el(id).className = 'line' + (tone ? ' ' + tone : '');
+  if (id === 'verdict') volumeAlert();
+}
+
+// Volume's warnings don't take up lines of their own: a red mark by its
+// heading for a problem, yellow for advice at full level, the words on hover.
+function volumeAlert() {
+  const verdict = el('verdict');
+  const red = verdict.classList.contains('bad') ? verdict.textContent : '';
+  verdict.hidden = !!red;
+  const text = red || (settings.unity || settings.trueVolume ? 'Full level. Set the volume on your amp or DAC.' : '');
+  const mark = el('volAlert');
+  mark.hidden = !text;
+  mark.classList.toggle('bad', !!red);
+  mark.title = text;
+  mark.setAttribute('aria-label', text);
 }
 
 /* ------------------------------- codec ------------------------------- */

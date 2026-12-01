@@ -23,6 +23,8 @@ Tube character: the harmonics of a real 300B, measured.
   Click it for the details and the codec choices.
 - **Attenuation is now Volume**, with 0 dB, full level, as the goal: the reading turns green
   there. The output device picker moved into it, so the separate Output section is gone.
+- **Volume's warnings are a mark, not a paragraph.** A red ! by the Volume heading for a
+  problem, yellow for advice (at full level: set the volume on your amp or DAC); hover for the words.
 - **Loading an impulse response no longer switches convolution on.** It used to, on every
   site at once, so a test file could be heard everywhere by surprise. Load the file, then
   switch Convolution on.
