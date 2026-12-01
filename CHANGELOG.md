@@ -30,7 +30,10 @@ Harmonics: four real triodes from a 300B to a 12AU7, tape, vinyl, or your own.
   Switched off, an effect keeps its settings for next time. Padded bits is now **Gain**, in
   Volume: it goes either way, from -20 to +20 dB, and Set to 0 dB brings the reading to full
   level in one step, with Bypass attenuation right under it. Tone lists its effects in sound
-  path order, and Convolution joins it there while switched on. Purist hides Tone altogether. Speed, Convolution, Sound path, Clip
+  path order, and Convolution joins it there while switched on. Purist hides Tone altogether.
+  The panel reads as a signal path: a line from the source codec through Volume and Tone's
+  effects to Output (the device picker), with a bubble for each that glows blue while that
+  effect is on. Under Purist only Source, Volume and Output are left, all glowing. Speed, Convolution, Sound path, Clip
   guard (still the peak limiter by default) and Audio path (under Experimental) moved into
   **Customize**; Speed can be brought back into the
   main panel from there. Sound path now starts B-Mode, Harmonics, Crossfeed, Convolution, Gain,

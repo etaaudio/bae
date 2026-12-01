@@ -63,6 +63,7 @@ function showSwitches() {
   foldForPurist();
   // Purist: nothing is processed, so Tone is out of sight altogether.
   document.querySelector('section[data-group="tone"]').hidden = purist || layout.hidden.includes('tone');
+  document.body.classList.toggle('is-purist', purist); // the path's bubbles glow for Source, Volume and Output
 }
 
 function say(id, text, tone) {
@@ -973,7 +974,7 @@ try {
   if (saved && Array.isArray(saved.open) && Array.isArray(saved.hidden)) Object.assign(layout, saved);
 } catch (_) { /* first run, or storage unavailable */ }
 // Codec always opens folded to its one line (codec and rate); a click shows the choices.
-layout.open = layout.open.filter(key => key !== 'codec' && key !== 'output');
+layout.open = layout.open.filter(key => key !== 'codec');
 // Experimental became Tone (4.0.6).
 for (const list of [layout.open, layout.hidden]) list.forEach((key, i) => { if (key === 'experimental') list[i] = 'tone'; });
 const saveLayout = () => {
@@ -1087,6 +1088,8 @@ function updatePeeks() {
   el('peek-tone').textContent = settings.unity ? 'off · purist'
     : [beefHz(settings.beef) ? 'B-Mode' : '', TUBE_NAMES[settings.tube] || '', FEED_NAMES[settings.crossfeed] ? 'crossfeed' : '',
       ].filter(Boolean).join(' · ');
+  const device = outputSelect.options[outputSelect.selectedIndex];
+  el('peek-output').textContent = device ? device.textContent : '';
   el('peek-speed').textContent = times(speed) + (speed !== 1 && !settings.pitchCorrection ? ' pitch free' : '');
 }
 
