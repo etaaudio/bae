@@ -1402,6 +1402,7 @@ function bubbleColour(stage) { // a CSS colour, or '' for a bubble that isn't li
   const purist = !!settings.unity;
   if (stage.classList.contains('item')) return stage.classList.contains('on') ? 'var(--calm)' : '';
   if (stage.dataset.group === 'attenuation') return purist || settings.trueVolume ? 'var(--live)' : 'var(--calm)';
+  if (stage.dataset.group === 'codec') return purist ? 'var(--live)' : 'var(--calm)'; // the source: blue while BAE is at work, green under Purist
   return purist ? 'var(--live)' : '';
 }
 function drawWire() {
