@@ -9,7 +9,10 @@ const DEFAULTS = {
   codecs: {}, // per site: { 'youtube.com': { audioCodec, videoCodec } }
   trueVolume: false, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
   speed: 1, pitchCorrection: true, unity: false, unityAt: 0, crossfeed: 'off', beef: 'off', beefDb: '12', beefHz: '20', guardMode: 'limiter', audioPath: 'tap',
-  outputId: '', outputLabel: ''
+  outputId: '', outputLabel: '',
+  feedDb: '6', feedHz: '700', feedUs: '280', order: 'beef,feed,conv,pad,guard',
+  convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
+  irName: '', irInfo: '' // the response itself (irData) is stored apart: it can be megabytes
 };
 const settings = { ...DEFAULTS };
 const el = id => document.getElementById(id);
@@ -33,6 +36,8 @@ async function ask(message) {
 }
 
 function showSwitches() {
+  showKnobs();
+  showOrder();
   for (const button of switches) {
     button.setAttribute('aria-checked', String(!!settings[button.dataset.key]));
     // 0 dB bypass overrides the ordinary attenuation bypass, so that one is
@@ -502,9 +507,10 @@ padRange.addEventListener('input', () => setPad(parseFloat(padRange.value)));
 
 // Crossfeed, for headphones.
 const feedSelect = el('crossfeed');
-const FEED_NAMES = { light: 'light', medium: 'medium', strong: 'strong' };
+const FEED_NAMES = { light: 'light', medium: 'medium', strong: 'strong', custom: 'custom' };
 function showFeed() {
   feedSelect.value = FEED_NAMES[settings.crossfeed] ? settings.crossfeed : 'off';
+  el('feedKnobs').hidden = settings.crossfeed !== 'custom';
 }
 feedSelect.addEventListener('change', async () => {
   settings.crossfeed = feedSelect.value;
@@ -1004,7 +1010,7 @@ const iconPaths = name => (name === 'default'
   : { 16: 'icons/state-' + name + '-16.png', 32: 'icons/state-' + name + '-32.png', 48: 'icons/state-' + name + '-48.png' });
 function iconState(pad) {
   if (settings.unity) return 'green';
-  return settings.trueVolume || FEED_NAMES[settings.crossfeed] || beefHz(settings.beef) || pad > 0 ? 'blue' : 'default';
+  return settings.trueVolume || FEED_NAMES[settings.crossfeed] || beefHz(settings.beef) || pad > 0 || (settings.convOn && settings.irName) ? 'blue' : 'default';
 }
 let painted = '';
 let tabPainted = false;
@@ -1091,6 +1097,7 @@ function render(reply) {
   showFeedStatus(status);
   showBeefStatus(status);
   showGuardStatus(status);
+  showConvStatus(status);
   showEngineStatus(status);
   showPathStatus(status);
   updatePeeks();
@@ -1111,6 +1118,114 @@ async function toggle(key) {
 for (const button of switches) {
   button.addEventListener('click', () => toggle(button.dataset.key));
 }
+
+// Sliders and menus that are plain settings (custom crossfeed, convolution):
+// each names its setting in data-set, and is saved as it moves.
+const knobs = Array.from(document.querySelectorAll('[data-set]'));
+const knobText = input => (input.hasAttribute('data-minus') ? MINUS : '') +
+  String(input.value).replace('-', MINUS) + (input.dataset.unit || '');
+function showKnobs() {
+  for (const input of knobs) {
+    input.value = settings[input.dataset.set];
+    if (input.type === 'range') input.nextElementSibling.textContent = knobText(input);
+  }
+}
+let knobSave = null;
+for (const input of knobs) {
+  input.addEventListener(input.type === 'range' ? 'input' : 'change', () => {
+    settings[input.dataset.set] = String(input.value);
+    if (input.type === 'range') input.nextElementSibling.textContent = knobText(input);
+    if (knobSave) return; // a dragged slider saves at most once a frame
+    knobSave = requestAnimationFrame(async () => {
+      knobSave = null;
+      try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
+      render(await ask({ type: 'yta-apply', settings }));
+    });
+  });
+}
+
+// Convolution. The file is picked in a small window of its own (ir.html):
+// some browsers close a toolbar popup the moment a file picker opens.
+el('irLoad').addEventListener('click', () => {
+  const url = api.runtime.getURL('ir.html');
+  Promise.resolve(api.windows && api.windows.create ? api.windows.create({ url, type: 'popup', width: 380, height: 260 }) : api.tabs.create({ url }))
+    .catch(() => api.tabs.create({ url }));
+});
+function showConvStatus(status) {
+  el('irLoad').textContent = settings.irName ? 'Replace ' + settings.irName : 'Load an impulse response (.wav)';
+  say('irFacts', settings.irName ? settings.irInfo : '');
+  el('convKnobs').hidden = !settings.irName;
+  if (!settings.convOn) say('convNote', '');
+  else if (!settings.irName) say('convNote', 'Load an impulse response to use convolution.', 'bad');
+  else if (settings.unity) say('convNote', 'Purist is on: convolution is off.');
+  else if (status.padCan === false) say('convNote', 'This browser has no audio engine to do this with.');
+  else if (!status.padOn) say('convNote', 'Click the video once to start it. Browsers hold new audio processing until you touch the page.', 'bad');
+  else if (!status.convReady) say('convNote', status.padError && /impulse|convolution/.test(status.padError) ? "Couldn't use this file: " + status.padError : 'Getting the response ready...');
+  else say('convNote', 'Convolution is on.', 'good');
+}
+
+// Sound path: the order BAE's effects run in, any the user likes. Clip guard
+// anywhere but last is allowed, with a warning: what follows it can clip.
+const STAGE_NAMES = { beef: 'B-Mode', feed: 'Crossfeed', conv: 'Convolution', pad: 'Padded bits', guard: 'Clip guard' };
+const STAGES = Object.keys(STAGE_NAMES);
+const orderList = () => {
+  const list = String(settings.order).split(',');
+  return list.length === STAGES.length && STAGES.every(stage => list.includes(stage)) ? list : STAGES.slice();
+};
+async function saveOrder(list) {
+  settings.order = list.join(',');
+  showOrder();
+  try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
+  render(await ask({ type: 'yta-apply', settings }));
+}
+function moveStage(from, to) {
+  const list = orderList();
+  if (to < 0 || to >= list.length || from === to) return;
+  list.splice(to, 0, list.splice(from, 1)[0]);
+  saveOrder(list);
+}
+function showOrder() {
+  const list = orderList();
+  const box = el('order');
+  box.textContent = '';
+  const fixed = text => { const li = document.createElement('li'); li.className = 'fixed'; li.textContent = text; return li; };
+  box.append(fixed('Source'));
+  list.forEach((stage, i) => {
+    const li = document.createElement('li');
+    li.draggable = true;
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = (i + 1) + '. ' + STAGE_NAMES[stage];
+    const button = (label, to) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.setAttribute('aria-label', 'Move ' + STAGE_NAMES[stage] + (label === '↑' ? ' up' : ' down'));
+      b.addEventListener('click', () => moveStage(i, to));
+      return b;
+    };
+    li.append(name, button('↑', i - 1), button('↓', i + 1));
+    li.addEventListener('dragstart', event => { event.dataTransfer.setData('text/plain', String(i)); li.classList.add('dragging'); });
+    li.addEventListener('dragend', () => li.classList.remove('dragging'));
+    li.addEventListener('dragover', event => event.preventDefault());
+    li.addEventListener('drop', event => { event.preventDefault(); moveStage(Number(event.dataTransfer.getData('text/plain')), i); });
+    box.append(li);
+  });
+  box.append(fixed('Output'));
+  const after = list.slice(list.indexOf('guard') + 1).map(stage => STAGE_NAMES[stage]);
+  el('orderWarn').hidden = !after.length;
+  el('orderWarn').textContent = after.length ? '⚠ Clip guard isn\'t last: ' + after.join(', ') + ' can push the sound past full level and clip.' : '';
+}
+el('orderReset').addEventListener('click', () => saveOrder(STAGES.slice()));
+
+// The response is picked in ir.html; keep this popup's copy of its name (and
+// the switch it turns on) current, so a save from here doesn't undo it.
+api.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !(changes.irName || changes.irInfo)) return;
+  for (const key of ['irName', 'irInfo', 'convOn']) if (changes[key]) settings[key] = changes[key].newValue === undefined ? DEFAULTS[key] : changes[key].newValue;
+  showSwitches();
+  showConvStatus({});
+});
 
 // Sites beyond YouTube and Spotify need the user's OK. On a site that isn't
 // on yet, the popup shows only a button that asks the browser for it; the

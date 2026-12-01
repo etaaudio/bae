@@ -4,7 +4,22 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
-## 4.0.4 (2026-11-30)
+## 4.0.5 (2026-11-30)
+
+### Added
+- **Convolution.** Load your own impulse response (a mono or stereo WAV, up to 10 seconds):
+  headphone or speaker correction such as an AutoEQ export, a room, or a reverb. Every setting
+  is yours: mix, output trim, wet delay, IR length (the tail is cut and faded), channels (as in
+  the file, one side to both, or swapped) and level match. The file stays in BAE and is never
+  uploaded; it's picked in a small window of its own, because some browsers close a toolbar
+  popup when a file picker opens.
+- **Sound path: effects in any order.** Customize > Sound path lists B-Mode, crossfeed,
+  convolution, padded bits and clip guard; drag them (or use the arrows) into any order. With
+  clip guard anywhere but last, the popup warns which effects after it can clip.
+- **Custom crossfeed.** Alongside Light, Medium and Strong, Custom sets the amount (dB below
+  the direct sound), the low-pass cutoff (Hz) and the delay (µs) by hand.
+
+
 
 ### Fixed
 - **Two copies no longer break each other.** With two copies of BAE on (a store copy and a
