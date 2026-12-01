@@ -10,8 +10,6 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
 - **Codec notes match the website.** Under the readout: "Your current browser settings." The
   per-site line ("For youtube.com. Other sites stay on Auto.") is gone; Lyte's pick, when it has
   made one, is still named, and forced-codec warnings still show.
-- **Crossfeed's past-a-real-head mark is red, not amber**, as a warning like B-Mode past 100 Hz.
-  Amber is kept for B-Mode cuts and Harmonics, per the site's colour rule.
 
 ## 4.3.1 (2026-12-01)
 

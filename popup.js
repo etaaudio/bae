@@ -603,7 +603,7 @@ function drawFeedStage() {
     const p = dir > 0 ? -1 + i / 12 : 1 - i / 12;
     return (i || dir < 0 ? 'L' : 'M') + (cx + p * hw(t)).toFixed(1) + ' ' + yAt(base, p, t).toFixed(1);
   }).join('');
-  const blue = on ? 'var(--calm)' : 'var(--soft)', line = far && on ? 'var(--alarm)' : blue;
+  const blue = on ? 'var(--calm)' : 'var(--soft)', line = far && on ? 'var(--asked)' : blue;
   let svg = '';
   if (e > 0.02) svg += `<path d="${edge(FRONT + 7, 0, 1)}${edge(back, 1, -1)}Z" style="fill:${blue};fill-opacity:${0.1 * e};stroke:${blue};stroke-opacity:${0.35 * e}" stroke-dasharray="3 3"/>`;
   const sx = half * (1 - m) * (0.3 + 0.7 * e), sp = sx / Math.max(1, hw(0));
