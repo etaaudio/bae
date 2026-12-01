@@ -4,6 +4,17 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 4.3.1 (2026-12-01)
+
+The 300B, modelled from Western Electric's own data sheet.
+
+### Changed
+- **300B from its 1939 data sheet.** Harmonics' 300B now comes from Western Electric's original data
+  sheet (V.T. Cat. 674) instead of one tube's test certificate: a triode model fitted to all six 300 V
+  rows of the sheet's table (plate current, 2nd and 3rd harmonic at each load), followed along its
+  3400-ohm row (300 V, -61 V, 60 mA, 5.6 W). At a full swing it gives a 2.5% 2nd and 0.57% 3rd
+  harmonic, against the sheet's 3.2% and 0.63%.
+
 ## 4.3 (2026-12-01)
 
 A saturator in Harmonics, and Clip guard is now Peak guard.
