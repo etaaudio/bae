@@ -15,7 +15,7 @@ Harmonics: four real triodes from a 300B to a 12AU7, tape, vinyl, or your own.
   the **845** as a single-ended output tube and the **6SN7** and **12AU7** as preamp stages.
   **Tape** (saturation, mostly 3rd harmonic) and **Vinyl** (stylus tracing, mostly 2nd).
   **Custom** starts from the model you had and lets you move its 2nd to 6th harmonics yourself,
-  up to 10 dB either way, and flip the phase of any of them (drag a bar below the centre line).
+  adding up to 10 dB to each, in phase (bar up, to +10) or with its phase flipped (bar down, to -10).
   Drive, up to +5 dB, pushes the sound harder into the curve and takes the same gain back out
   after, so the level stays put while the character changes: gently driven it is mostly the
   levels shown; pushed past full level, the peaks round off and odd harmonics rise. Mix blends
