@@ -39,7 +39,7 @@
     outputId: '', outputLabel: '',
     feedDb: '6', feedHz: '700', feedUs: '280', order: 'beef,tube,feed,conv,pad,guard',
     convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
-    tube: 'off', tubeDrive: '0', tubeMix: '100'
+    tube: 'off', tubeDrive: '0', tubeMix: '100', tubeCustom: '-40,-58,-73,-86,-98'
   };
   // setting -> attribute / localStorage name read by page.js
   const NAMES = {
@@ -79,7 +79,7 @@
     ['feedHz', 'yta-feedhz', /^\d{3,4}$/],
     ['feedUs', 'yta-feedus', /^\d{3}$/],
     ['order', 'yta-order', /^[a-z]{3,5}(,[a-z]{3,5}){5}$/],
-    ['tube', 'yta-tube', Object.keys(TUBE_CURVES)],
+    ['tube', 'yta-tube', [...Object.keys(TUBE_CURVES), 'custom']],
     ['tubeDrive', 'yta-tubedrive', /^\d{1,2}(\.5)?$/], // page.js keeps these to their ranges
     ['tubeMix', 'yta-tubemix', /^\d{1,3}$/],
     ['convMix', 'yta-convmix', /^\d{1,3}$/],
@@ -106,6 +106,7 @@
     }
     publish('yta-output', typeof settings.outputId === 'string' ? settings.outputId : '');
     publish('yta-unity-at', String(Number(settings.unityAt) || 0));
+    sendCustom(settings.tubeCustom);
     document.dispatchEvent(new Event('yta-settings'));
   };
 
@@ -220,6 +221,16 @@
   const sendCurves = () => document.dispatchEvent(new CustomEvent('yta-tube-curves', { detail: JSON.stringify({ span: TUBE_SPAN, curves: TUBE_CURVES }) }));
   document.addEventListener('yta-tube-query', sendCurves);
   sendCurves();
+  // Custom: built here from the five harmonic levels (harmonics.js), sent when they change.
+  let customSent = '';
+  function sendCustom(text, again) {
+    const levels = parseHarmonics(text) || parseHarmonics(DEFAULTS.tubeCustom);
+    const key = levels.join(',');
+    if (key === customSent && !again) return;
+    customSent = key;
+    document.dispatchEvent(new CustomEvent('yta-tube-custom', { detail: JSON.stringify(harmonicsCurve(levels, TUBE_SPAN)) }));
+  }
+  document.addEventListener('yta-tube-query', () => sendCustom(customSent || DEFAULTS.tubeCustom, true));
 
   // page.js asks for the start of a Bandcamp file it can't read itself
   // (Safari); the background script fetches it. Only bcbits.com, checked there too.

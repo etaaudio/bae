@@ -1008,6 +1008,14 @@
     } catch (_) { tubeCurves = null; }
     retuneAll();
   });
+  let tubeCustom = null; // the Custom curve, built by bridge.js from the user's five harmonic levels
+  let tubeStamp = 0;     // bumps with each new Custom curve, so the shaper's curve is redrawn
+  document.addEventListener('yta-tube-custom', event => {
+    try { tubeCustom = JSON.parse(event.detail); } catch (_) { tubeCustom = null; }
+    tubeStamp++;
+    retuneAll();
+  });
+  const curveOf = name => (name === 'custom' ? tubeCustom : tubeCurves && tubeCurves[name]);
   document.dispatchEvent(new Event('yta-tube-query'));
   const readTube = () => ({
     curve: /^[a-z0-9]{2,8}$/.test(readText('yta-tube')) ? readText('yta-tube') : 'auto', // any tube in tube.js
@@ -1466,8 +1474,8 @@
 
     // Tube: the shaper is made when switched on and its curve redrawn when the
     // curve or mix changes. Off, it is taken out to save the work.
-    const tube = tubeCurves && tubeCurves[effTube()] ? effTube() : 'off';
-    const tubeKey = tube === 'off' ? '' : tube + '/' + settings.tube.mix;
+    const tube = curveOf(effTube()) ? effTube() : 'off';
+    const tubeKey = tube === 'off' ? '' : tube + '/' + settings.tube.mix + '/' + tubeStamp;
     if (chain.tubeKey !== tubeKey) {
       if (tube === 'off') {
         const old = chain.shaper; // faded out below, taken apart once silent
@@ -1484,7 +1492,7 @@
             chain.tubeDrive.connect(chain.shaper);
             chain.shaper.connect(chain.tubeMakeup);
           }
-          const points = tubeCurves[tube];
+          const points = curveOf(tube);
           const mix = settings.tube.mix;
           const curve = new Float32Array(points.length);
           for (let i = 0; i < points.length; i++) curve[i] = mix * points[i] + (1 - mix) * tubeSpan * (2 * i / (points.length - 1) - 1);
@@ -2668,7 +2676,8 @@
       lines.push('Crossfeed  ' + effFeed());
     }
     if (works && settings.showAttenuation && effTube() !== 'off' && padded.has(media)) {
-      lines.push('Tube  ' + effTube().toUpperCase() + (settings.tube.drive ? ', drive +' + settings.tube.drive + ' dB' : ''));
+      const named = { tape: 'Tape', vinyl: 'Vinyl', custom: 'Custom' }[effTube()] || effTube().toUpperCase();
+      lines.push('Harmonics  ' + named + (settings.tube.drive ? ', drive +' + settings.tube.drive + ' dB' : ''));
     }
     if (works && settings.showAttenuation && effBeef() !== 'off' && padded.has(media)) {
       lines.push('B-Mode  ' + (settings.beefDb > 0 ? '+' : '\u2212') + Math.abs(settings.beefDb) + ' dB at ' + effBeef() + ' Hz');

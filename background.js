@@ -50,7 +50,7 @@
   const api = globalThis.browser || globalThis.chrome;
   if (!api || !api.scripting || !api.permissions) return;
   const BUILT_IN = new Set(api.runtime.getManifest().host_permissions);
-  const SCRIPTS = [{ id: 'page', js: ['page.js'], world: 'MAIN' }, { id: 'bridge', js: ['tube.js', 'bridge.js'] }];
+  const SCRIPTS = [{ id: 'page', js: ['page.js'], world: 'MAIN' }, { id: 'bridge', js: ['tube.js', 'harmonics.js', 'bridge.js'] }];
 
   async function sync() {
     const { origins = [] } = await api.permissions.getAll();

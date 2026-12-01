@@ -52,6 +52,7 @@
       ],
       "js": [
         "tube.js",
+        "harmonics.js",
         "bridge.js"
       ],
       "run_at": "document_start",
