@@ -438,7 +438,7 @@
     if (files.has(src)) return files.get(src);
     if (files.size > 50) files.clear();
     const ext = /\.([a-z0-9]{2,4})(?:[?#]|$)/i.exec(src.split('?')[0]);
-    const info = { id: (ext && EXT[ext[1].toLowerCase()]) || '', rate: 0, bits: 0, total: 0 };
+    const info = { id: (ext && EXT[ext[1].toLowerCase()]) || (/\/mp3-\d+\//.test(src) ? 'mp3' : ''), rate: 0, bits: 0, total: 0 }; // Bandcamp: /stream/…/mp3-128/…
     files.set(src, info);
     readUrl(src, '', info, (data, r) => {
       if (readFormat(data, info)) {
