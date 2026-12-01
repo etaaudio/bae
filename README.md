@@ -29,7 +29,7 @@ One folder runs in Safari, Chrome and Firefox.
 | Bypass attenuation: full level, the site's normalization and volume slider ignored (starts off) | Yes | Yes |
 | Audio output device picker | Where the browser allows | Where the browser allows |
 | On-player display: codec, true level, speed and buffer, on the video | Yes | Yes |
-| Experimental: padded bits (up to +20 dB), crossfeed, B-Mode bass, clip guard, audio path | Yes | Untested |
+| Experimental: padded bits (up to +20 dB), crossfeed (presets or custom), B-Mode bass, convolution with your own impulse response, clip guard, effect order, audio path | Yes | Untested |
 | Experimental: speed 0.25x to 3x, with or without pitch correction | Yes | Yes |
 
 The toolbar icon turns green while Purist is on, and blue while bypass or an effect is

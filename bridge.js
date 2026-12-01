@@ -36,7 +36,9 @@
     codecs: {}, // per site: { 'youtube.com': { audioCodec, videoCodec } }; a site never set plays on Auto
     trueVolume: false, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
     speed: 1, pitchCorrection: true, unity: false, unityAt: 0, crossfeed: 'off', beef: 'off', beefDb: '12', guardMode: 'limiter', audioPath: 'tap',
-    outputId: '', outputLabel: ''
+    outputId: '', outputLabel: '',
+    feedDb: '6', feedHz: '700', feedUs: '280', order: 'beef,feed,conv,pad,guard',
+    convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true
   };
   // setting -> attribute / localStorage name read by page.js
   const NAMES = {
@@ -46,7 +48,9 @@
     showSpeed: 'yta-showspeed',
     showBuffer: 'yta-showbuf',
     pitchCorrection: 'yta-pitch',
-    unity: 'yta-unity'
+    unity: 'yta-unity',
+    convOn: 'yta-conv',
+    convNorm: 'yta-convnorm'
   };
   const isTop = window === window.top;
   // Codec choices are per site: the tab's site, also inside an embedded player
@@ -69,7 +73,16 @@
   const CHOICES = [
     ['audioCodec', 'yta-audio', /^[a-z0-9.-]{1,16}$/], // any codec family id
     ['videoCodec', 'yta-video', /^[a-z0-9.-]{1,16}$/],
-    ['crossfeed', 'yta-xfeed', ['light', 'medium', 'strong']],
+    ['crossfeed', 'yta-xfeed', ['light', 'medium', 'strong', 'custom']],
+    ['feedDb', 'yta-feeddb', /^\d{1,2}(\.5)?$/], // page.js keeps these to their ranges
+    ['feedHz', 'yta-feedhz', /^\d{3,4}$/],
+    ['feedUs', 'yta-feedus', /^\d{3}$/],
+    ['order', 'yta-order', /^[a-z]{3,5}(,[a-z]{3,5}){4}$/],
+    ['convMix', 'yta-convmix', /^\d{1,3}$/],
+    ['convTrim', 'yta-convtrim', /^-?\d{1,2}(\.5)?$/],
+    ['convDelay', 'yta-convdelay', /^\d{1,2}$/],
+    ['convLength', 'yta-convlen', /^\d{1,3}$/],
+    ['convChannels', 'yta-convch', ['left', 'right', 'swap']],
     ['beef', 'yta-beef', /^\d{1,3}$/], // the Hz; page.js keeps it to 5-500
     ['beefDb', 'yta-beefdb', /^-?\d{1,2}$/], // the shelf's amount; page.js keeps it to -12..12
     ['audioPath', 'yta-path', ['capture', 'rebuild']],
@@ -185,9 +198,19 @@
   document.addEventListener('lyte-settings', adopt);
 
   load();
-  api.storage.onChanged.addListener((_changes, area) => {
-    if (area === 'local') load();
+  api.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (changes.irData) sendIr(changes.irData.newValue);
+    if (Object.keys(changes).some(key => key !== 'irData')) load();
   });
+
+  // The impulse response for convolution: a WAV the popup saved as base64,
+  // kept out of the settings above because it can be megabytes. Sent to
+  // page.js whole, when it changes and whenever page.js asks.
+  const sendIr = data => document.dispatchEvent(new CustomEvent('yta-ir', { detail: typeof data === 'string' ? data : '' }));
+  const loadIr = () => api.storage.local.get({ irData: '' }).then(got => sendIr(got.irData), () => {});
+  document.addEventListener('yta-ir-query', loadIr);
+  loadIr();
 
   // page.js asks for the start of a Bandcamp file it can't read itself
   // (Safari); the background script fetches it. Only bcbits.com, checked there too.
