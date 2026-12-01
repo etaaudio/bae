@@ -1070,6 +1070,10 @@ function render(reply) {
     else blank("Reload this tab: BAE can't reach it. That happens after BAE is updated or turned on, or on a site it isn't allowed on yet.", 'bad');
     return;
   }
+  if (reply.duplicate) {
+    blank('Another copy of BAE is running on this page, so this one stays out of the way. Turn off all but one copy in your browser\'s extension settings, then reload this tab.', 'bad');
+    return;
+  }
   let status = null;
   try { status = JSON.parse(reply.status); } catch (_) { /* handled below */ }
   if (!reply.pageScript || !status) {

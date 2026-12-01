@@ -7,6 +7,9 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
 ## 4.0.4 (2026-11-30)
 
 ### Fixed
+- **Two copies no longer break each other.** With two copies of BAE on (a store copy and a
+  test copy, say), both wrote to the same page and both failed. The first copy now claims
+  the page; the other stays out, and its popup says another copy is running.
 - **Effects work on Bandcamp.** Bandcamp's audio comes from bcbits.com, which doesn't allow
   cross-origin reads, so the effects heard only silence. Turning BAE on for a Bandcamp site
   now also asks for bcbits.com, and BAE adds the missing header to those audio streams only.
