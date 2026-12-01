@@ -6,8 +6,6 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
 
 ## 4.3.1 (2026-12-01)
 
-## 4.3.1 (2026-12-01)
-
 The 300B, modelled from Western Electric's own data sheet, and a simpler Harmonics note.
 
 ### Changed
