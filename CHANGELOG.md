@@ -31,8 +31,8 @@ Harmonics: four real triodes from a 300B to a 12AU7, tape, vinyl, or your own.
   is processing (active effects, a B-Mode boost, switches that are on); amber is a B-Mode cut
   and the tube's odd harmonics; red is a warning. Glows are faint, a 1.5 px halo. Each effect's
   round button now sits inside its card, by its name, with the signal path's wire running
-  through them; under Purist, Source, Volume and Output glow green. Source and Volume are blue
-  while BAE is at work; Volume turns green when bypassed (Bypass attenuation or Purist).
+  through them; under Purist, Source, Volume and Output glow green. Source and Output are always lit,
+  blue or green under Purist; Volume is blue Volume turns green when bypassed (Bypass attenuation or Purist).
   Only the round button switches an effect; clicking its name folds or unfolds its card.
   Each stretch of the wire, seen only between cards, glows in the colour of the card it leaves,
   and a lit card glows too: blue processing, green bypassed or Purist. An effect that is off passes
