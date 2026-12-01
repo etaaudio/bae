@@ -370,12 +370,10 @@
   .path .item .switch.lead[aria-checked="true"] .bubble {
     background: var(--calm); border-color: var(--calm); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--calm) 40%, transparent);
   }
-  /* Volume: blue while the site's turn-down applies, green when bypassed (Bypass attenuation or Purist). */
-  .path section[data-group="attenuation"].stage::before {
-    background: var(--calm); border-color: var(--calm); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--calm) 40%, transparent);
-  }
-  body.is-purist .path .stage::before, body.is-bypassed .path section[data-group="attenuation"].stage::before {
-    background: var(--live); border-color: var(--live); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--live) 40%, transparent);
+  /* A lit stage's bubble fills with its colour (set by drawWire): Source and Volume blue
+     while BAE is at work, Volume green when bypassed, all three green under Purist. */
+  .path .stage.lit::before {
+    background: var(--lit); border-color: var(--lit); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--lit) 40%, transparent);
   }
   .path .switch.lead[aria-checked="false"] > span:last-child { color: var(--soft); }
   /* Rounder controls, to match. */
