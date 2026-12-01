@@ -4,7 +4,7 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
-## 5.0 (2026-12-02)
+## 5.0 (2026-12-01)
 
 ### Changed
 - **Codec notes match the website.** Under the readout: "Your current browser settings." The
