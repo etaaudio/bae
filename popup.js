@@ -13,7 +13,7 @@ const DEFAULTS = {
   feedDb: '6', feedHz: '700', feedUs: '280', order: 'beef,tube,feed,conv,pad,guard',
   convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
   tube: 'off', tubeDrive: '0', tubeMix: '100',
-  tubeName: '300b', feedName: 'medium', tubeCustom: '-40,-58,-73,-86,-98', // the tube and crossfeed picked, kept while they are switched off
+  tubeName: '300b', feedName: 'medium', tubeCustom: '-40,-58,-73,-86,-98', tubePhase: '1,1,1,1,1', tubeBase: '300b', // Custom: levels, phases, the model it started from // the tube and crossfeed picked, kept while they are switched off
   irName: '', irInfo: '' // the response itself (irData) is stored apart: it can be megabytes
 };
 const settings = { ...DEFAULTS };
@@ -1210,8 +1210,18 @@ let customCurve = { key: '', points: null };
 function curveFor(name) {
   if (name !== 'custom') return TUBE_CURVES[name];
   const levels = parseHarmonics(settings.tubeCustom) || parseHarmonics(DEFAULTS.tubeCustom);
-  if (customCurve.key !== levels.join(',')) customCurve = { key: levels.join(','), points: harmonicsCurve(levels, TUBE_SPAN) };
+  const phases = parsePhases(settings.tubePhase);
+  const key = levels.join(',') + '|' + phases.join(',');
+  if (customCurve.key !== key) customCurve = { key, points: harmonicsCurve(levels, TUBE_SPAN, phases) };
   return customCurve.points;
+}
+// Custom moves each harmonic up to 10 dB either side of the model it started from.
+const CUSTOM_RANGE_DB = 10;
+let baseLevels = { name: '', levels: null };
+function customBase() {
+  const name = TUBE_CURVES[settings.tubeBase] ? settings.tubeBase : DEFAULTS.tubeBase;
+  if (baseLevels.name !== name) baseLevels = { name, levels: tubeHarmonics(name, 0, 100).map(Math.round) };
+  return baseLevels.levels;
 }
 function tubeHarmonics(name = settings.tubeName, driveDb = Number(settings.tubeDrive), mixPct = Number(settings.tubeMix)) { // [H2..H6] in dB below the tone
   const points = curveFor(name);
@@ -1243,8 +1253,9 @@ function tubeHarmonics(name = settings.tubeName, driveDb = Number(settings.tubeD
 const customBars = () => settings.tubeName === 'custom';
 function drawTubeGraph() {
   const custom = customBars();
-  const h = custom ? parseHarmonics(settings.tubeCustom) || parseHarmonics(DEFAULTS.tubeCustom) : tubeHarmonics();
   el('tubeGraph').classList.toggle('custom', custom);
+  if (custom) return drawCustomGraph();
+  const h = tubeHarmonics();
   const TOP = 0, BOT = -110, X0 = 34, W = 260, Y0 = 8, H = 112;
   const y = db => Y0 + (TOP - Math.max(BOT, Math.min(TOP, db))) / (TOP - BOT) * H;
   let svg = '';
@@ -1263,18 +1274,58 @@ function drawTubeGraph() {
   });
   el('tubeGraph').innerHTML = svg;
 }
-// Custom: drag a bar (or click above or below it) to set that harmonic, -20 to -100 dB.
+// Custom, bipolar: each bar grows up (in phase) or down (phase flipped) from the
+// centre line; how far is the level, from 10 dB under the model it started from
+// (at the centre) through the model's own level (halfway) to 10 dB over (the edge).
+const CG = { X0: 34, W: 246, Y0: 8, H: 112 };
+const customValues = () => { // [-1..1] per bar: sign the phase, size the level
+  const base = customBase();
+  const levels = parseHarmonics(settings.tubeCustom) || base;
+  const phases = parsePhases(settings.tubePhase);
+  return levels.map((db, i) => phases[i] * Math.max(0, Math.min(1, (db - base[i] + CUSTOM_RANGE_DB) / (2 * CUSTOM_RANGE_DB))));
+};
+function drawCustomGraph() {
+  const { X0, W, Y0, H } = CG;
+  const mid = Y0 + H / 2, half = H / 2;
+  const at = v => mid - v * half;
+  let svg = '';
+  for (const [v, label] of [[1, '+10'], [0.5, '0'], [0, MINUS + '10'], [-0.5, '0'], [-1, '+10']]) {
+    svg += '<line class="grid"' + (v === 0 ? ' style="stroke: var(--soft)"' : '') + ' x1="' + X0 + '" x2="' + (X0 + W) + '" y1="' + at(v) + '" y2="' + at(v) + '"/>' +
+      '<text x="' + (X0 - 6) + '" y="' + (at(v) + 4) + '" text-anchor="end">' + label + '</text>';
+  }
+  const side = (y, label) => '<text transform="translate(' + (X0 + W + 12) + ' ' + y + ') rotate(-90)" text-anchor="middle">' + label + '</text>';
+  svg += side(Y0 + H / 4, 'in phase') + side(Y0 + H * 3 / 4, 'flipped');
+  const values = customValues();
+  const slot = W / values.length;
+  values.forEach((v, i) => {
+    const x = X0 + i * slot + slot * 0.2, w = slot * 0.6;
+    const top = Math.min(at(v), mid), height = Math.max(1, Math.abs(at(v) - mid));
+    const trim = Math.round(Math.abs(v) * 2 * CUSTOM_RANGE_DB - CUSTOM_RANGE_DB);
+    svg += '<rect class="' + (i % 2 ? 'odd' : 'even') + '" x="' + x.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + height.toFixed(1) + '" rx="3"/>' +
+      '<text class="val" x="' + (x + w / 2).toFixed(1) + '" y="' + (v >= 0 ? top - 4 : top + height + 12).toFixed(1) + '" text-anchor="middle">' +
+      (trim > 0 ? '+' : trim < 0 ? MINUS : '') + Math.abs(trim) + '</text>' +
+      '<text x="' + (X0 + i * slot + slot / 2).toFixed(1) + '" y="' + (Y0 + H + 22) + '" text-anchor="middle">' + ['2nd', '3rd', '4th', '5th', '6th'][i] + '</text>';
+  });
+  el('tubeGraph').innerHTML = svg;
+}
+// Drag a bar (or click above or below the centre) to set that harmonic.
 let barDrag = -1;
 let barSave = null;
 function dragBar(event) {
+  const { X0, W, Y0, H } = CG;
   const box = el('tubeGraph').getBoundingClientRect();
   const vx = (event.clientX - box.left) / box.width * 300, vy = (event.clientY - box.top) / box.height * 150;
-  if (barDrag < 0) barDrag = Math.max(0, Math.min(4, Math.floor((vx - 34) / 52)));
-  const db = Math.round(Math.max(-100, Math.min(-20, 0 - (vy - 8) / 112 * 110)));
-  const levels = parseHarmonics(settings.tubeCustom) || parseHarmonics(DEFAULTS.tubeCustom);
-  if (levels[barDrag] === db) return;
-  levels[barDrag] = db;
-  settings.tubeCustom = levels.join(',');
+  if (barDrag < 0) barDrag = Math.max(0, Math.min(4, Math.floor((vx - X0) / (W / 5))));
+  const v = Math.max(-1, Math.min(1, (Y0 + H / 2 - vy) / (H / 2)));
+  const base = customBase();
+  const levels = parseHarmonics(settings.tubeCustom) || base.slice();
+  const phases = parsePhases(settings.tubePhase);
+  if (Math.abs(v) > 0.03) phases[barDrag] = v < 0 ? -1 : 1; // right at the centre the phase stays as it was
+  levels[barDrag] = base[barDrag] + Math.round(Math.abs(v) * 2 * CUSTOM_RANGE_DB - CUSTOM_RANGE_DB);
+  const levelText = levels.join(','), phaseText = phases.join(',');
+  if (levelText === settings.tubeCustom && phaseText === settings.tubePhase) return;
+  settings.tubeCustom = levelText;
+  settings.tubePhase = phaseText;
   drawTubeGraph();
   if (barSave) return; // saved at most once a frame while dragging
   barSave = requestAnimationFrame(() => { barSave = null; saveTone(); });
@@ -1361,7 +1412,9 @@ for (const button of document.querySelectorAll('[data-item]')) {
 tubePick.addEventListener('change', () => {
   // Custom starts from the model before it, as that model sounds at a full swing.
   if (tubePick.value === 'custom' && settings.tubeName !== 'custom') {
-    settings.tubeCustom = tubeHarmonics(settings.tubeName, 0, 100).map(db => Math.round(Math.max(-100, Math.min(-20, db)))).join(',');
+    settings.tubeBase = settings.tubeName;
+    settings.tubeCustom = customBase().join(',');
+    settings.tubePhase = '1,1,1,1,1';
   }
   settings.tubeName = tubePick.value;
   if (TUBE_NAMES[settings.tube]) settings.tube = settings.tubeName;

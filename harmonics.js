@@ -20,11 +20,12 @@ const HARMONIC_SIGNS = [-1, -1, 1, 1, -1]; // 2nd..6th
 const HARMONIC_SOFT = 0.12;
 
 // levels: dB below the tone at a full swing, for the 2nd to 6th harmonic.
+// phases: 1 or -1 each; -1 turns that harmonic upside down (Custom's lower half).
 // eslint-disable-next-line no-unused-vars
-function harmonicsCurve(levels, span, points) {
+function harmonicsCurve(levels, span, phases, points) {
   const n = points || 4097;
   const x = i => span * (2 * i / (n - 1) - 1);
-  const amp = levels.map((db, i) => HARMONIC_SIGNS[i] * Math.pow(10, db / 20));
+  const amp = levels.map((db, i) => HARMONIC_SIGNS[i] * (phases ? phases[i] : 1) * Math.pow(10, db / 20));
   const terms = v => { // sum of a_k T_k(v), |v| <= 1, by the recurrence
     let t0 = 1, t1 = v, sum = 0;
     for (let k = 2; k <= 6; k++) {
@@ -59,9 +60,15 @@ function harmonicsCurve(levels, span, points) {
   return y;
 }
 
-// The Custom setting as saved: five whole dB, 2nd to 6th, e.g. "-40,-58,-73,-86,-98".
+// The Custom setting as saved: five whole dB, 2nd to 6th, e.g. "-40,-58,-73,-86,-98",
+// and five phases, e.g. "1,1,-1,1,1".
 // eslint-disable-next-line no-unused-vars
 const parseHarmonics = text => {
   const list = String(text).split(',').map(Number);
-  return list.length === 5 && list.every(v => Number.isFinite(v)) ? list.map(v => Math.min(-20, Math.max(-100, v))) : null;
+  return list.length === 5 && list.every(v => Number.isFinite(v)) ? list.map(v => Math.min(-10, Math.max(-130, v))) : null;
+};
+// eslint-disable-next-line no-unused-vars
+const parsePhases = text => {
+  const list = String(text).split(',').map(Number);
+  return list.length === 5 && list.every(v => v === 1 || v === -1) ? list : [1, 1, 1, 1, 1];
 };
