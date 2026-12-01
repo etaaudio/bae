@@ -14,6 +14,8 @@ One folder runs in Safari, Chrome and Firefox.
   <img src="screenshots/harmonics-custom.png" width="49%" alt="Custom harmonics: bars moved up to 10 dB from the 845, two of them flipped in phase">
   <img src="screenshots/true-level.png" width="49%" alt="Volume: the true output level, gain making up YouTube's 2.2 dB turn-down to reach 0 dB">
   <img src="screenshots/hear.png" width="49%" alt="The live readout: FLAC, 96 kHz, on the path from source to output">
+  <img src="screenshots/crossfeed.png" width="49%" alt="Crossfeed drawn: Strong spreads the sound to about 26 degrees on a stage out of your head, with the delay slider blue up to 630 µs">
+  <img src="screenshots/resistor.png" width="49%" alt="Resistor crossfeed: a 1 MΩ resistor between left and right from a 1 Ω source, -120 dB, with the circuit and its level curve">
   <img src="screenshots/bass.png" width="49%" alt="B-Mode: the bass shelf drawn as a graph, with the 20 Hz preset lit in blue">
   <img src="screenshots/bass-cut.png" width="49%" alt="B-Mode: a custom 6 dB bass cut at 60 Hz, shown in amber">
   <img src="screenshots/codec-per-site.png" width="49%" alt="Codec choice for youtube.com: Opus and AV1, with other sites left on Auto">
