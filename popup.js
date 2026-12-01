@@ -10,7 +10,7 @@ const DEFAULTS = {
   trueVolume: false, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
   speed: 1, pitchCorrection: true, unity: false, unityAt: 0, crossfeed: 'off', beef: 'off', beefDb: '12', beefHz: '20', guardMode: 'limiter', audioPath: 'tap',
   outputId: '', outputLabel: '',
-  feedDb: '6', feedHz: '700', feedUs: '280', order: 'beef,tube,feed,conv,pad,guard',
+  feedDb: '6', feedHz: '700', feedUs: '280', feedRes: '6', feedSrc: '0', order: 'beef,tube,feed,conv,pad,guard',
   convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
   tube: 'off', tubeDrive: '0', tubeMix: '100',
   tubeName: '300b', feedName: 'medium', tubeCustom: '-40,-58,-73,-86,-98', tubePhase: '1,1,1,1,1', tubeBase: '300b', // Custom: levels, phases, the model it started from // the tube and crossfeed picked, kept while they are switched off
@@ -527,19 +527,116 @@ let lastTotal = null; // the level playing now, in dB (showTrueLevel)
 el('padZero').addEventListener('click', () => { if (lastTotal !== null) setPad(padDb - lastTotal); });
 
 // Crossfeed, for headphones.
-const feedSelect = el('crossfeed');
-const FEED_NAMES = { light: 'light', medium: 'medium', strong: 'strong', custom: 'custom' };
+const FEED_NAMES = { light: 'light', medium: 'medium', strong: 'strong', custom: 'custom', mono: 'mono', resistor: 'resistor' };
+const FEED_PRESETS = { light: '9.5', medium: '6', strong: '4.5' }; // dB below the direct sound, at 700 Hz and 280 µs (page.js)
+const FEED_HEAD_US = 630; // the most a real head delays sound between the ears
+const OHMS = { '-1': '0.1 Ω', 0: '1 Ω', 1: '10 Ω', 2: '100 Ω', 3: '1 kΩ', 4: '10 kΩ', 5: '100 kΩ', 6: '1 MΩ' };
+const feedButtons = Array.from(document.querySelectorAll('[data-feed]'));
 function showFeed() {
-  feedSelect.value = settings.feedName;
-  el('feedKnobs').hidden = settings.feedName !== 'custom';
+  const name = settings.feedName;
+  for (const button of feedButtons) button.setAttribute('aria-pressed', String(button.dataset.feed === name));
+  el('feedKnobs').hidden = name === 'mono' || name === 'resistor';
+  el('resKnobs').hidden = name !== 'resistor';
+  el('feedKnobs').querySelector('.delay').classList.toggle('far', Number(settings.feedUs) > FEED_HEAD_US);
+  drawFeedStage();
 }
-feedSelect.addEventListener('change', async () => {
-  settings.feedName = feedSelect.value;
-  if (FEED_NAMES[settings.crossfeed]) settings.crossfeed = settings.feedName;
-  showFeed();
-  try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
-  render(await ask({ type: 'yta-apply', settings }));
-});
+// A preset puts its values on the sliders, so moving one carries on from there as Custom.
+for (const button of feedButtons) {
+  button.addEventListener('click', async () => {
+    const name = button.dataset.feed;
+    settings.feedName = name;
+    if (FEED_PRESETS[name]) Object.assign(settings, { feedDb: FEED_PRESETS[name], feedHz: '700', feedUs: '280' });
+    if (FEED_NAMES[settings.crossfeed]) settings.crossfeed = name;
+    showKnobs();
+    showItems();
+    showFeed();
+    try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
+    render(await ask({ type: 'yta-apply', settings }));
+  });
+}
+
+// Where the sound sits: the recording's instruments as dots on a stage that
+// opens out of the head as crossfeed grows. The delay sets the width, by the
+// 630 µs head (sin of the angle); the amount how far the sound leaves the head.
+const FEED_DOTS = [[-0.95, 0.15], [-0.6, 0.55], [-0.3, 0.95], [0, 0.3], [0.05, 0.75], [0.35, 1], [0.65, 0.45], [0.9, 0.1],
+  [-0.15, 0.05], [0.5, 0.8], [-0.8, 0.85], [0.2, 0.5], [-0.45, 0.25], [0.8, 0.7], [-0.05, 0.55]];
+// Resistor: the circuit itself, and what each resistor value lets through.
+function drawResistor() {
+  const r = Number(settings.feedRes), o = Number(settings.feedSrc), db = -20 * Math.log10(1 + Math.pow(10, r - o));
+  const ink = 'var(--ink)', soft = 'var(--soft)', blue = 'var(--calm)', groove = 'var(--groove)';
+  let svg = `<text class="big" x="0" y="12">${db > -0.05 ? '0' : MINUS + Math.abs(db).toFixed(0)} dB</text><text x="0" y="25">each channel into the other</text>`;
+  const y1 = 46, y2 = 78, xl = 150, xr = 290, rx = 230;
+  svg += `<text x="${xl - 6}" y="${y1 + 3}" text-anchor="end">L</text><text x="${xl - 6}" y="${y2 + 3}" text-anchor="end">R</text>`;
+  for (const y of [y1, y2]) svg += `<line x1="${xl}" y1="${y}" x2="${xr}" y2="${y}" style="stroke:${ink};stroke-opacity:.6" stroke-width="1.5"/>` +
+    `<rect x="${xl}" y="${y - 5}" width="22" height="10" rx="2" style="fill:var(--paper);stroke:${soft}"/>`;
+  svg += `<text x="${xl + 11}" y="${y1 - 8}" text-anchor="middle" style="font-size:8px">${OHMS[o]}</text>`;
+  let zig = `M ${rx} ${y1} L ${rx} ${y1 + 6}`;
+  for (let i = 0; i < 6; i++) zig += ` L ${rx + (i % 2 ? -5 : 5)} ${(y1 + 9 + i * 3.3).toFixed(1)}`;
+  zig += ` L ${rx} ${y2 - 6} L ${rx} ${y2}`;
+  svg += `<path d="${zig}" style="fill:none;stroke:${blue}" stroke-width="${Math.max(0.6, 3 - r * 0.4)}"/>` +
+    `<text x="${rx + 10}" y="${(y1 + y2) / 2 + 3}" style="fill:${blue}">${OHMS[r]}</text>` +
+    `<circle cx="${rx}" cy="${y1}" r="2.5" style="fill:${blue}"/><circle cx="${rx}" cy="${y2}" r="2.5" style="fill:${blue}"/>` +
+    `<path d="M ${rx - 14} ${y1 + 4} Q ${rx - 22} ${(y1 + y2) / 2} ${rx - 14} ${y2 - 4} M ${rx - 18} ${y2 - 9} L ${rx - 14} ${y2 - 4} L ${rx - 10} ${y2 - 9}" ` +
+    `style="fill:none;stroke:${blue};stroke-opacity:${Math.max(0.08, Math.pow(10, db / 40)).toFixed(2)}" stroke-width="1.5"/>`;
+  // The level against the resistor, for this source: 1 Ω to 1 MΩ, 0 to -140 dB.
+  const gx0 = 26, gx1 = 296, gy0 = 104, gy1 = 176, X = v => gx0 + (v / 6) * (gx1 - gx0), Y = d => gy0 + Math.min(1, -d / 140) * (gy1 - gy0);
+  for (const d of [0, -40, -80, -120]) svg += `<line x1="${gx0}" x2="${gx1}" y1="${Y(d)}" y2="${Y(d)}" style="stroke:${groove}"/>` +
+    `<text x="${gx0 - 4}" y="${Y(d) + 3}" text-anchor="end" style="font-size:8px">${d ? MINUS + -d : 0}</text>`;
+  for (const v of [0, 2, 4, 6]) svg += `<text x="${X(v)}" y="${gy1 + 11}" text-anchor="${v === 6 ? 'end' : 'middle'}" style="font-size:8px">${OHMS[v]}</text>`;
+  svg += `<rect x="${gx0}" y="${Y(0)}" width="${gx1 - gx0}" height="${Y(-12) - Y(0)}" style="fill:${blue};fill-opacity:.12"/>` +
+    `<text x="${gx1 - 2}" y="${Y(-6) + 3}" text-anchor="end" style="font-size:8px;fill:${blue}">crossfeed range</text>`;
+  let curve = '';
+  for (let i = 0; i <= 60; i++) curve += (i ? 'L' : 'M') + X(i / 10).toFixed(1) + ' ' + Y(-20 * Math.log10(1 + Math.pow(10, i / 10 - o))).toFixed(1);
+  svg += `<path d="${curve}" style="fill:none;stroke:${blue}" stroke-width="2"/>` +
+    `<line x1="${X(r)}" x2="${X(r)}" y1="${gy0}" y2="${gy1}" style="stroke:${blue};stroke-opacity:.6" stroke-dasharray="2 3"/>` +
+    `<circle cx="${X(r)}" cy="${Y(db).toFixed(1)}" r="4.5" style="fill:${blue}"/>`;
+  return svg;
+}
+function drawFeedStage() {
+  const stageEl = el('feedStage');
+  if (settings.feedName === 'resistor') {
+    stageEl.setAttribute('viewBox', '0 0 300 190');
+    stageEl.innerHTML = drawResistor();
+    return;
+  }
+  stageEl.setAttribute('viewBox', '0 0 300 150');
+  const name = settings.feedName, on = !!FEED_NAMES[settings.crossfeed] && !settings.unity;
+  const mono = on && name === 'mono', resistor = name === 'resistor';
+  const db = name === 'mono' ? 0 : resistor ? 20 * Math.log10(1 + Math.pow(10, settings.feedRes - settings.feedSrc)) : Number(settings.feedDb);
+  const us = resistor ? 0 : Number(settings.feedUs), hz = Number(settings.feedHz);
+  const k = on ? Math.min(1, Math.pow(10, -db / 20) / 0.6) : 0, e = Math.pow(k, 0.7), m = mono ? 1 : 0;
+  const angle = resistor ? 6 : Math.asin(Math.min(1, us / FEED_HEAD_US)) * 180 / Math.PI;
+  const dull = resistor ? 0 : Math.min(1, 700 / hz), far = !resistor && !mono && us > FEED_HEAD_US;
+  const cx = 150, FRONT = 124, DEEP = 88, SQ = 18;
+  const sinA = Math.sin(Math.max(angle, 6) * Math.PI / 180);
+  const half = mono ? 16 : 132 * sinA, depth = mono ? DEEP : DEEP * e * (0.6 + 0.4 * dull);
+  const hw = t => Math.min(146, half * 1.12 * (1 + 0.25 * t)), back = FRONT - depth, bow = mono ? 0 : e * 40 * Math.pow(sinA, 1.3);
+  const yAt = (base, pan, t) => base - bow * (1 + 0.4 * t) * (1 - pan * pan);
+  const edge = (base, t, dir) => Array.from({ length: 25 }, (_, i) => {
+    const p = dir > 0 ? -1 + i / 12 : 1 - i / 12;
+    return (i || dir < 0 ? 'L' : 'M') + (cx + p * hw(t)).toFixed(1) + ' ' + yAt(base, p, t).toFixed(1);
+  }).join('');
+  const blue = 'var(--calm)', line = far ? 'var(--asked)' : blue;
+  let svg = '';
+  if (e > 0.02) svg += `<path d="${edge(FRONT + 7, 0, 1)}${edge(back, 1, -1)}Z" style="fill:${blue};fill-opacity:${0.1 * e};stroke:${blue};stroke-opacity:${0.35 * e}" stroke-dasharray="3 3"/>`;
+  const sx = half * (1 - m) * (0.3 + 0.7 * e), sp = sx / Math.max(1, hw(0));
+  for (const side of [-1, 1]) {
+    const x = cx + side * sx, y = yAt(FRONT, sp, 0) + (1 - e) * 14;
+    svg += `<rect x="${(x - SQ / 2).toFixed(1)}" y="${(y - SQ / 2).toFixed(1)}" width="${SQ}" height="${SQ}" rx="4" style="fill:none;stroke:${line};stroke-opacity:.85" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+    if (side > 0 && on && !mono && !resistor) svg += `<text x="${(x + SQ / 2 + 4).toFixed(1)}" y="${(y + 3).toFixed(1)}">${Math.round(angle)}°</text>`;
+  }
+  FEED_DOTS.forEach(([pan, d], i) => {
+    const p = pan * 0.92, xo = cx + p * hw(d), yo = yAt(FRONT - 2 - d * (depth - 8), p, d), xi = cx + pan * 20, yi = FRONT + 16 - d * 6;
+    svg += `<circle cx="${(xi + (xo - xi) * e).toFixed(1)}" cy="${(yi + (yo - yi) * e).toFixed(1)}" r="${((3 + (i % 3)) * (0.6 + 0.4 * e)).toFixed(1)}" style="fill:${blue};fill-opacity:${0.45 + (i % 4) * 0.12}"/>`;
+  });
+  {
+    const width = !on || e < 0.05 ? 'Between your ears' : mono ? 'Centre' : '±' + Math.round(angle) + '°';
+    const stage = !on || e < 0.05 ? 'inside your head' : mono ? 'one source, full depth' : e < 0.6 ? 'opening up' : 'wide and deep';
+    svg += `<text x="0" y="9">Width</text><text class="big${far ? ' far' : ''}" x="0" y="24">${width}</text>` +
+      `<text x="300" y="9" text-anchor="end">Stage</text><text class="big" x="300" y="24" text-anchor="end">${stage}</text>`;
+  }
+  el('feedStage').innerHTML = svg;
+}
 
 function showFeedStatus(status) {
   showFeed();
@@ -820,8 +917,8 @@ function showGuardStatus(status) {
     } else say('guardNote', 'All of the gain fits under 0 dB. Nothing is limited or processed.', 'good');
   }
   else if (!status.guard) say('guardNote', 'Standing by. Nothing here can clip at these settings.');
-  else if (status.guardDb >= 0.1) say('guardNote', 'Holding peaks back by ' + minus + status.guardDb.toFixed(1) + ' dB right now.', 'good');
-  else say('guardNote', 'On. Nothing is being held back right now.', 'good');
+  // One line that only changes its number, so the panel doesn't jump as peaks come and go.
+  else say('guardNote', 'On. Holding peaks back: ' + minus + (status.guardDb >= 0.1 ? status.guardDb : 0).toFixed(1) + ' dB', 'good');
 }
 
 // Audio path: which way the sound gets into the engine. Read by the page when it loads.
@@ -1149,7 +1246,10 @@ async function check() {
 
 async function toggle(key) {
   settings[key] = !settings[key];
-  if (key === 'convOn') delete layout.folded.conv;
+  if (key === 'convOn') {
+    if (settings.convOn) delete layout.folded.conv;
+    else if (!el('menu-conv').hidden) layout.folded.conv = false; // switched off: stays open
+  }
   if (key === 'unity') settings.unityAt = Date.now(); // shared with Lyte: the newest switch wins
   showSwitches();
   try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
@@ -1163,7 +1263,7 @@ for (const button of switches) {
 // Sliders and menus that are plain settings (custom crossfeed, convolution):
 // each names its setting in data-set, and is saved as it moves.
 const knobs = Array.from(document.querySelectorAll('[data-set]'));
-const knobText = input => (input.hasAttribute('data-minus') ? MINUS : '') +
+const knobText = input => input.hasAttribute('data-ohms') ? OHMS[input.value] : (input.hasAttribute('data-minus') ? MINUS : '') +
   String(input.value).replace('-', MINUS) + (input.dataset.unit || '');
 function showKnobs() {
   for (const input of knobs) {
@@ -1177,6 +1277,11 @@ for (const input of knobs) {
     settings[input.dataset.set] = String(input.value);
     if (input.type === 'range') input.nextElementSibling.textContent = knobText(input);
     if (input.dataset.set === 'tubeDrive' || input.dataset.set === 'tubeMix') drawTubeGraph();
+    if (/^feed(Db|Hz|Us)$/.test(input.dataset.set) && settings.feedName !== 'custom') { // a preset, moved: now Custom
+      settings.feedName = 'custom';
+      if (FEED_NAMES[settings.crossfeed]) settings.crossfeed = 'custom';
+    }
+    if (input.dataset.set.startsWith('feed')) showFeed();
     if (knobSave) return; // a dragged slider saves at most once a frame
     knobSave = requestAnimationFrame(async () => {
       knobSave = null;
@@ -1489,7 +1594,9 @@ async function saveTone() {
 }
 async function switchItem(key) {
   const on = !ITEMS[key].on();
-  delete layout.folded[key]; // switching it opens or closes its card again
+  // Switching on opens the card; switching off leaves it as it is, so it never folds under the click.
+  if (on) delete layout.folded[key];
+  else if (!el(ITEMS[key].menu).hidden) layout.folded[key] = false;
   if (key === 'beef') {
     if (on) setBeef(Number(settings.beefHz) || 20, beefDb(), true); // also switches Purist off, as any B-Mode change does
     else { settings.beef = 'off'; drawBeef(); saveBeef(); }
