@@ -12,7 +12,7 @@ const DEFAULTS = {
   outputId: '', outputLabel: '',
   feedDb: '6', feedHz: '700', feedUs: '280', feedRes: '6', feedSrc: '0', order: 'beef,tube,feed,conv,pad,guard',
   convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
-  tube: 'off', tubeDrive: '0', tubeMix: '100', tubeHp: '0',
+  tube: 'off', tubeDrive: '0', tubeMix: '100', tubeHp: '150',
   tubeName: '300b', feedName: 'medium', tubeCustom: '-40,-58,-73,-86,-98', tubePhase: '1,1,1,1,1', tubeBase: '300b', // Custom: levels, phases, base model; tube/crossfeed picks kept while off
   irName: '', irInfo: '' // irData is stored apart: it can be megabytes
 };
@@ -1147,7 +1147,7 @@ for (const button of switches) {
 
 // data-set sliders/menus save as they move.
 const knobs = Array.from(document.querySelectorAll('[data-set]'));
-const knobText = input => input.hasAttribute('data-ohms') ? OHMS[input.value] : input.hasAttribute('data-off') && Number(input.value) === 0 ? 'Off' : (input.hasAttribute('data-minus') ? MINUS : '') +
+const knobText = input => input.hasAttribute('data-ohms') ? OHMS[input.value] : (input.hasAttribute('data-minus') ? MINUS : '') +
   String(input.value).replace('-', MINUS) + (input.dataset.unit || '');
 function showKnobs() {
   for (const input of knobs) {

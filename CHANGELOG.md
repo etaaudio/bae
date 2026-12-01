@@ -12,8 +12,9 @@ A saturator in Harmonics, and Clip guard is now Peak guard.
 - **Saturator.** Harmonics > Model > Saturator: Soft (rounds peaks off, mostly 3rd harmonic), Hard
   (cuts them flat, every odd harmonic), Asymmetric (one side bends sooner, adding 2nd and 4th) and
   Gentle (a cubic curve with no hard edge). Drive goes to +24 dB, built into the curve so a full
-  swing still comes out at full scale. High-pass (Off, or up to 1,200 Hz) keeps the bass out of the
-  saturator and adds it back clean, through a matching path so the two stay in time. Mix blends it in.
+  swing still comes out at full scale. High-pass (60 to 1,200 Hz, 150 to start, 12 dB per octave, always on)
+  keeps the bass out of the saturator and adds it back clean, through a matching path so the two
+  stay in time and sum back exactly. Mix blends it in.
 
 ### Changed
 - **Harmonics in percent.** The graph and note give each harmonic as a share of the note it rides on

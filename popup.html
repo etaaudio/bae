@@ -477,12 +477,12 @@
     </label>
     <div class="knobs">
       <label class="knob"><span>Drive</span><input type="range" data-set="tubeDrive" min="0" max="5" step="0.5" data-unit=" dB"><output></output></label>
-      <label class="knob" id="tubeHpKnob" hidden><span>High-pass</span><input type="range" data-set="tubeHp" min="0" max="1200" step="20" data-unit=" Hz" data-off><output></output></label>
+      <label class="knob" id="tubeHpKnob" hidden><span>High-pass</span><input type="range" data-set="tubeHp" min="60" max="1200" step="10" data-unit=" Hz"><output></output></label>
       <label class="knob"><span>Mix</span><input type="range" data-set="tubeMix" min="0" max="100" step="1" data-unit="%"><output></output></label>
     </div>
     <svg class="tube-graph" id="tubeGraph" viewBox="0 0 300 152" role="img" aria-label="Harmonics added at full level"></svg>
     <p class="line" id="tubeNote"></p>
-    <p class="line help">Harmonics adds the harmonics real equipment puts on music. The 300B comes from a Western Electric test certificate; the 845, 6SN7 and 12AU7 are modelled from their datasheets. Tape is mostly 3rd harmonic, Vinyl mostly 2nd. Custom starts from the model you had: a bar up adds up to 10 dB to that harmonic, a bar down adds as much with its phase flipped. Drive pushes harder into the curve without changing the level: gently, the levels shown; past full level, odd harmonics rise. Mix blends it with the original. Saturator: Soft rounds peaks off, Hard cuts them flat, Asymmetric bends one side sooner (adding 2nd and 4th), Gentle never hits an edge. Drive goes to +24 dB; High-pass keeps the bass out of it and adds it back clean.</p>
+    <p class="line help">Harmonics adds the harmonics real equipment puts on music. The 300B comes from a Western Electric test certificate; the 845, 6SN7 and 12AU7 are modelled from their datasheets. Tape is mostly 3rd harmonic, Vinyl mostly 2nd. Custom starts from the model you had: a bar up adds up to 10 dB to that harmonic, a bar down adds as much with its phase flipped. Drive pushes harder into the curve without changing the level: gently, the levels shown; past full level, odd harmonics rise. Mix blends it with the original. Saturator: Soft rounds peaks off, Hard cuts them flat, Asymmetric bends one side sooner (adding 2nd and 4th), Gentle never hits an edge. Drive goes to +24 dB; High-pass (60 to 1,200 Hz, 150 to start) keeps the bass out of it and adds it back clean.</p>
     </div>
     </div>
     <div class="item" id="item-feed">
