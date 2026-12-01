@@ -322,9 +322,9 @@
   :root { --card: var(--paper); }
   .purist { padding: 12px 14px; border: 1px solid var(--groove); border-radius: 12px; background: var(--card);
     transition: background-color .25s ease, border-color .25s ease; }
-  /* The card is Lyte's logo in its modes: a solid tile, green (#1fae7a) under Purist,
-     blue (#3478f6) while BAE is changing the sound, plain otherwise; white text, and
-     a white switch with its knob cut out in the tile's colour. */
+  /* The card is Lyte's logo in its two modes: a solid tile, green (#1fae7a) under
+     Purist and blue (#3478f6) otherwise; white text, and a white switch with its
+     knob cut out in the tile's colour. */
   :root { --purist-fill: #1fae7a; --purist-ink: #fff; }
   body.icon-blue .purist { --purist-fill: #3478f6; }
   .purist:has(.switch[aria-checked="true"]), body.icon-blue .purist { --card: var(--purist-fill); border-color: var(--purist-fill); color: var(--purist-ink); }
