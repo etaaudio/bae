@@ -100,10 +100,15 @@
   // themselves. page.js reads the path once, at load, so a page already on
   // another path is reloaded (when it is in view) to switch.
   let loadedPath = '', wasPurist = null;
+  // Safari keeps a streamed video's sound from the audio engine on Tap, so on
+  // YouTube, with an effect on, BAE plays it through Rebuild instead.
+  const SAFARI = /^((?!chrome|chromium|android).)*safari/i.test(navigator.userAgent);
+  const YOUTUBE = /(^|\.)youtube(-nocookie)?\.com$/.test(location.hostname);
+  const effectsOn = s => [s.beef, s.tube, s.crossfeed].some(v => v && v !== 'off') || !!(s.convOn && s.irName);
   const engineAttached = () => { try { return !!JSON.parse(pageStatus() || '{}').padOn; } catch (_) { return false; } };
-  const reloadForTap = () => {
+  const reloadPage = () => {
     if (document.visibilityState === 'visible') location.reload();
-    else document.addEventListener('visibilitychange', reloadForTap, { once: true });
+    else document.addEventListener('visibilitychange', reloadPage, { once: true });
   };
   const push = all => {
     const site = (all.codecs && all.codecs[HOST]) || {};
@@ -111,13 +116,18 @@
     if (settings.unity && settings.audioPath !== 'tap') {
       settings.audioPath = 'tap';
       Promise.resolve(api.storage.local.set({ audioPath: 'tap' })).catch(() => {});
+    } else if (!settings.unity && SAFARI && YOUTUBE && settings.audioPath === 'tap' && effectsOn(settings)) {
+      settings.audioPath = 'rebuild'; // this page only; the saved choice stays Tap
     }
     const path = ['capture', 'rebuild'].includes(settings.audioPath) ? settings.audioPath : 'tap';
     if (!loadedPath) loadedPath = path;
     else if (settings.unity && !wasPurist && isTop && (loadedPath !== 'tap' || engineAttached())) {
       // Once the audio engine holds a video's sound, only a reload lets go of it.
       loadedPath = 'tap';
-      reloadForTap();
+      reloadPage();
+    } else if (!settings.unity && isTop && path === 'rebuild' && loadedPath !== 'rebuild' && SAFARI && YOUTUBE) {
+      loadedPath = 'rebuild'; // an effect came on in Safari: page.js picks the path at load
+      reloadPage();
     }
     wasPurist = !!settings.unity;
     for (const [key, name] of SWITCHES) publish(name, settings[key] ? '1' : '0');
