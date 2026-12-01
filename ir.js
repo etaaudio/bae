@@ -45,8 +45,8 @@ el('file').addEventListener('change', async () => {
     const b = new Uint8Array(bytes);
     let text = '';
     for (let i = 0; i < b.length; i += 8192) text += String.fromCharCode(...b.subarray(i, i + 8192));
-    await api.storage.local.set({ irData: btoa(text), irName: file.name, irInfo: info, convOn: true });
-    say('Loaded, and convolution is on. You can close this window.', 'good');
+    await api.storage.local.set({ irData: btoa(text), irName: file.name, irInfo: info }); // convolution stays as it was: the popup's switch turns it on
+    say('Loaded. Switch Convolution on in BAE to hear it. You can close this window.', 'good');
     showCurrent();
   } catch (_) {
     say("Couldn't read that file as audio. Use a WAV.", 'bad');

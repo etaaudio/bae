@@ -4,6 +4,98 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 4.1 (2026-12-01)
+
+Harmonics: four real triodes from a 300B to a 12AU7, tape, vinyl, or your own. Crossfeed you can see, with Mono and Resistor modes.
+
+### Added
+- **Harmonics.** Tone > Harmonics adds the harmonics music picks up on its way through real
+  equipment. Tubes: **300B** (a Western Electric 300B on its load line, from its test
+  certificate), and from their RCA and other datasheets at their published operating points
+  the **845** as a single-ended output tube and the **6SN7** and **12AU7** as preamp stages.
+  **Tape** (saturation, mostly 3rd harmonic) and **Vinyl** (stylus tracing, mostly 2nd).
+  **Custom** starts from the model you had and lets you move its 2nd to 6th harmonics yourself,
+  adding up to 10 dB to each, in phase (bar up, to +10) or with its phase flipped (bar down, to -10).
+  Drive, up to +5 dB, pushes the sound harder into the curve and takes the same gain back out
+  after, so the level stays put while the character changes: gently driven it is mostly the
+  levels shown; pushed past full level, the peaks round off and odd harmonics rise. Mix blends
+  it with the original. The popup draws the 2nd to 6th harmonics as bars and says what it adds
+  ("At full level: 2nd harmonic -40 dB, 3rd -58 dB, odd vs even -18 dB"). It is a step in
+  Customize > Sound path, after B-Mode by default; pair it with a 300B impulse response under
+  Convolution for the tone too.
+- **Crossfeed, drawn.** The Crossfeed card shows where the sound sits: the recording's instruments
+  as dots on a stage that opens out of your head as crossfeed grows. The delay sets its width (a real
+  head delays sound by at most 630 µs; the Delay slider turns amber past that), the amount how far it
+  leaves your head. Presets are now buttons (Light, Medium, Strong, Mono, Resistor, Custom), and
+  moving any slider switches to Custom from where you were.
+- **Mono crossfeed.** Both ears get the same mix of left and right, after Anatoly Likhnitsky's
+  "Stereo or Mono".
+- **Resistor crossfeed.** A resistor between the left and right wires, driven from the source's output
+  impedance: Resistor 1 Ω to 1 MΩ (1 MΩ to start), Source 0.1 Ω to 1 kΩ. The card draws the circuit
+  and the level each resistor value lets through; 1 MΩ from 1 Ω is -120 dB.
+
+### Changed
+- **Cards stay open.** Switching an effect off no longer folds its card.
+- **Clip guard's note holds still.** It reads "On. Holding peaks back: -1.2 dB" with only the number
+  changing, instead of swapping sentences and moving the panel up and down.
+- **Purist plays through Tap.** Turning Purist on sets Audio path to Tap and locks it there, since
+  Stream capture and Rebuild handle the sound themselves. A tab on another path reloads once to switch.
+- **Audio path moved to Output.** It was alone under Customize > Experimental; it now sits under
+  Device in the Output card, with its readout, and Output's summary names the path when it isn't Tap.
+- **The website's colours and look.** BAE follows bestaudioenhancer.com: its dark palette
+  (stone, cream and warm grey), monospace section labels, pill buttons and rounder cards, and
+  one colour rule. Green means nothing is processed, Purist, and nothing else; blue means BAE
+  is processing (active effects, a B-Mode boost, switches that are on); amber is a B-Mode cut
+  and the tube's odd harmonics; red is a warning. Glows are faint, a 1.5 px halo. Each effect's
+  round button now sits inside its card, by its name, with the signal path's wire running
+  through them; under Purist, Source, Volume and Output glow green. Source and Output are always lit,
+  blue or green under Purist; Volume is blue Volume turns green when bypassed (Bypass attenuation or Purist).
+  Only the round button switches an effect; clicking its name folds or unfolds its card.
+  Each stretch of the wire, seen only between cards, glows in the colour of the card it leaves,
+  and a lit card glows too: blue processing, green bypassed or Purist. An effect that is off passes
+  the signal through: its stretch of wire and a hollow ring on its button keep the incoming colour.
+  The Purist card is drawn like Lyte's logo in its two modes: a solid green tile under Purist,
+  solid blue otherwise, with a white switch.
+- **A new layout.** Experimental is now **Tone**: B-Mode, Harmonics and Crossfeed, in the
+  order the sound meets them, each with a switch on its left that opens its settings when on.
+  Switched off, an effect keeps its settings for next time. Padded bits is now **Gain**, in
+  Volume: it goes either way, from -20 to +20 dB, and Set to 0 dB brings the reading to full
+  level in one step, with Bypass attenuation right under it. Tone lists its effects in sound
+  path order, and Convolution joins it there while switched on. Purist hides Tone altogether.
+  The panel reads as a signal path: a line from the source codec through Volume and Tone's
+  effects to Output (the device picker), with a bubble for each that glows blue while that
+  effect is on. Each effect is a card of its own on the line, and its bubble is its on/off button. Under Purist only Source, Volume and Output are left, all glowing. Speed, Convolution, Sound path, Clip
+  guard (still the peak limiter by default) and Audio path (under Experimental) moved into
+  **Customize**; Speed can be brought back into the
+  main panel from there. Sound path now starts B-Mode, Harmonics, Crossfeed, Convolution, Gain,
+  Clip guard. The readout on the video says Gain instead of Padded.
+  The panel is wider (380 px), and every slider gets a full-width row of its own.
+- **The codec is a line, not a section.** No heading: just what is playing (Opus · 48 kHz) and
+  your pick (Auto, or the codec you chose). Click it for the details and the codec choices.
+- **Attenuation is now Volume**, with 0 dB, full level, as the goal: the reading turns green
+  there. The output device picker moved into it, so the separate Output section is gone.
+- **Volume is calmer.** No more orange or red warning lines: one plain line under the meter says
+  what is going on, and a small grey ! by Volume shows only when the level goes above 0 dB
+  (hover for how to bring it back).
+- **Loading an impulse response no longer switches convolution on.** It used to, on every
+  site at once, so a test file could be heard everywhere by surprise. Load the file, then
+  switch Convolution on.
+
+### Good to know
+- A Sound path order you set in 4.0.5 goes back to the default once, now that it has a sixth step.
+- Harmonics runs 4x oversampled, which delays the sound by about 4 ms.
+- How the tubes behave past grid 0 V (grid current) is modelled, not measured: real amps differ
+  with their driver stage. The datasheet tubes are models fitted to their sheets (operating point,
+  and for the 845 its rated 5% 2nd harmonic at full output), not measurements of real tubes.
+- As with BAE's other experimental effects, Safari passes only silence to the audio engine
+  on YouTube and Spotify, so Harmonics can't act there.
+
+### Fixed
+- **Dropdowns in Tone stay open.** The popup moved every Tone card back into place once a second,
+  which closed any dropdown open in it, so Harmonics' Model list collapsed before you could pick.
+- **Output device.** Choosing a device under Output now moves BAE's own sound there too. Before,
+  only the video was switched, so with any effect on the sound stayed on the system output.
+
 ## 4.0.5 (2026-11-30)
 
 Shape the sound your way: run your own impulse response, put BAE's effects in any order,

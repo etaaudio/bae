@@ -712,6 +712,7 @@
     settings.crossfeed = readFeed();
     settings.feedCustom = readFeedCustom();
     settings.conv = readConv();
+    settings.tube = readTube();
     settings.order = readOrder();
     settings.beef = readBeef();
     settings.beefDb = readBeefDb();
@@ -758,6 +759,7 @@
       status.beefRoom = beefRoomDb();
       status.crossfeed = settings.crossfeed;
       status.convOn = effConv();
+      status.tubeReady = !!(padded.has(media) && padded.get(media).shaper);
       status.convReady = !!(padded.has(media) && padded.get(media).convolver);
       status.irLoaded = !!irBytes;
       status.order = settings.order.join(',');
@@ -854,14 +856,17 @@
   /* ----------------------------- audio output device ----------------------------- */
 
   // '' means the system output. Fails quietly when the device is unplugged
-  // or the browser has no per-element output control.
+  // or the browser has no per-element output control. Once BAE's engine has
+  // the sound, the engine is what plays it, so it is routed too.
   function route(media) {
-    try {
-      if (typeof media.setSinkId !== 'function') return;
-      if ((media.sinkId || '') === settings.output) return;
-      const done = media.setSinkId(settings.output);
-      if (done && typeof done.catch === 'function') done.catch(() => {});
-    } catch (_) { /* stay on the current output */ }
+    for (const node of [media, engine]) {
+      try {
+        if (!node || typeof node.setSinkId !== 'function') continue;
+        if ((typeof node.sinkId === 'string' ? node.sinkId : '') === settings.output) continue;
+        const done = node.setSinkId(settings.output);
+        if (done && typeof done.catch === 'function') done.catch(() => {});
+      } catch (_) { /* stay on the current output */ }
+    }
   }
 
   /* --------------------- every media element, attached or not --------------------- */
@@ -944,7 +949,7 @@
   // for, and once set up it lasts until the page reloads. Padded bits is never
   // saved: every page load starts at 0 dB. Crossfeed is an ordinary setting.
   const PAD_MAX_DB = 20;
-  const FEED_CHOICES = ['light', 'medium', 'strong', 'custom'];
+  const FEED_CHOICES = ['light', 'medium', 'strong', 'custom', 'mono', 'resistor'];
   // How far below the direct sound the crossfed sound sits at low frequencies.
   const FEED_DB = { light: 9.5, medium: 6, strong: 4.5 };
   const FEED_CUTOFF_HZ = 700;
@@ -958,7 +963,7 @@
   function readPad() {
     const el = rootEl();
     const db = parseFloat(el ? el.getAttribute('data-yta-pad') : '');
-    return Number.isFinite(db) ? Math.min(PAD_MAX_DB, Math.max(0, db)) : 0;
+    return Number.isFinite(db) ? Math.min(PAD_MAX_DB, Math.max(-PAD_MAX_DB, db)) : 0; // gain either way, to bring the level to 0 dB
   }
   // A number published as text, kept to lo..hi; missing or junk gives fallback.
   const clampNum = (text, lo, hi, fallback) => {
@@ -969,9 +974,15 @@
   const readFeedCustom = () => ({
     db: clampNum(readText('yta-feeddb'), 1, 15, 6),
     hz: clampNum(readText('yta-feedhz'), 300, 2000, FEED_CUTOFF_HZ),
-    us: clampNum(readText('yta-feedus'), 100, 700, FEED_DELAY_S * 1e6)
+    us: clampNum(readText('yta-feedus'), 100, 700, FEED_DELAY_S * 1e6),
+    res: clampNum(readText('yta-feedres'), 0, 6, 6), // Resistor: log10 of the ohms between left and right
+    src: clampNum(readText('yta-feedsrc'), -1, 3, 0) //   and of the source's output impedance
   });
-  const feedDbOf = feed => (feed === 'custom' ? settings.feedCustom.db : FEED_DB[feed]);
+  // Mono: both channels the same, (L+R)/2. Resistor: what a resistor between the
+  // left and right wires lets through, src/(res+src), with no filter or delay.
+  const feedDbOf = feed => (feed === 'custom' ? settings.feedCustom.db : feed === 'mono' ? 0
+    : feed === 'resistor' ? 20 * Math.log10(1 + Math.pow(10, settings.feedCustom.res - settings.feedCustom.src)) : FEED_DB[feed]);
+  const feedFlat = feed => feed === 'mono' || feed === 'resistor';
 
   // Convolution: the user's own impulse response (a WAV), run on the sound.
   //   mix      how much of the filtered sound is heard, the rest is the original
@@ -989,14 +1000,46 @@
     channels: readChoice('yta-convch', ['left', 'right', 'swap']),
     norm: readText('yta-convnorm') !== '0'
   });
+  // Tube: a measured 300B transfer curve (tube.js, sent over by bridge.js) in a
+  // WaveShaperNode, for its harmonics. Drive is the gain into the curve, taken
+  // back out after it, so the level stays put and only the harmonics change:
+  // gentle, mostly 2nd; past grid 0 V (full level at 0 dB drive), odd ones rise.
+  // The curve covers grid swings of -span..span, so the input is scaled by 1/span.
+  // Mix blends the curve with a straight line inside the curve itself: the 4x
+  // oversampled shaper runs a few ms late, so a separate dry path would comb.
+  let tubeCurves = null; // name -> array of 4097 points over grid swing -tubeSpan..tubeSpan
+  let tubeSpan = 1;
+  document.addEventListener('yta-tube-curves', event => {
+    try {
+      const got = JSON.parse(event.detail);
+      tubeCurves = got.curves;
+      tubeSpan = got.span > 0 ? got.span : 1;
+    } catch (_) { tubeCurves = null; }
+    retuneAll();
+  });
+  let tubeCustom = null; // the Custom curve, built by bridge.js from the user's five harmonic levels
+  let tubeStamp = 0;     // bumps with each new Custom curve, so the shaper's curve is redrawn
+  document.addEventListener('yta-tube-custom', event => {
+    try { tubeCustom = JSON.parse(event.detail); } catch (_) { tubeCustom = null; }
+    tubeStamp++;
+    retuneAll();
+  });
+  const curveOf = name => (name === 'custom' ? tubeCustom : tubeCurves && tubeCurves[name]);
+  document.dispatchEvent(new Event('yta-tube-query'));
+  const readTube = () => ({
+    curve: /^[a-z0-9]{2,8}$/.test(readText('yta-tube')) ? readText('yta-tube') : 'auto', // any tube in tube.js
+    drive: clampNum(readText('yta-tubedrive'), 0, 5, 0), // past +5 dB it stops sounding like a tube and starts sounding broken
+    mix: clampNum(readText('yta-tubemix'), 0, 100, 100) / 100
+  });
   // The order the sound passes through the stages, any the user likes.
-  const STAGES = ['beef', 'feed', 'conv', 'pad', 'guard'];
+  const STAGES = ['beef', 'tube', 'feed', 'conv', 'pad', 'guard'];
   const readOrder = () => {
     const list = readText('yta-order').split(',');
     return list.length === STAGES.length && STAGES.every(stage => list.includes(stage)) ? list : STAGES.slice();
   };
   settings.feedCustom = readFeedCustom();
   settings.conv = readConv();
+  settings.tube = readTube();
   settings.order = readOrder();
 
   // The impulse response arrives from bridge.js as base64 WAV bytes, and is
@@ -1091,11 +1134,14 @@
   // 0 dB is a flat shelf: the same as off.
   const effBeef = () => (settings.unity || !settings.beefDb ? 'off' : settings.beef);
   const effConv = () => !settings.unity && settings.conv.on && !!irBytes;
-  const wantsEngine = () => effPad() > 0 || effFeed() !== 'off' || effBeef() !== 'off' || effConv();
+  const effTube = () => (settings.unity || settings.tube.curve === 'auto' ? 'off' : settings.tube.curve);
+  const wantsEngine = () => effPad() !== 0 || effFeed() !== 'off' || effBeef() !== 'off' || effConv() || effTube() !== 'off';
   // How far past full scale the current settings could push a full-level
   // signal, in dB. A B-Mode lift peaks BEEF_OVER_DB past what it gives back; a cut can't overshoot.
   const beefLifts = () => effBeef() !== 'off' && settings.beefDb > 0;
-  const overshootDb = () => effPad() + (beefLifts() ? BEEF_OVER_DB : 0) + (effConv() ? Math.max(0, settings.conv.trim) : 0);
+  const TUBE_OVER_DB = 0.5; // a full swing comes out up to 6% (0.5 dB) above full scale (bae_tubes.py prints each peak)
+  const overshootDb = () => Math.max(0, effPad()) + (beefLifts() ? BEEF_OVER_DB : 0) + (effConv() ? Math.max(0, settings.conv.trim) : 0) +
+    (effTube() !== 'off' ? TUBE_OVER_DB : 0);
   const effGuard = () => settings.guard === 'limiter' && overshootDb() > 0;
 
   // The cap works from how much room there is. A video's sound reaches the
@@ -1156,7 +1202,7 @@
     }
     const filter = engine.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = hz;
+    filter.frequency.value = Math.min(hz, engine.sampleRate / 2);
     filter.Q.value = 0.5;
     return filter;
   }
@@ -1269,6 +1315,8 @@
   //   beef   pre -+-> flat ----------+-> beefOut
   //               +-> shelf -> out --+
   //   feed   feedIn -> split L/R -> (direct + crossfed) -> merge -> feedOut
+  //   tube   tubeIn -+-> tubeThru ----------------------------+-> tubeOut
+  //                  +-> tubeDrive -> shaper -> tubeMakeup ----+
   //   conv   convIn -+-> dry ----------------------------------+-> convOut
   //                  +-> delay -> convolver -> wet -> convTrim -+
   //   pad    gain
@@ -1276,7 +1324,7 @@
   //                   +-> limiter -> trim -+
   //
   // B-Mode fades from `flat` to the shelf; clip guard fades from `thru` to the
-  // limiter; convolution fades from dry to wet.
+  // limiter; convolution fades from dry to wet; tube from thru to the shaper.
   function buildChain(media) {
     const source = openSource(media);
     const split = engine.createChannelSplitter(2);
@@ -1284,7 +1332,7 @@
     const gain = engine.createGain();
     const chain = { gain, direct: [], cross: [], filters: [], delays: [], feedHz: FEED_CUTOFF_HZ, split, pre: null, flat: null, shelf: null, shelfOut: null,
       beef: 'off', thru: null, limiter: null, trim: null, guarded: false, media, source, head: null, order: '',
-      convolver: null, convKey: '' };
+      convolver: null, convKey: '', shaper: null, tubeKey: '' };
     for (const side of [0, 1]) {
       const direct = engine.createGain();
       split.connect(direct, side);
@@ -1327,6 +1375,17 @@
     chain.convIn.connect(chain.convDelay);
     chain.convWet.connect(chain.convTrim);
     chain.convTrim.connect(chain.convOut);
+    // tube (the shaper joins when it is switched on; see tune)
+    chain.tubeIn = node();
+    chain.tubeThru = node();
+    chain.tubeDrive = node();
+    chain.tubeMakeup = node();
+    chain.tubeMakeup.gain.value = 0;
+    chain.tubeOut = node();
+    chain.tubeIn.connect(chain.tubeThru);
+    chain.tubeThru.connect(chain.tubeOut);
+    chain.tubeIn.connect(chain.tubeDrive);
+    chain.tubeMakeup.connect(chain.tubeOut);
     // guard
     chain.guardIn = node();
     chain.thru = node();
@@ -1334,7 +1393,7 @@
     chain.guardIn.connect(chain.thru);
     chain.thru.connect(chain.guardOut);
     chain.stages = {
-      beef: [chain.pre, chain.beefOut], feed: [chain.feedIn, chain.feedOut], conv: [chain.convIn, chain.convOut],
+      beef: [chain.pre, chain.beefOut], feed: [chain.feedIn, chain.feedOut], tube: [chain.tubeIn, chain.tubeOut], conv: [chain.convIn, chain.convOut],
       pad: [gain, gain], guard: [chain.guardIn, chain.guardOut]
     };
     wire(chain);
@@ -1381,8 +1440,8 @@
     for (const node of chain.direct) glide(node.gain, 1 / (1 + amount));
     for (const node of chain.cross) glide(node.gain, amount / (1 + amount));
     const custom = feed === 'custom' ? settings.feedCustom : null;
-    const hz = custom ? custom.hz : FEED_CUTOFF_HZ;
-    for (const delay of chain.delays) delay.delayTime.value = custom ? custom.us / 1e6 : FEED_DELAY_S;
+    const hz = custom ? custom.hz : feedFlat(feed) ? Infinity : FEED_CUTOFF_HZ; // Infinity: no low-pass
+    for (const delay of chain.delays) delay.delayTime.value = custom ? custom.us / 1e6 : feedFlat(feed) ? 0 : FEED_DELAY_S;
     if (chain.feedHz !== hz) { // a filter's cutoff is fixed when it is made, so new ones replace the old
       chain.filters.forEach((old, side) => {
         try { chain.split.disconnect(old, side); } catch (_) { /* already apart */ }
@@ -1421,6 +1480,41 @@
     glide(chain.convWet.gain, wet);
     glide(chain.convTrim.gain, Math.pow(10, conv.trim / 20));
     chain.convDelay.delayTime.value = conv.delay;
+
+    // Tube: the shaper is made when switched on and its curve redrawn when the
+    // curve or mix changes. Off, it is taken out to save the work.
+    const tube = curveOf(effTube()) ? effTube() : 'off';
+    const tubeKey = tube === 'off' ? '' : tube + '/' + settings.tube.mix + '/' + tubeStamp;
+    if (chain.tubeKey !== tubeKey) {
+      if (tube === 'off') {
+        const old = chain.shaper; // faded out below, taken apart once silent
+        chain.shaper = null;
+        setTimeout(() => {
+          try { chain.tubeDrive.disconnect(old); } catch (_) { /* already apart */ }
+          cut(old);
+        }, 250);
+      } else {
+        try {
+          if (!chain.shaper) {
+            chain.shaper = engine.createWaveShaper();
+            chain.shaper.oversample = '4x'; // keeps the harmonics of high notes from folding back down
+            chain.tubeDrive.connect(chain.shaper);
+            chain.shaper.connect(chain.tubeMakeup);
+          }
+          const points = curveOf(tube);
+          const mix = settings.tube.mix;
+          const curve = new Float32Array(points.length);
+          for (let i = 0; i < points.length; i++) curve[i] = mix * points[i] + (1 - mix) * tubeSpan * (2 * i / (points.length - 1) - 1);
+          chain.shaper.curve = curve;
+        } catch (error) { noteError('tube', error); }
+      }
+      chain.tubeKey = tubeKey;
+    }
+    const tubeOn = !!chain.shaper;
+    const driveGain = Math.pow(10, settings.tube.drive / 20);
+    glide(chain.tubeThru.gain, tubeOn ? 0 : 1);
+    glide(chain.tubeDrive.gain, driveGain / tubeSpan);
+    glide(chain.tubeMakeup.gain, tubeOn ? 1 / driveGain : 0);
 
     const beef = effBeef();
     const shape = beef === 'off' ? 'off' : beef + '/' + settings.beefDb; // a new amount needs a new shelf too
@@ -1561,6 +1655,7 @@
       if (!engine) {
         engine = new AudioEngine();
         if (typeof engine.addEventListener === 'function') engine.addEventListener('statechange', attachWaiting);
+        route(media);
       }
       waiting.add(media);
       wakeEngine();
@@ -2583,12 +2678,17 @@
       if (settings.unity && patchable) lines.push('Purist  ' + text);
       else lines.push('Attenuation  ' + text + (settings.trueVolume && patchable ? ', bypassed' : ''));
     }
-    if (works && settings.showAttenuation && effPad() > 0 && padded.has(media)) {
+    if (works && settings.showAttenuation && effPad() !== 0 && padded.has(media)) {
       const applied = appliedPad(media);
-      lines.push('Padded  +' + (applied < settings.pad - 0.05 ? applied.toFixed(1) + ' dB of +' + settings.pad : settings.pad + ' dB'));
+      const signed = db => (db > 0 ? '+' : '\u2212') + Math.abs(db) + ' dB';
+      lines.push('Gain  ' + (applied < settings.pad - 0.05 ? applied.toFixed(1) + ' dB of ' + signed(settings.pad) : signed(settings.pad)));
     }
     if (works && settings.showAttenuation && effFeed() !== 'off' && padded.has(media)) {
       lines.push('Crossfeed  ' + effFeed());
+    }
+    if (works && settings.showAttenuation && effTube() !== 'off' && padded.has(media)) {
+      const named = { tape: 'Tape', vinyl: 'Vinyl', custom: 'Custom' }[effTube()] || effTube().toUpperCase();
+      lines.push('Harmonics  ' + named + (settings.tube.drive ? ', drive +' + settings.tube.drive + ' dB' : ''));
     }
     if (works && settings.showAttenuation && effBeef() !== 'off' && padded.has(media)) {
       lines.push('B-Mode  ' + (settings.beefDb > 0 ? '+' : '\u2212') + Math.abs(settings.beefDb) + ' dB at ' + effBeef() + ' Hz');

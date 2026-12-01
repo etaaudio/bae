@@ -7,7 +7,7 @@
 // background.js: keeps the toolbar icon's colour in step with the settings.
 //   green    Purist is on: nothing is processed
 //   blue     something is changing the sound: the attenuation bypass,
-//            crossfeed, B-Mode or convolution (padded bits is per tab; the popup paints that)
+//            crossfeed, B-Mode, convolution or tube (padded bits is per tab; the popup paints that)
 //   default  none of the above
 // It does nothing else, and wakes only when a setting changes.
 (() => {
@@ -16,17 +16,18 @@
   const action = api && (api.action || api.browserAction);
   if (!action || typeof action.setIcon !== 'function') return;
 
-  const WATCHED = { unity: false, trueVolume: false, crossfeed: 'off', beef: 'off', beefDb: '12', convOn: false, irName: '' };
+  const WATCHED = { unity: false, trueVolume: false, crossfeed: 'off', beef: 'off', beefDb: '12', convOn: false, irName: '', tube: 'off' };
   const paths = name => (name === 'default'
     ? { 16: 'icons/icon-16.png', 32: 'icons/icon-32.png', 48: 'icons/icon-48.png' }
     : { 16: 'icons/state-' + name + '-16.png', 32: 'icons/state-' + name + '-32.png', 48: 'icons/state-' + name + '-48.png' });
 
   function stateOf(settings) {
     if (settings.unity) return 'green';
-    const feed = ['light', 'medium', 'strong', 'custom'].includes(settings.crossfeed);
+    const feed = ['light', 'medium', 'strong', 'custom', 'mono', 'resistor'].includes(settings.crossfeed);
     const beef = Number(settings.beef) >= 5 && Number(settings.beef) <= 500 && Number(settings.beefDb) !== 0;
     const conv = settings.convOn && !!settings.irName;
-    return settings.trueVolume || feed || beef || conv ? 'blue' : 'default';
+    const tube = typeof settings.tube === 'string' && settings.tube !== 'off';
+    return settings.trueVolume || feed || beef || conv || tube ? 'blue' : 'default';
   }
 
   function refresh() {
@@ -49,7 +50,7 @@
   const api = globalThis.browser || globalThis.chrome;
   if (!api || !api.scripting || !api.permissions) return;
   const BUILT_IN = new Set(api.runtime.getManifest().host_permissions);
-  const SCRIPTS = [{ id: 'page', js: ['page.js'], world: 'MAIN' }, { id: 'bridge', js: ['bridge.js'] }];
+  const SCRIPTS = [{ id: 'page', js: ['page.js'], world: 'MAIN' }, { id: 'bridge', js: ['tube.js', 'harmonics.js', 'bridge.js'] }];
 
   async function sync() {
     const { origins = [] } = await api.permissions.getAll();

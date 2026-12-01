@@ -8,12 +8,14 @@ One folder runs in Safari, Chrome and Firefox.
 ![BAE: hear the web the way it was mastered](screenshots/marquee.png)
 
 <p>
-  <img src="screenshots/hear.png" width="49%" alt="The live readout: codec, bit depth, sample rate and bit rate">
-  <img src="screenshots/true-level.png" width="49%" alt="Attenuation: the true output level, with each effect's share listed">
-  <img src="screenshots/purist.png" width="49%" alt="Purist on: the card turns green, full digital level, nothing processed">
-  <img src="screenshots/codec-speed.png" width="49%" alt="Experimental: padded bits, crossfeed, B-Mode, clip guard and speed">
-  <img src="screenshots/bass.png" width="49%" alt="B-Mode: the bass shelf drawn as a graph, with the 20 Hz preset lit">
-  <img src="screenshots/bass-cut.png" width="49%" alt="B-Mode: a custom 6 dB bass cut at 60 Hz, shown in amber, set with the lenses on the axes">
+  <img src="screenshots/signal-path.png" width="49%" alt="The signal path: source, volume, B-Mode and Harmonics glowing blue on one wire to the output">
+  <img src="screenshots/purist.png" width="49%" alt="Purist on: the card and the whole path turn green, full digital level, nothing processed">
+  <img src="screenshots/harmonics.png" width="49%" alt="Harmonics: a 300B's 2nd to 6th harmonics drawn as bars, with drive and mix">
+  <img src="screenshots/harmonics-custom.png" width="49%" alt="Custom harmonics: bars moved up to 10 dB from the 845, two of them flipped in phase">
+  <img src="screenshots/true-level.png" width="49%" alt="Volume: the true output level, gain making up YouTube's 2.2 dB turn-down to reach 0 dB">
+  <img src="screenshots/hear.png" width="49%" alt="The live readout: FLAC, 96 kHz, on the path from source to output">
+  <img src="screenshots/bass.png" width="49%" alt="B-Mode: the bass shelf drawn as a graph, with the 20 Hz preset lit in blue">
+  <img src="screenshots/bass-cut.png" width="49%" alt="B-Mode: a custom 6 dB bass cut at 60 Hz, shown in amber">
   <img src="screenshots/codec-per-site.png" width="49%" alt="Codec choice for youtube.com: Opus and AV1, with other sites left on Auto">
   <img src="screenshots/with-lyte.png" width="49%" alt="With Lyte installed too: Purist shared, and Lyte's AV1 pick winning over BAE's">
 </p>
@@ -25,12 +27,13 @@ One folder runs in Safari, Chrome and Firefox.
 | Purist: full digital level, nothing processed | Yes | Yes |
 | Codec choice: every codec the site offers and the browser plays, including lossless, any of them forceable, kept per site (other sites stay on Auto) | Yes | Where the player asks the browser |
 | Live readout: codec, bit rate, sample rate and bit depth, read from the stream | Yes | Yes |
-| True attenuation: the level that actually leaves the browser, with each effect's share | Yes | Yes |
+| Signal path: source, volume, each effect and output on one wire, lit blue while BAE works on the sound, green under Purist | Yes | Yes |
+| True level: what actually leaves the browser, with each effect's share; gain from -20 to +20 dB and Set to 0 dB | Yes | Yes |
 | Bypass attenuation: full level, the site's normalization and volume slider ignored (starts off) | Yes | Yes |
 | Audio output device picker | Where the browser allows | Where the browser allows |
 | On-player display: codec, true level, speed and buffer, on the video | Yes | Yes |
-| Experimental: padded bits (up to +20 dB), crossfeed (presets or custom), B-Mode bass, convolution with your own impulse response, clip guard, effect order, audio path | Yes | Untested |
-| Experimental: speed 0.25x to 3x, with or without pitch correction | Yes | Yes |
+| Tone: B-Mode bass, Harmonics (300B, 845, 6SN7, 12AU7, tape, vinyl or your own 2nd to 6th), crossfeed, convolution with your own impulse response, in any order; clip guard | Yes | Untested |
+| Customize: speed 0.25x to 3x, with or without pitch correction; audio path (experimental) | Yes | Yes |
 
 The toolbar icon turns green while Purist is on, and blue while bypass or an effect is
 changing the sound. BAE runs on YouTube and Spotify from install; on any other site, press
