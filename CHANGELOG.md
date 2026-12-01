@@ -10,6 +10,7 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
 - **Effects work on Bandcamp.** Bandcamp's audio comes from bcbits.com, which doesn't allow
   cross-origin reads, so the effects heard only silence. Turning BAE on for a Bandcamp site
   now also asks for bcbits.com, and BAE adds the missing header to those audio streams only.
+  The popup now shows their codec, sample rate and bit rate too (MP3, 44.1 kHz, 128 kbps).
   A Bandcamp site you turned on before 4.0.4 asks once more. Without that permission the
   music still plays, unprocessed.
 

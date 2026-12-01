@@ -1,3 +1,5 @@
 [{ "id": 1, "priority": 1,
-   "action": { "type": "modifyHeaders", "responseHeaders": [{ "header": "Access-Control-Allow-Origin", "operation": "set", "value": "*" }] },
-   "condition": { "requestDomains": ["bcbits.com"], "resourceTypes": ["media"] } }]
+   "action": { "type": "modifyHeaders", "responseHeaders": [
+     { "header": "Access-Control-Allow-Origin", "operation": "set", "value": "*" },
+     { "header": "Access-Control-Expose-Headers", "operation": "set", "value": "Content-Range" }] },
+   "condition": { "requestDomains": ["bcbits.com"], "resourceTypes": ["media", "xmlhttprequest"] } }]
