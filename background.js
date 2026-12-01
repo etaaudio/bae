@@ -4,12 +4,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// background.js: keeps the toolbar icon's colour in step with the settings.
-//   green    Purist is on: nothing is processed
-//   blue     something is changing the sound: the attenuation bypass,
-//            crossfeed, B-Mode, convolution or tube (padded bits is per tab; the popup asks for that)
+// background.js: toolbar icon colour follows the settings.
+//   green    Purist: nothing processed
+//   blue     attenuation bypass, crossfeed, B-Mode, convolution or tube
+//            (padded bits is per tab: the popup paints it)
 //   default  none of the above
-// It does nothing else, and wakes only when a setting changes.
+// Wakes only when a setting changes.
 (() => {
   'use strict';
   const api = globalThis.browser || globalThis.chrome;
@@ -23,7 +23,7 @@
 
   function stateOf(settings) {
     if (settings.unity) return 'green';
-    const feed = ['light', 'medium', 'strong', 'custom', 'mono', 'resistor'].includes(settings.crossfeed);
+    const feed = typeof settings.crossfeed === 'string' && settings.crossfeed !== 'off';
     const beef = Number(settings.beef) >= 5 && Number(settings.beef) <= 500 && Number(settings.beefDb) !== 0;
     const conv = settings.convOn && !!settings.irName;
     const tube = typeof settings.tube === 'string' && settings.tube !== 'off';
@@ -41,20 +41,18 @@
   if (api.runtime.onInstalled) api.runtime.onInstalled.addListener(refresh);
   refresh();
 
-  // The popup's colours, painted here: a popup closing mid-load can't finish reading the image.
-  const STATES = new Set(['default', 'blue', 'green']);
+  // Popup's tab with unsaved gain: painted here, as a closing popup can't finish reading the image.
   api.runtime.onMessage.addListener(message => {
-    if (!message || message.type !== 'yta-icon' || !STATES.has(message.everywhere)) return;
-    Promise.resolve(action.setIcon({ path: paths(message.everywhere) })).catch(() => {});
-    if (Number.isInteger(message.tabId) && STATES.has(message.here)) {
-      Promise.resolve(action.setIcon({ tabId: message.tabId, path: paths(message.here) })).catch(() => {});
-    }
+    if (!message || message.type !== 'yta-icon' || !Number.isInteger(message.tabId)) return;
+    Promise.resolve(api.storage.local.get(WATCHED)).then(settings => {
+      const state = !settings.unity && Number(message.pad) > 0 ? 'blue' : stateOf(settings);
+      return action.setIcon({ tabId: message.tabId, path: paths(state) });
+    }).catch(() => {});
   });
 })();
 
-// Site access: YouTube and Spotify come with the install; the user turns any
-// other site on from the popup. Scripts for those sites are registered here,
-// because listing them in the manifest would ask for every site up front.
+// Other sites' scripts are registered here: listing them in the manifest
+// would ask for every site up front.
 (() => {
   'use strict';
   const api = globalThis.browser || globalThis.chrome;
@@ -73,9 +71,8 @@
   }
   const log = error => console.error('BAE site access:', error);
 
-  // A site was just turned on: register its scripts, then reload its open tabs
-  // so they load before the player does. This lives here, not in the popup,
-  // because some browsers close the popup while the permission prompt is up.
+  // Site turned on: register scripts, reload its tabs before the player loads.
+  // Here, not in the popup: some browsers close it during the permission prompt.
   api.permissions.onAdded.addListener(({ origins = [] }) => {
     if (!origins.length) return;
     sync().then(() => api.tabs.query({ url: origins }))
@@ -87,9 +84,8 @@
 })();
 
 
-// The start of a Bandcamp audio file, for page.js to read its sample rate where
-// the page itself isn't allowed to (Safari: see cors.json). bcbits.com only,
-// so no page can use this to fetch anything else.
+// Bandcamp file start, for page.js's sample rate (Safari blocks the page: see cors.json).
+// bcbits.com only, so nothing else can be fetched.
 (() => {
   'use strict';
   const api = globalThis.browser || globalThis.chrome;

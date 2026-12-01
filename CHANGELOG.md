@@ -6,13 +6,14 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
 
 ## 4.2 (2026-12-01)
 
-The same BAE in less code: about 290 fewer lines and 2,550 fewer words, with nothing you use taken away.
+The same BAE in less code: about 480 fewer lines and 5,700 fewer words (15%), with nothing you use taken away.
 
 ### Changed
 - **Shorter, cleaner code.** Dead code is gone (B-Mode's old Purist handling, unused CSS, branches no
   setting can reach), repeated code is merged into shared helpers (save and apply, the engine
-  messages, settings reads), and comments that only repeated the code are cut. Help texts are
-  tighter: the six longest went from 591 words to 364.
+  messages, settings reads, the notes an effect shows while it waits), the toolbar icon's colour is
+  worked out in one place, and comments are a third shorter: the ones that only repeated the code are
+  gone. Help texts are tighter: the six longest went from 591 words to 364, Crossfeed's from 132 to 91.
 
 ### Fixed
 - **Toolbar icon errors.** The popup painted the toolbar icon itself, and closing it mid-paint left

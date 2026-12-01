@@ -13,8 +13,8 @@ const DEFAULTS = {
   feedDb: '6', feedHz: '700', feedUs: '280', feedRes: '6', feedSrc: '0', order: 'beef,tube,feed,conv,pad,guard',
   convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
   tube: 'off', tubeDrive: '0', tubeMix: '100',
-  tubeName: '300b', feedName: 'medium', tubeCustom: '-40,-58,-73,-86,-98', tubePhase: '1,1,1,1,1', tubeBase: '300b', // Custom: levels, phases, the model it started from // the tube and crossfeed picked, kept while they are switched off
-  irName: '', irInfo: '' // the response itself (irData) is stored apart: it can be megabytes
+  tubeName: '300b', feedName: 'medium', tubeCustom: '-40,-58,-73,-86,-98', tubePhase: '1,1,1,1,1', tubeBase: '300b', // Custom: levels, phases, base model; tube/crossfeed picks kept while off
+  irName: '', irInfo: '' // irData is stored apart: it can be megabytes
 };
 const settings = { ...DEFAULTS };
 const el = id => document.getElementById(id);
@@ -25,15 +25,20 @@ const signed = n => (n > 0 ? '+' : n < 0 ? MINUS : '') + Math.abs(n); // '+3', '
 
 let tabId = null;
 let reloadingUntil = 0;
-let host = ''; // the site the codec menus are for, as the page names it
-const chosen = key => (settings.codecs[host] || {})[key] || 'auto'; // a site never set plays on Auto
-let site = 'youtube'; // which player the popup is looking at: 'youtube' | 'spotify' | 'other'
+let host = '';
+const chosen = key => (settings.codecs[host] || {})[key] || 'auto'; // unset = Auto
+let site = 'youtube';
 
-// What the effects' notes say when the audio engine can't run yet.
 const NO_ENGINE = 'This browser has no audio engine to do this with.';
 const CLICK_TO_START = 'Click the video once to start it. Browsers hold new audio processing until you touch the page.';
+// true if the effect can't run yet (note says why)
+function waiting(id, status) {
+  if (status.padCan === false) say(id, NO_ENGINE);
+  else if (!status.padOn) say(id, CLICK_TO_START, 'bad');
+  else return false;
+  return true;
+}
 
-// Save the settings, send them to the page, and redraw with its answer.
 async function saveApply() {
   try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
   render(await ask({ type: 'yta-apply', settings }));
@@ -44,7 +49,7 @@ async function ask(message) {
   try {
     return (await api.tabs.sendMessage(tabId, message)) || null;
   } catch (_) {
-    return null; // no YouTube page in this tab, or no access to it
+    return null; // no YouTube page in this tab, or no access
   }
 }
 
@@ -53,12 +58,11 @@ function showSwitches() {
   showOrder();
   for (const button of switches) {
     button.setAttribute('aria-checked', String(!!settings[button.dataset.key]));
-    // 0 dB bypass overrides the ordinary attenuation bypass, so that one is
-    // greyed out while 0 dB is on.
+    // 0 dB bypass overrides the attenuation bypass, so that one greys out.
     if (button.dataset.key === 'trueVolume') button.disabled = !!settings.unity;
     if (button.dataset.key === 'pitchCorrection') button.disabled = !!settings.unity;
   }
-  // Purist locks Volume and hides Tone; their settings are kept for later.
+  // Purist locks Volume and hides Tone; their settings are kept.
   const purist = !!settings.unity;
   volumeAlert();
   const volume = document.querySelector('section[data-group="attenuation"]');
@@ -69,10 +73,9 @@ function showSwitches() {
   for (const preset of presets) preset.disabled = !!settings.unity;
   showItems();
   foldForPurist();
-  // Purist: nothing is processed, so Tone is out of sight altogether.
   document.querySelector('section[data-group="tone"]').hidden = purist || layout.hidden.includes('tone');
-  document.body.classList.toggle('is-purist', purist); // the path's bubbles glow for Source, Volume and Output
-  document.body.classList.toggle('is-bypassed', purist || !!settings.trueVolume); // Volume's bubble goes green
+  document.body.classList.toggle('is-purist', purist);
+  document.body.classList.toggle('is-bypassed', purist || !!settings.trueVolume);
   drawWire();
 }
 
@@ -82,8 +85,7 @@ function say(id, text, tone) {
   if (id === 'verdict') volumeAlert();
 }
 
-// Volume's mark shows for one thing only: the level going above 0 dB, where it
-// can clip. Everything else is said calmly in the line under the meter.
+// Volume's mark shows only above 0 dB (can clip); the rest goes under the meter.
 function volumeAlert() {
   const over = typeof lastTotal === 'number' && lastTotal > 0.05 && !settings.unity;
   const text = over ? 'Playing ' + Math.abs(lastTotal).toFixed(1) + ' dB above full level, where it can clip. Lower Gain, or press Set to 0 dB.' : '';
@@ -127,9 +129,7 @@ function showFact(id, info) {
   }
 }
 
-// Every codec the menus know, with a type to ask this browser about. The
-// popup asks the browser itself, so the menus are full even before the page
-// has reported anything.
+// Every codec known, with a type to ask the browser: menus fill before the page reports.
 const MENU = {
   audio: [['aac', 'AAC', 'audio/mp4; codecs="mp4a.40.2"'], ['mp3', 'MP3', 'audio/mpeg'], ['opus', 'Opus', 'audio/webm; codecs="opus"'],
     ['vorbis', 'Vorbis', 'audio/webm; codecs="vorbis"'], ['flac', 'FLAC', 'audio/mp4; codecs="flac"'], ['alac', 'ALAC', 'audio/mp4; codecs="alac"'],
@@ -144,8 +144,7 @@ function canPlay(type) {
   try { return (globalThis.MediaSource && MediaSource.isTypeSupported(type)) || probe.canPlayType(type) !== ''; } catch (_) { return false; }
 }
 
-// The codec menus: codecs the site offered first, by name; then every other
-// codec this browser plays, as "(Force) name". Rebuilt only when that changes.
+// Site's codecs first, then others this browser plays as "(Force) name".
 function fillPicker(select, kind, choices, chosen) {
   const offered = new Map((choices || []).filter(c => c.site).map(c => [c.id, c]));
   const items = MENU[kind].map(([id, name, type]) => ({ id, name, site: offered.has(id),
@@ -168,7 +167,6 @@ function fillPicker(select, kind, choices, chosen) {
   select.value = chosen;
 }
 
-// Where the popup's figures came from, in one sentence.
 const SOURCE = {
   stream: 'Read from the stream itself.',
   hls: 'Read from the stream\'s playlist and header.',
@@ -180,7 +178,6 @@ const SOURCE = {
 const audioLine = s => [s.audioName && s.audioName + (s.likely ? ' (likely)' : ''), s.audioBits ? s.audioBits + '-bit' : '',
   s.audioRate ? s.audioRate / 1000 + ' kHz' : '', s.audioKbps ? s.audioKbps + ' kbps' : ''].filter(Boolean).join(' · ');
 
-// One sentence about a forced codec, or '' when there is nothing to say.
 function forcedNote(kind, chosen, status) {
   if (chosen === 'auto') return '';
   const list = (status.choices && status.choices[kind]) || [];
@@ -196,7 +193,7 @@ function forcedNote(kind, chosen, status) {
 const pickers = { audioCodec: el('audioCodec'), videoCodec: el('videoCodec') };
 let lastChoices = { audio: [], video: [] };
 
-// Lyte on this page too: per codec, its pick applies wherever it made one.
+// Lyte on this page too: its per-codec picks apply.
 let lytePicks = { audio: 'auto', video: 'auto' };
 const applied = key => { const l = lytePicks[key === 'audioCodec' ? 'audio' : 'video']; return l !== 'auto' ? l : chosen(key); };
 const codecLabel = (kind, id) => (MENU[kind].find(m => m[0] === id) || [id, id.toUpperCase()])[1];
@@ -220,7 +217,7 @@ for (const [key, select] of Object.entries(pickers)) {
     try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
     const reply = await ask({ type: 'yta-apply', settings });
     if (reply) {
-      // Players pick their formats when the page loads, so load it again.
+      // Players pick formats at page load, so reload.
       reloadingUntil = Date.now() + 5000;
       try { await api.tabs.reload(tabId); } catch (_) { /* keep going */ }
       render(null);
@@ -271,12 +268,11 @@ function showDb(main, detail) {
   }
 }
 
-// dB with a sign; anything within 0.05 dB of zero reads as 0 dB.
+// Signed dB; within 0.05 dB of zero reads 0 dB.
 const signedDb = db => (Math.abs(db) < 0.05 ? '0 dB' : (db > 0 ? '+' : MINUS) + Math.abs(db).toFixed(1) + ' dB');
 
-// The level that actually leaves the browser: the element's volume, then every
-// effect stage after it (gain, B-Mode's headroom, clip guard). Crossfeed
-// leaves centred sound alone, so it gets its own row, for sound panned to one side.
+// Level leaving the browser: volume, then gain, B-Mode headroom, clip guard.
+// Crossfeed leaves centred sound alone, so panned sound gets its own row.
 function showTrueLevel(status) {
   const s = status && status.stages;
   const playing = status && typeof status.real === 'number' && status.real > 0 && !status.muted;
@@ -285,9 +281,9 @@ function showTrueLevel(status) {
   const total = volume + (s ? s.pad + s.beef + s.guard : 0);
   lastTotal = total;
   volumeAlert();
-  el('padWarn').hidden = !(padDb > 0 && total > 0.05); // only while gain has actually taken it past full level
+  el('padWarn').hidden = !(padDb > 0 && total > 0.05); // only while gain takes it past full level
   showDb(signedDb(total), Math.abs(total) < 0.05 ? 'full level' : total < 0 ? 'goal 0 dB' : 'above full level');
-  level('real', Math.pow(10, total / 20)); // the green bar shows the same true level, as a share of full scale
+  level('real', Math.pow(10, total / 20)); // green bar: same true level, as a share of full scale
   if (!s) { showStats('stages', []); return; }
   const rows = [['Volume', signedDb(volume)]];
   if (s.pad) rows.push(['Gain', signedDb(s.pad)]);
@@ -397,7 +393,6 @@ for (const button of presets) {
 }
 
 
-// The speed can also change on the page while the popup is open.
 api.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local' || !changes.speed) return;
   const speed = Number(changes.speed.newValue);
@@ -439,7 +434,7 @@ const outputSelect = el('output');
 const unlockButton = el('unlock');
 
 
-// info comes from bridge.js: { supported, devices: [{id, label}], named, selected, current, error? }
+// from bridge.js: { supported, devices: [{id, label}], named, selected, current, error? }
 function showOutputs(info) {
   outputSelect.textContent = '';
   outputSelect.append(new Option('System default', ''));
@@ -518,14 +513,13 @@ async function setPad(value) {
 }
 
 padRange.addEventListener('input', () => setPad(parseFloat(padRange.value)));
-// Set to 0 dB: the gain that brings the reading above to exactly full level.
-let lastTotal = null; // the level playing now, in dB (showTrueLevel)
+// 0 dB: the gain that brings the reading to exactly full level.
+let lastTotal = null; // current level, dB (showTrueLevel)
 el('padZero').addEventListener('click', () => { if (lastTotal !== null) setPad(padDb - lastTotal); });
 
-// Crossfeed, for headphones.
 const FEED_NAMES = { light: 'light', medium: 'medium', strong: 'strong', custom: 'custom', mono: 'mono', resistor: 'resistor' };
 const FEED_PRESETS = { light: '9.5', medium: '6', strong: '4.5' }; // dB below the direct sound, at 700 Hz and 280 µs (page.js)
-const FEED_HEAD_US = 630; // the most a real head delays sound between the ears
+const FEED_HEAD_US = 630; // max interaural delay of a real head
 const OHMS = { '-1': '0.1 Ω', 0: '1 Ω', 1: '10 Ω', 2: '100 Ω', 3: '1 kΩ', 4: '10 kΩ', 5: '100 kΩ', 6: '1 MΩ' };
 const feedButtons = Array.from(document.querySelectorAll('[data-feed]'));
 function showFeed() {
@@ -536,7 +530,7 @@ function showFeed() {
   el('feedKnobs').querySelector('.delay').classList.toggle('far', Number(settings.feedUs) > FEED_HEAD_US);
   drawFeedStage();
 }
-// A preset puts its values on the sliders, so moving one carries on from there as Custom.
+// Moving a preset's slider makes it Custom.
 for (const button of feedButtons) {
   button.addEventListener('click', async () => {
     const name = button.dataset.feed;
@@ -550,12 +544,10 @@ for (const button of feedButtons) {
   });
 }
 
-// Where the sound sits: the recording's instruments as dots on a stage that
-// opens out of the head as crossfeed grows. The delay sets the width, by the
-// 630 µs head (sin of the angle); the amount how far the sound leaves the head.
+// Stage widens with crossfeed: delay sets width via the 630 µs head
+// (sin of the angle); amount, how far sound leaves the head.
 const FEED_DOTS = [[-0.95, 0.15], [-0.6, 0.55], [-0.3, 0.95], [0, 0.3], [0.05, 0.75], [0.35, 1], [0.65, 0.45], [0.9, 0.1],
   [-0.15, 0.05], [0.5, 0.8], [-0.8, 0.85], [0.2, 0.5], [-0.45, 0.25], [0.8, 0.7], [-0.05, 0.55]];
-// Resistor: the circuit itself, and what each resistor value lets through.
 function drawResistor() {
   const r = Number(settings.feedRes), o = Number(settings.feedSrc), db = -20 * Math.log10(1 + Math.pow(10, r - o));
   const on = !!FEED_NAMES[settings.crossfeed] && !settings.unity;
@@ -574,7 +566,7 @@ function drawResistor() {
     `<circle cx="${rx}" cy="${y1}" r="2.5" style="fill:${blue}"/><circle cx="${rx}" cy="${y2}" r="2.5" style="fill:${blue}"/>` +
     `<path d="M ${rx - 14} ${y1 + 4} Q ${rx - 22} ${(y1 + y2) / 2} ${rx - 14} ${y2 - 4} M ${rx - 18} ${y2 - 9} L ${rx - 14} ${y2 - 4} L ${rx - 10} ${y2 - 9}" ` +
     `style="fill:none;stroke:${blue};stroke-opacity:${Math.max(0.08, Math.pow(10, db / 40)).toFixed(2)}" stroke-width="1.5"/>`;
-  // The level against the resistor, for this source: 1 Ω to 1 MΩ, 0 to -140 dB.
+  // Level vs resistor for this source: 1 Ω to 1 MΩ, 0 to -140 dB.
   const gx0 = 26, gx1 = 296, gy0 = 104, gy1 = 176, X = v => gx0 + (v / 6) * (gx1 - gx0), Y = d => gy0 + Math.min(1, -d / 140) * (gy1 - gy0);
   for (const d of [0, -40, -80, -120]) svg += `<line x1="${gx0}" x2="${gx1}" y1="${Y(d)}" y2="${Y(d)}" style="stroke:${groove}"/>` +
     `<text x="${gx0 - 4}" y="${Y(d) + 3}" text-anchor="end" style="font-size:8px">${d ? MINUS + -d : 0}</text>`;
@@ -597,7 +589,7 @@ function drawFeedStage() {
   }
   stageEl.setAttribute('viewBox', '0 0 300 150');
   const name = settings.feedName, on = !!FEED_NAMES[settings.crossfeed] && !settings.unity;
-  // Switched off, the drawing keeps the picked setting's shape, in grey, so on and off only change colour.
+  // Off: same shape in grey, so on/off only changes colour.
   const mono = name === 'mono', db = mono ? 0 : Number(settings.feedDb);
   const us = Number(settings.feedUs), hz = Number(settings.feedHz);
   const k = Math.min(1, Math.pow(10, -db / 20) / 0.6), e = Math.pow(k, 0.7), m = mono ? 1 : 0;
@@ -639,36 +631,31 @@ function showFeedStatus(status) {
   showFeed();
   const on = !!FEED_NAMES[settings.crossfeed];
   if (!on) say('feedNote', '');
-  else if (settings.unity) say('feedNote', 'Purist is on: crossfeed is off.');
-  else if (status.padCan === false) say('feedNote', NO_ENGINE);
-  else if (!status.padOn) say('feedNote', CLICK_TO_START, 'bad');
+  else if (waiting('feedNote', status)) return;
   else say('feedNote', 'Crossfeed is on', 'good');
 }
 
-// B-Mode: a bass shelf, drawn as a graph. 10, 20 and 40 Hz are presets at +12 dB;
-// dragging the lenses or the point sets any whole Hz from 5 to 500 (red past 100)
-// and any amount from a 12 dB cut to a 12 dB lift. settings.beef is the Hz in use
-// or 'off', settings.beefDb the amount, settings.beefHz the Hz kept while off.
+// B-Mode shelf: 10/20/40 Hz presets at +12 dB; drag for 5-500 Hz (red past 100),
+// -12..+12 dB. beef = Hz or 'off', beefDb = amount, beefHz = Hz kept while off.
 const beefBox = el('beefBox');
 const beefGraph = el('beefGraph');
 const beefButtons = Array.from(document.querySelectorAll('[data-beef]'));
 const BEEF_PRESETS = [10, 20, 40];
 const BEEF_HZ = [5, 500];
-const BEEF_BASS_TOP = 100; // past this the shelf reaches into the mids: drawn red
+const BEEF_BASS_TOP = 100; // past this the shelf reaches the mids: red
 const BEEF_DB = [-12, 12];
 const beefHz = v => (Number.isInteger(Number(v)) && v >= 5 && v <= 500 ? Number(v) : 0); // 0 means off
 const beefDb = () => { const db = Number(settings.beefDb); return Number.isInteger(db) && db >= -12 && db <= 12 ? db : 12; };
 const signedDbText = db => signed(db) + ' dB';
 const beefName = v => (beefHz(v) ? signedDbText(beefDb()) + ' at ' + beefHz(v) + ' Hz' : '');
-// The lift of page.js's beefShelf at f Hz, in dB: `db` at hz, levelling off 2 dB further. Keep in step with page.js.
+// page.js's beefShelf lift at f Hz, dB: `db` at hz, levelling off 2 dB further. Keep in step with page.js.
 function beefLiftDb(hz, f, db) {
   if (!db) return 0;
   const amount = Math.abs(db), top2 = Math.pow(10, (amount + 2) / 10), at = Math.pow(10, amount / 10);
   const pole2 = hz * hz * (at - 1) / (top2 - at);
   return Math.sign(db) * 10 * Math.log10((top2 * pole2 + f * f) / (pole2 + f * f));
 }
-// Graph: 5 Hz to 1 kHz on a log scale across, -15 to +15 dB up. The axis labels are the sliders:
-// a lens rides the Hz row (ly) and the dB column (lx), magnifying the value it sits on.
+// Graph: 5 Hz-1 kHz log, -15..+15 dB. Lenses ride the Hz row (ly) and dB column (lx).
 const G = { x0: 46, x1: 296, yt: 8, yb: 160, fLo: 5, fHi: 1000, dbHi: 15, dbLo: -15, lx: 21, ly: 180 };
 const gx = f => G.x0 + (G.x1 - G.x0) * Math.log(f / G.fLo) / Math.log(G.fHi / G.fLo);
 const gy = db => G.yt + (G.yb - G.yt) * (G.dbHi - db) / (G.dbHi - G.dbLo);
@@ -705,7 +692,6 @@ function drawBeef() {
   const refocus = beefFocus && beefGraph.contains(document.activeElement);
   beefGraph.replaceChildren();
   const x = gx(hz), y = gy(db), accent = on ? 'var(--acc)' : 'var(--soft)';
-  // Labels near a lens fade out, so the lens has the spot to itself.
   const fade = (dist, near, far) => (dist < near ? 0 : Math.min(1, dist / far));
   for (const f of [10, 20, 40, 100, 200, 500, 1000]) {
     add(beefGraph, 'line', { x1: gx(f), x2: gx(f), y1: G.yt, y2: G.yb, stroke: 'var(--groove)' });
@@ -715,7 +701,7 @@ function drawBeef() {
     add(beefGraph, 'line', { x1: G.x0, x2: G.x1, y1: gy(d), y2: gy(d), stroke: d ? 'var(--groove)' : 'var(--soft)', 'stroke-opacity': d ? 1 : 0.5 });
     add(beefGraph, 'text', { x: G.lx, y: gy(d) + 4, 'text-anchor': 'middle', opacity: fade(Math.abs(gy(d) - y), 22, 46) }, signed(d));
   }
-  // Past 100 Hz the shelf reaches beyond the bass: marked red along the bottom, only once the shelf is there.
+  // Past 100 Hz the shelf leaves the bass: red along the bottom.
   if (hz > BEEF_BASS_TOP) add(beefGraph, 'line', { x1: gx(BEEF_BASS_TOP), x2: gx(BEEF_HZ[1]), y1: G.yb, y2: G.yb, stroke: 'var(--alarm)', 'stroke-width': 2, 'stroke-opacity': 0.5 });
   const path = (h, d) => {
     let p = '';
@@ -737,7 +723,7 @@ function drawBeef() {
     add(beefGraph, 'path', { d: p, fill: 'none', 'pointer-events': 'none', stroke: colour,
       'stroke-opacity': lit || h === beefHover ? 1 : 0.55, 'stroke-width': lit ? 2.5 : 1.5, 'stroke-dasharray': dashed ? '4 3' : '' });
   };
-  // The three presets always; the custom shelf too when it is in use. The lit curve goes on top.
+  // Lit curve on top.
   const lit = on && !custom ? hz : 0;
   for (const p of [...BEEF_PRESETS.filter(h => h !== lit), ...BEEF_PRESETS.filter(h => h === lit)]) {
     curve(p, 12, p === lit, false, () => setBeef(p, 12, true));
@@ -751,7 +737,7 @@ function drawBeef() {
   const dot = add(beefGraph, 'circle', { cx: x, cy: y, r: beefDrag === 'dot' ? 7 : 5.5, fill: accent, stroke: 'var(--paper)', 'stroke-width': 2, style: 'cursor: move' });
   dot.addEventListener('pointerdown', e => startDrag(e, 'dot', q => setBeef(fAt(q.x), dbAt(q.y), false)));
 
-  // A lens: a ring on the axis that magnifies the value under it. Drag it, or focus it and use the arrows.
+  // Lens: drag, or focus and use arrows.
   const lens = (id, cx, cy, value, unit, cursor, name, range, now, move, step) => {
     const t = add(beefGraph, 'g', { class: 'thumb' + (beefDrag === id ? ' drag' : ''), tabindex: 0, role: 'slider', 'data-id': id,
       'aria-label': name, 'aria-valuemin': range[0], 'aria-valuemax': range[1], 'aria-valuenow': now, 'aria-valuetext': value + ' ' + unit, style: 'cursor: ' + cursor });
@@ -789,7 +775,7 @@ function startDrag(e, id, move) {
   beefGraph.onpointermove = ev => move(at(ev));
   move(at(e));
 }
-// Dragging only redraws; the setting is saved and sent once, on letting go.
+// Dragging only redraws; saved and sent on release.
 beefGraph.addEventListener('pointerup', () => {
   if (!beefDrag) return;
   beefDrag = null;
@@ -820,8 +806,7 @@ function showBeefStatus(status) {
   const { on, db } = beefState();
   const what = beefName(settings.beef);
   if (!on) say('beefNote', 'Off');
-  else if (status.padCan === false) say('beefNote', NO_ENGINE);
-  else if (!status.padOn) say('beefNote', CLICK_TO_START, 'bad');
+  else if (waiting('beefNote', status)) return;
   else {
     if (!db) say('beefNote', 'Flat', 'on');
     else if (beefHz(settings.beef) > BEEF_BASS_TOP) say('beefNote', what + ' · past the bass', 'on');
@@ -830,7 +815,6 @@ function showBeefStatus(status) {
   }
 }
 
-// Clip guard: which kind, whether it is doing anything, and how much.
 const guardSelect = el('guardMode');
 const GUARD_NAMES = { limiter: 'Intelligent', cap: 'Gain limit', off: 'Off' };
 function showGuard() {
@@ -855,11 +839,11 @@ function showGuardStatus(status) {
     } else say('guardNote', 'All of the gain fits under 0 dB. Nothing is limited or processed.', 'good');
   }
   else if (!status.guard) say('guardNote', 'Standing by. Nothing here can clip at these settings.');
-  // One line that only changes its number, so the panel doesn't jump as peaks come and go.
+  // Fixed line so the panel doesn't jump as peaks come and go.
   else say('guardNote', 'On. Holding peaks back: ' + MINUS + (status.guardDb >= 0.1 ? status.guardDb : 0).toFixed(1) + ' dB', 'good');
 }
 
-// Audio path: which way the sound gets into the engine. Read by the page when it loads.
+// Audio path: read by the page at load.
 const pathSelect = el('audioPath');
 const PATH_NAMES = { tap: 'Tap', capture: 'Stream capture', rebuild: 'Rebuild' };
 function showPath() {
@@ -871,8 +855,7 @@ pathSelect.addEventListener('change', async () => {
   await saveApply();
 });
 
-// Set out label/value rows in the stats grid. Rows are reused, so a figure
-// that changes only rewrites its own cell.
+// Rows are reused so a changed figure rewrites only its cell.
 function showStats(id, rows) {
   const list = el(id);
   const labels = rows.map(row => row[0]).join('|');
@@ -912,16 +895,16 @@ function showPathStatus(status) {
     if (figures.state === 'stopped') {
       note = 'Stopped: ' + figures.why + '. The video is playing its own sound.';
       tone = 'bad';
-      // Nothing in this section is being applied, whatever the controls say.
-      if (padDb > 0) say('padNote', 'Not applied: Rebuild has stopped, so the video is playing its own sound. See Audio path below.', 'bad');
-      if (FEED_NAMES[settings.crossfeed]) say('feedNote', 'Not applied: Rebuild has stopped. See Audio path below.', 'bad');
-      if (beefHz(settings.beef)) say('beefNote', 'Not applied: Rebuild has stopped. See Audio path below.', 'bad');
+      // Nothing here is applied, whatever the controls say.
+      for (const [id, on] of [['padNote', padDb > 0], ['feedNote', FEED_NAMES[settings.crossfeed]], ['beefNote', beefHz(settings.beef)]]) {
+        if (on) say(id, 'Not applied: Rebuild has stopped. See Audio path.', 'bad');
+      }
     }
     else if (figures.state === 'standing by') note = 'Nothing to process, so the video plays its own sound.';
   } else {
     rows.push(['Path', PATH_NAMES[active]]);
   }
-  // The buffer is shown on every path: how far ahead of the playhead is downloaded.
+  // Buffer: how far past the playhead is downloaded.
   if (typeof status.buffer === 'number') rows.push(['Buffer ahead', status.buffer.toFixed(1) + ' s']);
   if (status.path && status.path !== chosen) {
     note = 'This tab is still on ' + PATH_NAMES[status.path] + '. Reload it to switch to ' + PATH_NAMES[chosen] + '.';
@@ -931,11 +914,10 @@ function showPathStatus(status) {
   say('pathNote', note, tone);
 }
 
-// Plain facts about the audio engine, for when something here has no effect.
 function showEngineStatus(status) {
   const wanted = padDb > 0 || !!FEED_NAMES[settings.crossfeed] || !!beefHz(settings.beef) || !!TUBE_NAMES[settings.tube];
   if (status.padDeaf) {
-    // Replace the per-control notes: none of them can be true here.
+    // None of the per-control notes can be true here.
     for (const id of ['padNote', 'feedNote', 'tubeNote', 'beefNote', 'guardNote']) say(id, '');
     say('engineNote', 'No effect in this browser. It plays the video itself and passes no audio to extensions ' +
       '(a known Safari limitation with streamed video), so gain, tube, crossfeed, B-Mode and clip guard cannot ' +
@@ -957,9 +939,7 @@ function showPadStatus(status) {
   showPad();
   padRange.disabled = status.padCan === false || !!settings.unity;
   if (settings.unity) {
-    say('padNote', status.padOn
-      ? 'Purist is on: no gain is added. Reload the tab to return to the untouched audio path.'
-      : 'Purist is on: no gain is added.');
+    say('padNote', 'Purist is on: no gain is added.');
     return;
   }
   if (status.padCan === false) {
@@ -969,36 +949,29 @@ function showPadStatus(status) {
   } else if (padDb > 0 && !status.padOn) {
     say('padNote', CLICK_TO_START, 'bad');
   } else if (padDb > 0 && status.guard && status.guardDb >= 0.5) {
-    // Raising the level and holding the peaks down pull against each other.
-    // Say so, or the slider looks as though it does nothing.
-    say('padNote', '+' + padDb + ' dB asked for, but clip guard is taking ' + status.guardDb.toFixed(1) +
-      ' dB of it back right now. This video is already close to full level, so there is little room to get ' +
-      'louder without clipping. For the full boost, clipping included, turn clip guard off.', 'bad');
+    // Gain and clip guard pull against each other: say so, or the slider seems dead.
+    say('padNote', '+' + padDb + ' dB asked for; clip guard is taking ' + status.guardDb.toFixed(1) +
+      ' dB back, as this video is already near full level. Turn clip guard off for all of it.', 'bad');
   } else if (padDb > 0 && status.guardMode === 'cap' && typeof status.padApplied === 'number' && status.padApplied < padDb - 0.05) {
-    say('padNote', '+' + status.padApplied.toFixed(1) + ' dB of the +' + padDb + ' asked for is applied: that is all the room there is under ' +
-      'full level at this volume. Lower the video\'s volume slider to make more, or change Clip guard below.');
+    say('padNote', '+' + status.padApplied.toFixed(1) + ' of +' + padDb + ' dB applied: all the room under full level. ' +
+      'Lower the video\'s volume for more, or change Clip guard.');
   } else if (padDb > 0 && status.guardMode === 'cap') {
     say('padNote', 'Playing +' + padDb + ' dB, all of it under full level.');
-  } else if (padDb !== 0) {
-    say('padNote', ''); // the reading above says where the level is
-  } else if (status.padOn) {
-    say('padNote', 'Back at 0 dB. Reload the tab to return to the untouched audio path.');
   } else {
-    say('padNote', '');
+    say('padNote', padDb === 0 && status.padOn ? 'Back at 0 dB. Reload the tab to return to the untouched audio path.' : '');
   }
 }
 
 /* ------------------------------ panel layout ------------------------------ */
 
-// Every section folds away to one line. Which are open, which are hidden
-// altogether, and whether help text shows are remembered between openings.
+// Open, hidden and help-text state persist between openings.
 const LAYOUT_KEY = 'mg-layout-2';
 const layout = { open: ['attenuation'], hidden: [], help: false };
 try {
   const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null');
   if (saved && Array.isArray(saved.open) && Array.isArray(saved.hidden)) Object.assign(layout, saved);
 } catch (_) { /* first run, or storage unavailable */ }
-// Codec always opens folded to its one line (codec and rate); a click shows the choices.
+// Codec always opens folded; a click shows the choices.
 layout.open = layout.open.filter(key => key !== 'codec');
 layout.folded = layout.folded && typeof layout.folded === 'object' ? layout.folded : {}; // cards folded by hand
 // Experimental became Tone (4.1).
@@ -1019,7 +992,7 @@ function applyLayout() {
   }
   const count = layout.hidden.length;
   el('peek-customize').textContent = count ? count + ' hidden' : '';
-  // Speed lives in Customize unless the user brings it out into the main panel.
+  // Speed lives in Customize unless brought out into the main panel.
   const out = !!layout.speedOut;
   el(out ? 'speedMain' : 'speedCustom').append(el('speedBlock'));
   el('speedSection').hidden = !out;
@@ -1058,10 +1031,8 @@ el('showHelp').addEventListener('change', () => {
 });
 applyLayout();
 
-// Purist is the "leave it alone" setting, and the panel follows suit: every
-// section folds away to its one-line summary. Turning Purist off puts the
-// sections back the way the user had them. A section can still be opened by
-// hand while Purist is on; that just isn't remembered.
+// Purist folds every section; off restores the user's layout.
+// Opening one by hand under Purist isn't remembered.
 let foldedForPurist = null;
 function foldForPurist() {
   const purist = !!settings.unity;
@@ -1073,34 +1044,17 @@ function foldForPurist() {
   if (purist) el('customize').open = false;
 }
 
-// The toolbar icon says what BAE is doing: green for Purist, blue while
-// something is changing the sound, the usual colours otherwise. background.js
-// keeps it right between openings; this paints it at once, and adds padded
-// bits, which belongs to this tab alone.
-function iconState(pad) {
-  if (settings.unity) return 'green';
-  return settings.trueVolume || FEED_NAMES[settings.crossfeed] || beefHz(settings.beef) || pad > 0 || (settings.convOn && settings.irName) || TUBE_NAMES[settings.tube] ? 'blue' : 'default';
-}
+// Icon: background.js keeps it between openings; this paints at once
+// and adds this tab's padded bits and unsaved gain.
 let painted = '';
-let tabPainted = false;
 function paintIcon() {
-  document.body.classList.toggle('icon-blue', !settings.unity); // the Purist card: blue, or green under Purist
-  const action = api.action || api.browserAction;
-  if (!action || typeof action.setIcon !== 'function') return;
-  const everywhere = iconState(0);
-  const here = iconState(padDb);
-  const key = everywhere + '/' + here + '/' + tabId;
-  if (key === painted) return;
+  document.body.classList.toggle('icon-blue', !settings.unity); // Purist card: blue, or green under Purist
+  const key = (padDb > 0) + '/' + tabId + '/' + JSON.stringify(settings);
+  if (key === painted || typeof tabId !== 'number') return;
   painted = key;
-  // background.js paints it: a popup closing mid-load leaves Chrome unable to read the image.
-  const tab = typeof tabId === 'number' && (here !== everywhere || tabPainted) ? tabId : null;
-  if (tab !== null) tabPainted = true;
-  try {
-    Promise.resolve(api.runtime.sendMessage({ type: 'yta-icon', everywhere, here, tabId: tab })).catch(() => {});
-  } catch (_) { /* the icon keeps its last colour */ }
+  try { Promise.resolve(api.runtime.sendMessage({ type: 'yta-icon', tabId, pad: padDb })).catch(() => {}); } catch (_) { /* keeps its colour */ }
 }
 
-// The one-line summary each section shows while folded.
 function updatePeeks() {
   paintIcon();
   const text = id => (el(id).firstChild ? el(id).firstChild.textContent : el(id).textContent).trim();
@@ -1124,7 +1078,7 @@ function blank(message, tone) {
   el('video').textContent = '–';
   el('peek-codec').textContent = 'Not playing';
   showDb('–');
-  say('codec', message, tone); // the Codec section is the one that's open, so the reason shows there too
+  say('codec', message, tone); // Codec is the open section, so the reason shows there too
   for (const id of ['speedNote', 'padNote', 'feedNote', 'beefNote', 'guardNote', 'engineNote', 'pathNote']) say(id, '');
   showStats('pathStats', []);
   say('verdict', message, tone);
@@ -1186,8 +1140,7 @@ for (const button of switches) {
   button.addEventListener('click', () => toggle(button.dataset.key));
 }
 
-// Sliders and menus that are plain settings (custom crossfeed, convolution):
-// each names its setting in data-set, and is saved as it moves.
+// data-set sliders/menus save as they move.
 const knobs = Array.from(document.querySelectorAll('[data-set]'));
 const knobText = input => input.hasAttribute('data-ohms') ? OHMS[input.value] : (input.hasAttribute('data-minus') ? MINUS : '') +
   String(input.value).replace('-', MINUS) + (input.dataset.unit || '');
@@ -1216,8 +1169,8 @@ for (const input of knobs) {
   });
 }
 
-// Convolution. The file is picked in a small window of its own (ir.html):
-// some browsers close a toolbar popup the moment a file picker opens.
+// Convolution file is picked in ir.html: some browsers close a toolbar
+// popup when a file picker opens.
 el('irLoad').addEventListener('click', () => {
   const url = api.runtime.getURL('ir.html');
   Promise.resolve(api.windows && api.windows.create ? api.windows.create({ url, type: 'popup', width: 380, height: 260 }) : api.tabs.create({ url }))
@@ -1229,18 +1182,14 @@ function showConvStatus(status) {
   el('convKnobs').hidden = !settings.irName;
   if (!settings.convOn) say('convNote', '');
   else if (!settings.irName) say('convNote', 'Load an impulse response to use convolution.', 'bad');
-  else if (settings.unity) say('convNote', 'Purist is on: convolution is off.');
-  else if (status.padCan === false) say('convNote', NO_ENGINE);
-  else if (!status.padOn) say('convNote', CLICK_TO_START, 'bad');
+  else if (waiting('convNote', status)) return;
   else if (!status.convReady) say('convNote', status.padError && /impulse|convolution/.test(status.padError) ? "Couldn't use this file: " + status.padError : 'Getting the response ready...');
   else say('convNote', 'Convolution is on.', 'good');
 }
 
-// Harmonics: the curves in tube.js (Custom: harmonics.js). The note gives the 2nd
-// and 3rd harmonic of a full-level tone at the drive and mix set, and odd vs even,
-// from the same curve page.js uses.
+// Harmonics note: H2/H3 of a full-level tone at the set drive and mix,
+// odd vs even, from page.js's curve.
 const TUBE_NAMES = { '300b': '300B', 845: '845', '6sn7': '6SN7', '12au7': '12AU7', tape: 'Tape', vinyl: 'Vinyl', custom: 'Custom' };
-// The curve for a model: from tube.js, or for Custom built from the five levels (harmonics.js).
 let customCurve = { key: '', points: null };
 function curveFor(name) {
   if (name !== 'custom') return TUBE_CURVES[name];
@@ -1250,12 +1199,11 @@ function curveFor(name) {
   if (customCurve.key !== key) customCurve = { key, points: harmonicsCurve(levels, TUBE_SPAN, phases) };
   return customCurve.points;
 }
-// Custom adds up to 10 dB to each harmonic of the model it started from, in phase or flipped.
+// Custom adds up to 10 dB per harmonic of its base model, in phase or flipped.
 const CUSTOM_RANGE_DB = 10;
-// A model's 2nd to 6th harmonic at a full swing: level in dB, and phase against
-// harmonics.js's signs (1 or -1), from its curve's Chebyshev coefficients. The
-// tubes don't all match those signs (a triode's 2nd comes out the other way up),
-// so Custom keeps the model's own phases: 0 on every bar is the model exactly.
+// Model's H2-H6 at full swing: dB, and phase vs harmonics.js's signs, from
+// Chebyshev coefficients. Tubes don't all match those signs (a triode's 2nd
+// is inverted), so Custom keeps the model's phases: all-0 bars = the model.
 let baseModel = { name: '', levels: null, phases: null };
 function customModel() {
   const name = TUBE_CURVES[settings.tubeBase] ? settings.tubeBase : DEFAULTS.tubeBase;
@@ -1300,9 +1248,8 @@ function tubeHarmonics(name = settings.tubeName, driveDb = Number(settings.tubeD
   }
   return bins.slice(1).map(b => 20 * Math.log10(Math.max(b, 1e-12) / bins[0]));
 }
-// Bars for the 2nd to 6th harmonic at full level: even ones green (warm), odd
-// amber (edgier). They move with the model, drive and mix. For Custom they are
-// the user's own levels, before drive and mix, and drag up and down.
+// H2-H6 bars: even green (warm), odd amber (edgier). Custom: the user's
+// levels, before drive and mix, draggable.
 const customBars = () => settings.tubeName === 'custom';
 function drawTubeGraph() {
   const custom = customBars();
@@ -1327,9 +1274,7 @@ function drawTubeGraph() {
   });
   el('tubeGraph').innerHTML = svg;
 }
-// Custom, signed: the centre line is the model it started from, as it is. A bar
-// up to +10 adds that many dB to the harmonic; a bar down to -10 adds as many dB
-// with the harmonic's phase flipped.
+// Custom: centre line is the base model; down flips the harmonic's phase.
 const CG = { X0: 34, W: 246, Y0: 8, H: 112 };
 const customValues = () => { // -10..10 per bar: the sign is the phase, the size the dB added
   const base = customBase();
@@ -1362,7 +1307,6 @@ function drawCustomGraph() {
   });
   el('tubeGraph').innerHTML = svg;
 }
-// Drag a bar (or click above or below the centre) to set that harmonic.
 let barDrag = -1;
 let barSave = null;
 function dragBar(event) {
@@ -1396,9 +1340,7 @@ function showTubeStatus(status) {
   if (!el('menu-tube').hidden) drawTubeGraph();
   const on = !!TUBE_NAMES[settings.tube];
   if (!on) say('tubeNote', '');
-  else if (settings.unity) say('tubeNote', 'Purist is on: harmonics are off.');
-  else if (status.padCan === false) say('tubeNote', NO_ENGINE);
-  else if (!status.padOn) say('tubeNote', CLICK_TO_START, 'bad');
+  else if (waiting('tubeNote', status)) return;
   else if (!status.tubeReady) say('tubeNote', status.padError && /tube/.test(status.padError) ? "Couldn't start the tube: " + status.padError : 'Getting the tube ready...');
   else {
     const h = tubeHarmonics();
@@ -1413,10 +1355,8 @@ function showTubeStatus(status) {
 
 /* ------------------------- the signal path's wire ------------------------- */
 
-// The wire runs from the first bubble on the path to the last, through the centre
-// of each (21 px down every card: see the bubble's CSS), in stretches that take the
-// colour of the bubble they leave. Stages hidden (Tone under Purist) drop out.
-// Redrawn whenever the path changes size and whenever a setting changes.
+// Wire runs bubble to bubble through each centre (21 px down: see bubble CSS),
+// each stretch coloured by the bubble it leaves. Hidden stages drop out.
 const signalPath = document.querySelector('.path');
 function bubbleColour(stage) { // a CSS colour, or '' for a bubble that isn't lit
   const purist = !!settings.unity;
@@ -1426,7 +1366,7 @@ function bubbleColour(stage) { // a CSS colour, or '' for a bubble that isn't li
 }
 function drawWire() {
   const top = signalPath.getBoundingClientRect().top;
-  // (Cards inside a folded section keep their size in Chrome, just unpainted: skip those too.)
+  // (Chrome keeps folded-section cards sized but unpainted: skip those too.)
   const stages = Array.from(signalPath.querySelectorAll('.stage, .item'))
     .filter(stage => stage.offsetParent && !stage.parentElement.closest('details:not([open])'));
   const centres = stages.map(stage => stage.getBoundingClientRect().top - top + 21);
@@ -1437,9 +1377,8 @@ function drawWire() {
     signalPath.prepend(wire);
     wires.push(wire);
   }
-  // The signal's colour flows down the path: a lit stage sets it (blue processed,
-  // green untouched); a stage that is off passes it through, its button ringed in
-  // it but left hollow, so the wire keeps the colour of what is actually arriving.
+  // A lit stage sets the colour (blue processed, green untouched); an off stage
+  // passes it through, button ringed but hollow, so the wire shows what arrives.
   let signal = '';
   const after = stages.map(stage => {
     const own = bubbleColour(stage);
@@ -1465,8 +1404,7 @@ if (typeof ResizeObserver === 'function') new ResizeObserver(() => requestAnimat
 
 /* ------------------------- tone: the effect buttons ------------------------- */
 
-// Each effect's round button switches it; switched off, it keeps its settings
-// (tubeName, feedName, beefHz) for next time.
+// Switched off, an effect keeps its settings (tubeName, feedName, beefHz).
 const tubePick = el('tubeName');
 const ITEMS = {
   beef: { on: () => !!beefHz(settings.beef), sub: () => beefName(settings.beef), menu: 'beefBox' },
@@ -1478,7 +1416,7 @@ function showItems() {
   for (const [key, item] of Object.entries(ITEMS)) {
     const on = item.on();
     document.querySelector('[data-item="' + key + '"]').setAttribute('aria-checked', String(on));
-    el('item-' + key).classList.toggle('on', on); // its bubble on the path glows
+    el('item-' + key).classList.toggle('on', on);
     el('sub-' + key).textContent = on ? item.sub() : '';
     el(item.menu).hidden = !cardOpen(key, on);
   }
@@ -1486,10 +1424,9 @@ function showItems() {
   el('menu-conv').hidden = !cardOpen('conv', !!settings.convOn);
   el('item-conv').classList.toggle('on', !!settings.convOn);
   el('sub-conv').textContent = settings.convOn ? settings.irName : '';
-  // Tone lists its effects in sound path order (set in Customize). Convolution
-  // lives in Customize until it is switched on, then takes its place in Tone.
+  // Tone lists effects in sound path order; Convolution stays in Customize until on.
   el('convAway').hidden = !settings.convOn;
-  // Moved only when out of place: moving a card closes a dropdown open in it.
+  // Moved only when out of place: moving a card closes its open dropdown.
   if (!settings.convOn && el('item-conv').parentNode !== el('convHome')) el('convHome').append(el('item-conv'));
   const tone = el('toneItems');
   const want = orderList().map(stage => el('item-' + stage)).filter(item => item && (item.id !== 'item-conv' || settings.convOn));
@@ -1499,13 +1436,11 @@ function showItems() {
   if (tubePick.value !== settings.tubeName) tubePick.value = settings.tubeName;
   if (!el('menu-feed').hidden) drawFeedStage(); // blue on, grey off
 }
-// A card opens when its effect is switched on and closes when it is switched off;
-// in between, clicking its name folds or unfolds it without touching the effect.
-// Only the round button switches the effect (or the keyboard, on the focused row).
+// Cards open on switch-on, close on switch-off; clicking the name only folds.
 const cardOpen = (key, on) => (key in layout.folded ? !layout.folded[key] : on);
 document.addEventListener('click', event => {
   const row = event.target.closest('.path .switch.lead');
-  if (!row || event.target.closest('.bubble') || event.detail === 0) return; // the button, or a key press: on/off as usual
+  if (!row || event.target.closest('.bubble') || event.detail === 0) return;
   event.stopImmediatePropagation();
   event.preventDefault();
   const key = row.dataset.item || 'conv';
@@ -1519,11 +1454,11 @@ async function saveTone() {
 }
 async function switchItem(key) {
   const on = !ITEMS[key].on();
-  // Switching on opens the card; switching off leaves it as it is, so it never folds under the click.
+  // Switching off leaves the card, so it never folds under the click.
   if (on) delete layout.folded[key];
   else if (!el(ITEMS[key].menu).hidden) layout.folded[key] = false;
   if (key === 'beef') {
-    if (on) setBeef(Number(settings.beefHz) || 20, beefDb(), true); // also switches Purist off, as any B-Mode change does
+    if (on) setBeef(Number(settings.beefHz) || 20, beefDb(), true); // also switches Purist off, like any B-Mode change
     else { settings.beef = 'off'; drawBeef(); saveApply(); }
   } else if (key === 'tube') {
     settings.tube = on ? settings.tubeName : 'off';
@@ -1538,7 +1473,7 @@ for (const button of document.querySelectorAll('[data-item]')) {
   button.addEventListener('click', () => switchItem(button.dataset.item));
 }
 tubePick.addEventListener('change', () => {
-  // Custom starts from the model before it, as that model sounds at a full swing.
+  // Custom starts from the previous model, as it sounds at full swing.
   if (tubePick.value === 'custom' && settings.tubeName !== 'custom') {
     settings.tubeBase = settings.tubeName;
     settings.tubeCustom = customBase().join(',');
@@ -1550,8 +1485,7 @@ tubePick.addEventListener('change', () => {
   saveTone();
 });
 
-// Sound path: the order BAE's effects run in, any the user likes. Clip guard
-// anywhere but last is allowed, with a warning: what follows it can clip.
+// Clip guard not last is allowed, with a warning: what follows can clip.
 const STAGE_NAMES = { beef: 'B-Mode', tube: 'Harmonics', feed: 'Crossfeed', conv: 'Convolution', pad: 'Gain', guard: 'Clip guard' };
 const STAGES = Object.keys(STAGE_NAMES);
 const orderList = () => {
@@ -1603,8 +1537,8 @@ function showOrder() {
 }
 el('orderReset').addEventListener('click', () => saveOrder(STAGES.slice()));
 
-// The response is picked in ir.html; keep this popup's copy of its name (and
-// the switch, which Remove turns off) current, so a save from here doesn't undo it.
+// Keep the IR name and switch (Remove turns it off) in step with ir.html,
+// so a save here doesn't undo it.
 api.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local' || !(changes.irName || changes.irInfo)) return;
   for (const key of ['irName', 'irInfo', 'convOn']) if (changes[key]) settings[key] = changes[key].newValue === undefined ? DEFAULTS[key] : changes[key].newValue;
@@ -1612,14 +1546,13 @@ api.storage.onChanged.addListener((changes, area) => {
   showConvStatus({});
 });
 
-// Sites beyond YouTube and Spotify need the user's OK. On a site that isn't
-// on yet, the popup shows only a button that asks the browser for it; the
-// background script then loads BAE there and reloads the tab.
+// Other sites need the user's OK: a button asks the browser, then
+// background.js loads BAE and reloads the tab.
 async function siteAllowed(tab) {
   if (!tab || !/^https?:/.test(tab.url || '')) return true; // nothing to ask for here
   const url = new URL(tab.url);
   const origins = [url.origin + '/*'];
-  if (/(^|\.)bandcamp\.com$/.test(url.hostname)) origins.push('https://*.bcbits.com/*'); // where its audio streams from (cors.json)
+  if (/(^|\.)bandcamp\.com$/.test(url.hostname)) origins.push('https://*.bcbits.com/*'); // its audio's stream host (cors.json)
   try { if (await api.permissions.contains({ origins })) return true; } catch (_) { return true; }
   el('host').textContent = url.hostname;
   el('access').hidden = false;
@@ -1645,8 +1578,8 @@ async function siteAllowed(tab) {
   if (!(Number(settings.tubeDrive) <= 5)) settings.tubeDrive = '5'; // Drive used to go to +24 dB
   if (FEED_NAMES[settings.crossfeed]) settings.feedName = settings.crossfeed;
   if (!FEED_NAMES[settings.feedName]) settings.feedName = DEFAULTS.feedName;
-  // The same one-time 3.6 change bridge.js makes: Bypass attenuation now plays at
-  // full level, so it starts off for anyone who had the old, slider-following one on.
+  // Same one-time 3.6 change as bridge.js: Bypass attenuation is now full
+  // level, so it starts off for anyone who had the old one on.
   if (!settings.bypassFull) {
     Object.assign(settings, { trueVolume: false, bypassFull: true });
     api.storage.local.set({ trueVolume: false, bypassFull: true }).catch(() => {});
