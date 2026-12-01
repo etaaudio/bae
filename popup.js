@@ -74,8 +74,8 @@ function say(id, text, tone) {
   if (id === 'verdict') volumeAlert();
 }
 
-// Volume's warnings don't take up lines of their own: a red mark by its
-// heading for a problem, yellow for advice at full level, the words on hover.
+// Volume's warnings don't take up lines of their own: a grey mark by its
+// heading, for a problem or for advice at full level, the words on hover.
 function volumeAlert() {
   const verdict = el('verdict');
   const red = verdict.classList.contains('bad') ? verdict.textContent : '';
@@ -83,7 +83,7 @@ function volumeAlert() {
   const text = red || (settings.unity || settings.trueVolume ? 'Full level. Set the volume on your amp or DAC.' : '');
   const mark = el('volAlert');
   mark.hidden = !text;
-  mark.classList.toggle('bad', !!red);
+  mark.classList.remove('bad'); // one quiet grey mark for anything Volume has to say; the words are on hover
   mark.title = text;
   mark.setAttribute('aria-label', text);
 }
@@ -978,7 +978,7 @@ try {
 // Codec always opens folded to its one line (codec and rate); a click shows the choices.
 layout.open = layout.open.filter(key => key !== 'codec');
 layout.folded = layout.folded && typeof layout.folded === 'object' ? layout.folded : {}; // cards folded by hand
-// Experimental became Tone (4.0.6).
+// Experimental became Tone (4.1).
 for (const list of [layout.open, layout.hidden]) list.forEach((key, i) => { if (key === 'experimental') list[i] = 'tone'; });
 const saveLayout = () => {
   try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (_) { /* not remembered */ }
@@ -1407,7 +1407,9 @@ function bubbleColour(stage) { // a CSS colour, or '' for a bubble that isn't li
 }
 function drawWire() {
   const top = signalPath.getBoundingClientRect().top;
-  const stages = Array.from(signalPath.querySelectorAll('.stage, .item')).filter(stage => stage.offsetParent);
+  // (Cards inside a folded section keep their size in Chrome, just unpainted: skip those too.)
+  const stages = Array.from(signalPath.querySelectorAll('.stage, .item'))
+    .filter(stage => stage.offsetParent && !stage.parentElement.closest('details:not([open])'));
   const centres = stages.map(stage => stage.getBoundingClientRect().top - top + 21);
   const wires = Array.from(signalPath.querySelectorAll(':scope > .wire'));
   while (wires.length < stages.length - 1) {
@@ -1616,7 +1618,7 @@ async function siteAllowed(tab) {
   } catch (_) { /* no tab */ }
   if (!(await siteAllowed(tab))) return;
   try { Object.assign(settings, await api.storage.local.get({ ...DEFAULTS, bypassFull: false })); } catch (_) { /* defaults */ }
-  if (!TUBE_NAMES[settings.tube]) settings.tube = 'off'; // 4.0.6 test builds had two 300B choices
+  if (!TUBE_NAMES[settings.tube]) settings.tube = 'off'; // 4.1 test builds had two 300B choices
   if (TUBE_NAMES[settings.tube]) settings.tubeName = settings.tube;
   if (!TUBE_NAMES[settings.tubeName]) settings.tubeName = DEFAULTS.tubeName;
   if (!(Number(settings.tubeDrive) <= 5)) settings.tubeDrive = '5'; // Drive used to go to +24 dB
