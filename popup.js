@@ -1365,7 +1365,7 @@ function showTubeStatus(status) {
     const odd = power([h[1], h[3]]), even = power([h[0], h[2], h[4]]);
     const drive = Number(settings.tubeDrive);
     say('tubeNote', 'At full level: the 2nd harmonic is ' + pctText(h[0]) + ' of the note, the 3rd ' + pctText(h[1]) +
-      '. All together ' + pctText(10 * Math.log10(odd + even)) + ' THD, mostly ' + (odd > even ? 'odd' : 'even') +
+      '. Total harmonic: ' + pctText(10 * Math.log10(odd + even)) + ', mostly ' + (odd > even ? 'odd' : 'even') +
       (drive && !isSat(settings.tubeName) ? '. Peaks above ' + MINUS + drive + ' dB swing the grid past 0 V.' : '.'), 'good');
   }
 }
