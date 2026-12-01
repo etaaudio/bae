@@ -4,6 +4,16 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 4.1.2 (2026-12-01)
+
+Safari plays YouTube through Rebuild by itself when an effect is on.
+
+### Changed
+- **Safari picks Rebuild for effects.** On Tap, Safari keeps YouTube's sound from the audio engine, so
+  Tone effects and Convolution did nothing until Audio path was set to Rebuild by hand. Now, in Safari
+  on YouTube, switching any of them on plays the page through Rebuild (reloading it once); your saved
+  Audio path stays as it was, and Purist still plays through Tap. Chrome and other sites are unchanged.
+
 ## 4.1.1 (2026-12-01)
 
 Purist lets go of the audio engine, and Crossfeed's drawing stays put when switched off.
