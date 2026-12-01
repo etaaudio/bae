@@ -61,6 +61,8 @@ function showSwitches() {
   for (const preset of presets) preset.disabled = !!settings.unity;
   showItems();
   foldForPurist();
+  // Purist: nothing is processed, so Tone is out of sight altogether.
+  document.querySelector('section[data-group="tone"]').hidden = purist || layout.hidden.includes('tone');
 }
 
 function say(id, text, tone) {
@@ -984,7 +986,7 @@ function applyLayout() {
   el('showHelp').checked = !!layout.help;
   for (const section of groups) {
     const key = section.dataset.group;
-    section.hidden = layout.hidden.includes(key);
+    section.hidden = layout.hidden.includes(key) || (key === 'tone' && !!settings.unity); // Purist hides Tone
     const box = document.querySelector('[data-show="' + key + '"]');
     if (box) box.checked = !section.hidden;
   }
@@ -1403,6 +1405,14 @@ function showItems() {
   if (!el('menu-tube').hidden) drawTubeGraph();
   el('menu-conv').hidden = !settings.convOn;
   el('sub-conv').textContent = settings.convOn ? settings.irName : '';
+  // Tone lists its effects in sound path order (set in Customize). Convolution
+  // lives in Customize until it is switched on, then takes its place in Tone.
+  el('convAway').hidden = !settings.convOn;
+  if (!settings.convOn) el('convHome').append(el('item-conv'));
+  for (const stage of orderList()) {
+    const item = el('item-' + stage);
+    if (item && (stage !== 'conv' || settings.convOn)) el('toneItems').append(item);
+  }
   tubePick.value = settings.tubeName;
 }
 async function saveTone() {
