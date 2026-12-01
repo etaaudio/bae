@@ -278,9 +278,11 @@ const signedDb = db => (Math.abs(db) < 0.05 ? '0 dB' : (db > 0 ? '+' : MINUS) + 
 function showTrueLevel(status) {
   const s = status && status.stages;
   const playing = status && typeof status.real === 'number' && status.real > 0 && !status.muted;
-  if (!playing) { showStats('stages', []); return; }
+  if (!playing) { lastTotal = null; showStats('stages', []); return; }
   const volume = 20 * Math.log10(status.real);
   const total = volume + (s ? s.pad + s.beef + s.guard : 0);
+  lastTotal = total;
+  el('padWarn').hidden = !(padDb > 0 && total > 0.05); // only while gain has actually taken it past full level
   showDb(signedDb(total), Math.abs(total) < 0.05 ? 'full level' : total < 0 ? 'goal 0 dB' : 'above full level');
   level('real', Math.pow(10, total / 20)); // the green bar shows the same true level, as a share of full scale
   if (!s) { showStats('stages', []); return; }
@@ -512,12 +514,13 @@ let padDb = 0;
 
 function showPad() {
   padRange.value = String(padDb);
-  el('padNow').textContent = padDb > 0 ? '+' + padDb + ' dB' : '0 dB';
+  el('padNow').textContent = padDb ? (padDb > 0 ? '+' : MINUS) + Math.abs(padDb) + ' dB' : '0 dB';
+  if (!(padDb > 0)) el('padWarn').hidden = true;
 }
 
 async function setPad(value) {
   if (settings.unity) return; // Purist adds no gain
-  const db = Math.round(Math.min(20, Math.max(0, value)));
+  const db = Math.round(Math.min(20, Math.max(-20, value)) * 10) / 10;
   if (!isFinite(db) || db === padDb) return;
   padDb = db;
   showPad();
@@ -525,6 +528,9 @@ async function setPad(value) {
 }
 
 padRange.addEventListener('input', () => setPad(parseFloat(padRange.value)));
+// Set to 0 dB: the gain that brings the reading above to exactly full level.
+let lastTotal = null; // the level playing now, in dB (showTrueLevel)
+el('padZero').addEventListener('click', () => { if (lastTotal !== null) setPad(padDb - lastTotal); });
 
 // Crossfeed, for headphones.
 const feedSelect = el('crossfeed');
@@ -945,8 +951,8 @@ function showPadStatus(status) {
       'full level at this volume. Lower the video\'s volume slider to make more, or change Clip guard below.');
   } else if (padDb > 0 && status.guardMode === 'cap') {
     say('padNote', 'Playing +' + padDb + ' dB, all of it under full level.');
-  } else if (padDb > 0) {
-    say('padNote', 'Playing ' + padDb + ' dB over full level.');
+  } else if (padDb !== 0) {
+    say('padNote', ''); // the reading above says where the level is
   } else if (status.padOn) {
     say('padNote', 'Back at 0 dB. Reload the tab to return to the untouched audio path.');
   } else {
@@ -1078,7 +1084,7 @@ function updatePeeks() {
     : (db === '…' || db === '–' ? '' : db + ' · ') + (settings.trueVolume ? 'bypassed' : 'off');
   el('peek-tone').textContent = settings.unity ? 'off · purist'
     : [beefHz(settings.beef) ? 'B-Mode' : '', TUBE_NAMES[settings.tube] || '', FEED_NAMES[settings.crossfeed] ? 'crossfeed' : '',
-      padDb > 0 ? '+' + padDb + ' dB' : ''].filter(Boolean).join(' · ');
+      ].filter(Boolean).join(' · ');
   el('peek-speed').textContent = times(speed) + (speed !== 1 && !settings.pitchCorrection ? ' pitch free' : '');
 }
 
@@ -1217,12 +1223,30 @@ function curveFor(name) {
 }
 // Custom adds up to 10 dB to each harmonic of the model it started from, in phase or flipped.
 const CUSTOM_RANGE_DB = 10;
-let baseLevels = { name: '', levels: null };
-function customBase() {
+// A model's 2nd to 6th harmonic at a full swing: level in dB, and phase against
+// harmonics.js's signs (1 or -1), from its curve's Chebyshev coefficients. The
+// tubes don't all match those signs (a triode's 2nd comes out the other way up),
+// so Custom keeps the model's own phases: 0 on every bar is the model exactly.
+let baseModel = { name: '', levels: null, phases: null };
+function customModel() {
   const name = TUBE_CURVES[settings.tubeBase] ? settings.tubeBase : DEFAULTS.tubeBase;
-  if (baseLevels.name !== name) baseLevels = { name, levels: tubeHarmonics(name, 0, 100).map(Math.round) };
-  return baseLevels.levels;
+  if (baseModel.name === name) return baseModel;
+  const points = TUBE_CURVES[name], last = points.length - 1, N = 2048;
+  const at = x => { const p = (x / TUBE_SPAN + 1) / 2 * last, i = Math.min(last - 1, Math.floor(p)); return points[i] + (points[i + 1] - points[i]) * (p - i); };
+  const co = [0, 0, 0, 0, 0, 0, 0];
+  for (let n = 0; n <= N; n++) { // integral over t of y(cos t) cos(k t), trapezoid rule
+    const t = Math.PI * n / N, y = at(Math.cos(t)) * (n === 0 || n === N ? 0.5 : 1);
+    for (let k = 1; k <= 6; k++) co[k] += y * Math.cos(k * t);
+  }
+  const levels = [], phases = [];
+  for (let k = 2; k <= 6; k++) {
+    levels.push(Math.round(20 * Math.log10(Math.max(Math.abs(co[k]), 1e-9) / co[1])));
+    phases.push(Math.sign(co[k]) === HARMONIC_SIGNS[k - 2] ? 1 : -1);
+  }
+  baseModel = { name, levels, phases };
+  return baseModel;
 }
+const customBase = () => customModel().levels;
 function tubeHarmonics(name = settings.tubeName, driveDb = Number(settings.tubeDrive), mixPct = Number(settings.tubeMix)) { // [H2..H6] in dB below the tone
   const points = curveFor(name);
   const mix = mixPct / 100;
@@ -1282,7 +1306,8 @@ const customValues = () => { // -10..10 per bar: the sign is the phase, the size
   const base = customBase();
   const levels = parseHarmonics(settings.tubeCustom) || base;
   const phases = parsePhases(settings.tubePhase);
-  return levels.map((db, i) => phases[i] * Math.max(0, Math.min(CUSTOM_RANGE_DB, db - base[i])));
+  const own = customModel().phases;
+  return levels.map((db, i) => phases[i] * own[i] * Math.max(0, Math.min(CUSTOM_RANGE_DB, db - base[i])));
 };
 function drawCustomGraph() {
   const { X0, W, Y0, H } = CG;
@@ -1320,7 +1345,7 @@ function dragBar(event) {
   const base = customBase();
   const levels = parseHarmonics(settings.tubeCustom) || base.slice();
   const phases = parsePhases(settings.tubePhase);
-  phases[barDrag] = v < 0 ? -1 : 1;
+  phases[barDrag] = (v < 0 ? -1 : 1) * customModel().phases[barDrag]; // flipped against the model's own phase
   levels[barDrag] = base[barDrag] + Math.abs(v);
   const levelText = levels.join(','), phaseText = phases.join(',');
   if (levelText === settings.tubeCustom && phaseText === settings.tubePhase) return;
@@ -1361,15 +1386,12 @@ function showTubeStatus(status) {
 
 // Each effect has a switch on its left; switched on, its settings open under it.
 // Switched off, an effect keeps its settings (tubeName, feedName, beefHz) for next time.
-let gainOpen = false; // Gain switched on at 0 dB: its slider shows until it is switched off
-let gainLast = 0;     // the gain before it was switched off, in this popup (gain is never saved)
 const tubePick = el('tubeName');
 const ITEMS = {
   beef: { on: () => !!beefHz(settings.beef), sub: () => beefName(settings.beef), menu: 'beefBox' },
   tube: { on: () => !!TUBE_NAMES[settings.tube], menu: 'menu-tube',
     sub: () => TUBE_NAMES[settings.tubeName] + (Number(settings.tubeDrive) ? ' · drive +' + settings.tubeDrive + ' dB' : '') },
-  feed: { on: () => !!FEED_NAMES[settings.crossfeed], sub: () => settings.feedName, menu: 'menu-feed' },
-  gain: { on: () => gainOpen || padDb > 0, sub: () => '+' + padDb + ' dB', menu: 'menu-gain' }
+  feed: { on: () => !!FEED_NAMES[settings.crossfeed], sub: () => settings.feedName, menu: 'menu-feed' }
 };
 function showItems() {
   for (const [key, item] of Object.entries(ITEMS)) {
@@ -1399,10 +1421,6 @@ async function switchItem(key) {
   } else if (key === 'feed') {
     settings.crossfeed = on ? settings.feedName : 'off';
     saveTone();
-  } else if (key === 'gain') {
-    gainOpen = on;
-    if (!on && padDb > 0) gainLast = padDb;
-    await setPad(on ? gainLast : 0);
   }
   showItems();
 }
@@ -1414,7 +1432,7 @@ tubePick.addEventListener('change', () => {
   if (tubePick.value === 'custom' && settings.tubeName !== 'custom') {
     settings.tubeBase = settings.tubeName;
     settings.tubeCustom = customBase().join(',');
-    settings.tubePhase = '1,1,1,1,1';
+    settings.tubePhase = customModel().phases.join(',');
   }
   settings.tubeName = tubePick.value;
   if (TUBE_NAMES[settings.tube]) settings.tube = settings.tubeName;

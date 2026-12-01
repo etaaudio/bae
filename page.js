@@ -960,7 +960,7 @@
   function readPad() {
     const el = rootEl();
     const db = parseFloat(el ? el.getAttribute('data-yta-pad') : '');
-    return Number.isFinite(db) ? Math.min(PAD_MAX_DB, Math.max(0, db)) : 0;
+    return Number.isFinite(db) ? Math.min(PAD_MAX_DB, Math.max(-PAD_MAX_DB, db)) : 0; // gain either way, to bring the level to 0 dB
   }
   // A number published as text, kept to lo..hi; missing or junk gives fallback.
   const clampNum = (text, lo, hi, fallback) => {
@@ -1126,12 +1126,12 @@
   const effBeef = () => (settings.unity || !settings.beefDb ? 'off' : settings.beef);
   const effConv = () => !settings.unity && settings.conv.on && !!irBytes;
   const effTube = () => (settings.unity || settings.tube.curve === 'auto' ? 'off' : settings.tube.curve);
-  const wantsEngine = () => effPad() > 0 || effFeed() !== 'off' || effBeef() !== 'off' || effConv() || effTube() !== 'off';
+  const wantsEngine = () => effPad() !== 0 || effFeed() !== 'off' || effBeef() !== 'off' || effConv() || effTube() !== 'off';
   // How far past full scale the current settings could push a full-level
   // signal, in dB. A B-Mode lift peaks BEEF_OVER_DB past what it gives back; a cut can't overshoot.
   const beefLifts = () => effBeef() !== 'off' && settings.beefDb > 0;
   const TUBE_OVER_DB = 0.5; // a full swing comes out up to 6% (0.5 dB) above full scale (bae_tubes.py prints each peak)
-  const overshootDb = () => effPad() + (beefLifts() ? BEEF_OVER_DB : 0) + (effConv() ? Math.max(0, settings.conv.trim) : 0) +
+  const overshootDb = () => Math.max(0, effPad()) + (beefLifts() ? BEEF_OVER_DB : 0) + (effConv() ? Math.max(0, settings.conv.trim) : 0) +
     (effTube() !== 'off' ? TUBE_OVER_DB : 0);
   const effGuard = () => settings.guard === 'limiter' && overshootDb() > 0;
 
@@ -2668,9 +2668,10 @@
       if (settings.unity && patchable) lines.push('Purist  ' + text);
       else lines.push('Attenuation  ' + text + (settings.trueVolume && patchable ? ', bypassed' : ''));
     }
-    if (works && settings.showAttenuation && effPad() > 0 && padded.has(media)) {
+    if (works && settings.showAttenuation && effPad() !== 0 && padded.has(media)) {
       const applied = appliedPad(media);
-      lines.push('Gain  +' + (applied < settings.pad - 0.05 ? applied.toFixed(1) + ' dB of +' + settings.pad : settings.pad + ' dB'));
+      const signed = db => (db > 0 ? '+' : '\u2212') + Math.abs(db) + ' dB';
+      lines.push('Gain  ' + (applied < settings.pad - 0.05 ? applied.toFixed(1) + ' dB of ' + signed(settings.pad) : signed(settings.pad)));
     }
     if (works && settings.showAttenuation && effFeed() !== 'off' && padded.has(media)) {
       lines.push('Crossfeed  ' + effFeed());
