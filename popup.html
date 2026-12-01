@@ -358,6 +358,9 @@
   .path .item .switch.lead[aria-checked="true"] .bubble { /* the card's own colour: blue, amber for Harmonics */
     background: var(--lit, var(--calm)); border-color: var(--lit, var(--calm)); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--lit, var(--calm)) 40%, transparent);
   }
+  /* Harmonics, switched on, glows brighter than the other cards, in the old Valve's amber. */
+  .path #item-tube.lit { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--asked) 75%, transparent), 0 0 18px color-mix(in srgb, var(--asked) 55%, transparent); }
+  .path #item-tube .switch.lead[aria-checked="true"] .bubble { box-shadow: 0 0 0 2px color-mix(in srgb, var(--asked) 60%, transparent), 0 0 10px color-mix(in srgb, var(--asked) 70%, transparent); }
   /* A lit stage's bubble fills with its colour (set by drawWire): Source and Volume blue
      while BAE is at work, Volume green when bypassed, all three green under Purist. */
   .path .stage.lit::before {

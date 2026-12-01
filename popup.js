@@ -1403,7 +1403,7 @@ function drawWire() {
     stage.classList.toggle('lit', !!own);
     stage.classList.toggle('through', !own && !!signal);
     stage.style.setProperty('--lit', own || signal || 'var(--groove)');
-    if (own) signal = own;
+    if (own) signal = own === 'var(--asked)' ? 'var(--calm)' : own; // Harmonics glows amber, but the wire stays blue
     return signal;
   });
   wires.forEach((wire, i) => {
