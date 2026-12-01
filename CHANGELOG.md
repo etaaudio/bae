@@ -6,7 +6,9 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
 
 ## 4.3.1 (2026-12-01)
 
-The 300B, modelled from Western Electric's own data sheet.
+## 4.3.1 (2026-12-01)
+
+The 300B, modelled from Western Electric's own data sheet, and a simpler Harmonics note.
 
 ### Changed
 - **300B from its 1939 data sheet.** Harmonics' 300B now comes from Western Electric's original data
@@ -14,6 +16,9 @@ The 300B, modelled from Western Electric's own data sheet.
   rows of the sheet's table (plate current, 2nd and 3rd harmonic at each load), followed along its
   3400-ohm row (300 V, -61 V, 60 mA, 5.6 W). At a full swing it gives a 2.5% 2nd and 0.57% 3rd
   harmonic, against the sheet's 3.2% and 0.63%.
+- **One line under Harmonics.** It now reads "Total harmonic 11%, mostly the 3rd." The bars above it
+  already show each harmonic.
+
 
 ## 4.3 (2026-12-01)
 
