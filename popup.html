@@ -35,7 +35,7 @@
   * { box-sizing: border-box; }
   html { overflow: hidden; } /* else body's overflow passes to the window, and the panel can't scroll itself */
   body {
-    width: 310px;
+    width: 380px;
     /* The panel scrolls itself. Safari sizes its popover to the panel as first drawn and
        won't scroll it when a section opens and the panel grows; Chrome caps popups at
        600 px anyway, so the same cap works everywhere. */
@@ -103,7 +103,14 @@
   .switch.lead { justify-content: flex-start; }
   .switch.lead .sub { display: inline; margin-left: 4px; }
   .item + .item { margin-top: 2px; }
-  .menu { margin: 6px 0 4px 50px; }
+  .menu { margin: 8px 0 6px 21px; padding-left: 14px; border-left: 2px solid var(--groove); }
+  /* Tube: the harmonics it adds, live with the model, drive and mix */
+  .tube-graph { display: block; width: 100%; margin: 12px 0 0; }
+  .tube-graph text { font-size: 11px; fill: var(--soft); }
+  .tube-graph .val { fill: var(--ink); font-weight: 600; }
+  .tube-graph .even { fill: var(--live); }
+  .tube-graph .odd { fill: var(--asked); }
+  .tube-graph .grid { stroke: var(--groove); stroke-width: 1; }
   input[type="range"]:disabled, .presets button:disabled, .off { opacity: 0.4; }
   .presets button:disabled { cursor: default; }
   .switch:focus-visible { outline: 2px solid var(--live); outline-offset: 4px; border-radius: 4px; }
@@ -274,9 +281,11 @@
   .check input { accent-color: var(--live); margin: 0; }
   .check.sep { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--groove); }
   .custom h2 { opacity: 0.75; }
-  .knob { display: grid; grid-template-columns: 84px minmax(0, 1fr) 58px; align-items: center; gap: 8px; margin-top: 8px; }
+  /* A setting: label and value on one line, its slider the full width under them */
+  .knob { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; margin-top: 10px; }
+  .knob input[type="range"] { grid-column: 1 / -1; grid-row: 2; margin: 6px 0 0; }
   .knob output { text-align: right; font-variant-numeric: tabular-nums; color: var(--soft); }
-  .knob select { grid-column: span 2; }
+  .knob select { min-width: 0; }
   .knobs[hidden] { display: none; }
   .order { list-style: none; margin: 8px 0 0; padding: 0; }
   .order li { display: flex; align-items: center; gap: 6px; margin-top: 4px; padding: 5px 8px; border: 1px solid var(--groove); border-radius: 6px; cursor: grab; }
@@ -418,6 +427,7 @@
       <label class="knob"><span>Drive</span><input type="range" data-set="tubeDrive" min="0" max="24" step="1" data-unit=" dB"><output></output></label>
       <label class="knob"><span>Mix</span><input type="range" data-set="tubeMix" min="0" max="100" step="1" data-unit="%"><output></output></label>
     </div>
+    <svg class="tube-graph" id="tubeGraph" viewBox="0 0 300 150" role="img" aria-label="Harmonics the tube adds at full level"></svg>
     <p class="line" id="tubeNote"></p>
     <p class="line help">Tube adds the harmonics of a real triode. The 300B is a Western Electric 300B on its load line, from its test certificate; the others are modelled from their datasheets at their published operating points (the 45, 2A3, 845 and 10Y as single-ended output tubes, the 6SN7 and 12AU7 as preamp stages). Drive pushes the sound harder into the tube and takes the same gain back out after, so the level stays put while the character changes: gently driven it adds mostly 2nd harmonic; once peaks swing the grid past 0 V, grid current rounds them off and odd harmonics rise. Mix blends it with the original. Pair it with a 300B impulse response under Convolution for the tone as well.</p>
     </div>

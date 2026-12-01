@@ -1171,6 +1171,7 @@ for (const input of knobs) {
   input.addEventListener(input.type === 'range' ? 'input' : 'change', () => {
     settings[input.dataset.set] = String(input.value);
     if (input.type === 'range') input.nextElementSibling.textContent = knobText(input);
+    if (input.dataset.set === 'tubeDrive' || input.dataset.set === 'tubeMix') drawTubeGraph();
     if (knobSave) return; // a dragged slider saves at most once a frame
     knobSave = requestAnimationFrame(async () => {
       knobSave = null;
@@ -1228,7 +1229,30 @@ function tubeHarmonics() { // [H2..H6] in dB below the tone
   }
   return bins.slice(1).map(b => 20 * Math.log10(Math.max(b, 1e-12) / bins[0]));
 }
+// Bars for the 2nd to 6th harmonic at full level: even ones green (warm), odd
+// amber (edgier). They move with the model, drive and mix.
+function drawTubeGraph() {
+  const h = tubeHarmonics();
+  const TOP = 0, BOT = -110, X0 = 34, W = 260, Y0 = 8, H = 112;
+  const y = db => Y0 + (TOP - Math.max(BOT, Math.min(TOP, db))) / (TOP - BOT) * H;
+  let svg = '';
+  for (let db = -20; db >= BOT; db -= 30) {
+    svg += '<line class="grid" x1="' + X0 + '" x2="' + (X0 + W) + '" y1="' + y(db) + '" y2="' + y(db) + '"/>' +
+      '<text x="' + (X0 - 6) + '" y="' + (y(db) + 4) + '" text-anchor="end">' + String(db).replace('-', MINUS) + '</text>';
+  }
+  const slot = W / h.length;
+  h.forEach((db, i) => {
+    const x = X0 + i * slot + slot * 0.2, w = slot * 0.6, top = y(db);
+    svg += '<rect class="' + (i % 2 ? 'odd' : 'even') + '" x="' + x.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + w.toFixed(1) +
+      '" height="' + (y(BOT) - top).toFixed(1) + '" rx="3"/>' +
+      '<text class="val" x="' + (x + w / 2).toFixed(1) + '" y="' + (top - 4).toFixed(1) + '" text-anchor="middle">' +
+      (db <= BOT ? '' : MINUS + Math.round(-db)) + '</text>' +
+      '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (Y0 + H + 16) + '" text-anchor="middle">' + ['2nd', '3rd', '4th', '5th', '6th'][i] + '</text>';
+  });
+  el('tubeGraph').innerHTML = svg;
+}
 function showTubeStatus(status) {
+  if (!el('menu-tube').hidden) drawTubeGraph();
   const on = !!TUBE_NAMES[settings.tube];
   if (!on) say('tubeNote', '');
   else if (settings.unity) say('tubeNote', 'Purist is on: tube is off.');
@@ -1267,6 +1291,7 @@ function showItems() {
     el('sub-' + key).textContent = on ? item.sub() : '';
     el(item.menu).hidden = !on;
   }
+  if (!el('menu-tube').hidden) drawTubeGraph();
   el('menu-conv').hidden = !settings.convOn;
   el('sub-conv').textContent = settings.convOn ? settings.irName : '';
   tubePick.value = settings.tubeName;
@@ -1300,6 +1325,7 @@ for (const button of document.querySelectorAll('[data-item]')) {
 tubePick.addEventListener('change', () => {
   settings.tubeName = tubePick.value;
   if (TUBE_NAMES[settings.tube]) settings.tube = settings.tubeName;
+  drawTubeGraph();
   saveTone();
 });
 
