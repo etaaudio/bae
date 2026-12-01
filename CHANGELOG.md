@@ -25,6 +25,13 @@ Harmonics: four real triodes from a 300B to a 12AU7, tape, vinyl, or your own.
   Convolution for the tone too.
 
 ### Changed
+- **The website's colours and look.** BAE follows bestaudioenhancer.com: its dark palette
+  (stone, cream and warm grey), monospace section labels, pill buttons and rounder cards, and
+  one colour rule. Green means nothing is processed, Purist, and nothing else; blue means BAE
+  is processing (active effects, a B-Mode boost, switches that are on); amber is a B-Mode cut
+  and the tube's odd harmonics; red is a warning. Glows are faint, a 1.5 px halo. Each effect's
+  round button now sits inside its card, by its name, with the signal path's wire running
+  through them; under Purist, Source, Volume and Output glow green.
 - **A new layout.** Experimental is now **Tone**: B-Mode, Harmonics and Crossfeed, in the
   order the sound meets them, each with a switch on its left that opens its settings when on.
   Switched off, an effect keeps its settings for next time. Padded bits is now **Gain**, in
