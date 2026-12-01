@@ -4,14 +4,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// page.js: runs in the page's own JavaScript world (YouTube or Spotify's web
-// player), before the site's code.
+// page.js: runs in the page's own JS world (YouTube, Spotify), before the site's code.
 // Written from scratch for this extension. No third-party code.
 (() => {
   'use strict';
 
-  // If the browser ignored "world": "MAIN" we are in the extension's world,
-  // where none of this would have any effect.
+  // Wrong world ("world": "MAIN" ignored): nothing here would work.
   const ext = globalThis.browser || globalThis.chrome;
   if (ext && ext.runtime && ext.runtime.id) return;
   if (window.__baePage) return;
@@ -22,47 +20,27 @@
 
   const rootEl = () => document.documentElement;
 
-  // bridge.js publishes each switch as data-<name>="0|1" on <html>. Until it
-  // has done so, fall back to the value remembered from the last page load.
-  function readSwitch(name) {
+  // bridge.js sets data-<name> on <html>; until then (or if unusable), use the last load's value.
+  function readRaw(name, usable) {
     const el = rootEl();
-    let value = el ? el.getAttribute('data-' + name) : null;
-    if (value !== '0' && value !== '1') {
-      try { value = localStorage.getItem(name); } catch (_) { value = null; }
-    }
-    return value !== '0';
+    const value = el ? el.getAttribute('data-' + name) : null;
+    if (usable(value)) return value;
+    try { return localStorage.getItem(name); } catch (_) { return null; }
   }
-
-  // A numeric setting published the same way, e.g. data-yta-speed="1.25".
+  const isBit = v => v === '0' || v === '1';
+  const readSwitch = name => readRaw(name, isBit) !== '0'; // on unless turned off
+  const readOff = name => readRaw(name, isBit) === '1';    // off unless turned on
+  const readText = name => readRaw(name, v => v !== null) ?? '';
   function readNumber(name, fallback) {
-    const el = rootEl();
-    let value = el ? el.getAttribute('data-' + name) : null;
-    if (value === null || value === '') {
-      try { value = localStorage.getItem(name); } catch (_) { value = null; }
-    }
-    const n = parseFloat(value);
+    const n = parseFloat(readRaw(name, v => v !== null && v !== ''));
     return Number.isFinite(n) && n >= 0.25 && n <= 4 ? n : fallback;
   }
-
-  // A text setting published the same way, e.g. data-yta-output="<device id>".
-  function readText(name) {
-    const el = rootEl();
-    let value = el ? el.getAttribute('data-' + name) : null;
-    if (value === null) {
-      try { value = localStorage.getItem(name); } catch (_) { value = null; }
-    }
-    return typeof value === 'string' ? value : '';
-  }
-
-  // A setting that is one of a few named choices; anything else means 'auto'.
-  function readChoice(name, allowed) {
+  function readChoice(name, allowed, fallback = 'auto') {
     const value = readText(name);
-    return allowed.includes(value) ? value : 'auto';
+    return allowed.includes(value) ? value : fallback;
   }
-  // A codec family id like 'flac' or 'h264'; anything else means Auto.
-  const readCodec = name => (/^[a-z0-9.-]{1,16}$/.test(readText(name)) ? readText(name) : 'auto');
-  // Lyte on the page too: Purist is shared (the two bridges keep it in step),
-  // and per codec, whichever extension picked one applies, Lyte's if both did.
+  const readCodec = name => { const v = readText(name); return /^[a-z0-9.-]{1,16}$/.test(v) ? v : 'auto'; };
+  // With Lyte present, Lyte's codec pick wins if both extensions picked one.
   const lyteHere = () => window.__lytePage === true;
   const lytePick = name => {
     const value = lyteHere() && rootEl() ? rootEl().getAttribute('data-' + name) : null;
@@ -70,21 +48,10 @@
   };
   const mergedCodec = (mine, lytes) => (lytePick(lytes) !== 'auto' ? lytePick(lytes) : readCodec(mine));
 
-  // Which player this is. The codec choice and the attenuation bypass are
-  // YouTube-specific; codec readout, speed and output work on both.
+  // Codec choice and attenuation bypass are YouTube-only.
   const HOST = (typeof location !== 'undefined' && location.hostname) || '';
   const SITE = /(^|\.)youtube(-nocookie)?\.com$/.test(HOST) ? 'youtube'
     : /(^|\.)spotify\.com$/.test(HOST) ? 'spotify' : 'other';
-
-  // A switch that is off unless it has been turned on.
-  function readOff(name) {
-    const el = rootEl();
-    let value = el ? el.getAttribute('data-' + name) : null;
-    if (value !== '0' && value !== '1') {
-      try { value = localStorage.getItem(name); } catch (_) { value = null; }
-    }
-    return value === '1';
-  }
 
   const settings = {
     unity: readOff('yta-unity'),
@@ -100,16 +67,9 @@
     showBuffer: readOff('yta-showbuf')
   };
 
-  // Which way the sound is brought into the audio engine (see "other ways of
-  // getting at the sound", further down). Read once, when the page loads.
-  const PATH_CHOICES = ['capture', 'rebuild'];
-  const audioPath = (() => {
-    const value = readChoice('yta-path', PATH_CHOICES);
-    return value === 'auto' ? 'tap' : value;
-  })();
-  // The rebuild path decodes the audio itself, and AAC is the format it reads.
-  // So on that path YouTube is asked for AAC whatever the codec picker says;
-  // otherwise it may send Opus and there would be nothing to work with.
+  // Audio path (see "other ways of getting at the sound"); read once at load.
+  const audioPath = readChoice('yta-path', ['capture', 'rebuild'], 'tap');
+  // Rebuild decodes AAC itself, so always ask for AAC.
   const audioChoice = () => (audioPath === 'rebuild' ? 'aac' : settings.audioCodec);
 
   function markAlive() {
@@ -118,7 +78,6 @@
   }
   markAlive();
 
-  // Replace owner[name] with a wrapper built around the original function.
   function wrap(owner, name, build) {
     if (!owner || typeof owner[name] !== 'function') return;
     owner[name] = build(owner[name]);
@@ -128,11 +87,8 @@
 
   /* ------------- codecs: what the site offers, what the browser plays, forcing one ------------- */
 
-  // Players ask the browser which formats it can play and pick from the
-  // answers. Every question is noted here (what the site offers), every codec
-  // below is asked of the browser directly (what it plays), and with a codec
-  // forced every other family is answered "no", so the player has to use it.
-  // [family, name, pattern on the codec id, a type to ask the browser about]
+  // Format questions are noted (site offers); a forced codec makes every other family answer "no".
+  // [family, name, codec-id pattern, probe type]
   const CODECS = {
     audio: [
       ['aac', 'AAC', /^mp4a\.40|^mp4a$|^aac/, 'audio/mp4; codecs="mp4a.40.2"'],
@@ -159,9 +115,7 @@
     'audio/aac': 'aac', 'audio/wav': 'pcm', 'audio/wave': 'pcm', 'audio/x-wav': 'pcm' };
   const familyName = (kind, id) => (CODECS[kind].find(c => c[0] === id) || [id, id.toUpperCase()])[1];
 
-  // The families a type names, e.g. 'video/mp4; codecs="avc1.64, mp4a.40.2"'
-  // gives h264 (video) and aac (audio). A codec not in the table keeps its own
-  // prefix as its family, so it can still be listed and forced.
+  // e.g. codecs="avc1.64, mp4a.40.2" -> h264 + aac; unknown codecs use their prefix as family.
   function familiesOf(mime) {
     if (typeof mime !== 'string') return [];
     const low = mime.toLowerCase().trim();
@@ -178,7 +132,7 @@
     });
   }
 
-  // The browser's own answers, taken before anything below changes them.
+  // Captured before the wraps below.
   const Source = window.MediaSource || window.ManagedMediaSource;
   const nativeType = Source && typeof Source.isTypeSupported === 'function' ? Source.isTypeSupported.bind(Source) : null;
   const nativeCan = HTMLMediaElement.prototype.canPlayType;
@@ -197,7 +151,7 @@
     return browserList;
   }
 
-  // family -> whether the browser said yes to it at least once
+  // family -> browser said yes at least once
   const offered = { audio: new Map(), video: new Map() };
   function note(mime, yes) {
     for (const f of familiesOf(mime)) offered[f.kind].set(f.id, offered[f.kind].get(f.id) === true || !!yes);
@@ -260,9 +214,7 @@
     });
   }
 
-  // Sample rate and bit depth come from the header segment the player hands
-  // the browser (MP4 or WebM). Lossy codecs have no bit depth; FLAC, ALAC and
-  // PCM carry the real one.
+  // Sample rate/bit depth from the header segment; only FLAC, ALAC and PCM have a real bit depth.
   const boxTag = (b, i) => String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]);
   const be32 = (b, i) => ((b[i] << 24) >>> 0) + (b[i + 1] << 16) + (b[i + 2] << 8) + b[i + 3];
   const findBox = (b, name, from, to) => {
@@ -286,7 +238,7 @@
       into.id = 'pcm';
       return true;
     }
-    { // MP3: skip an ID3 tag, then read the first frame header (MPEG-1 or 2 layer III)
+    { // MP3: skip any ID3 tag, read the first frame header
       let i = boxTag(b, 0).startsWith('ID3') && b.length > 10
         ? 10 + ((b[6] & 127) << 21 | (b[7] & 127) << 14 | (b[8] & 127) << 7 | (b[9] & 127)) : 0;
       if (i + 4 <= b.length && b[i] === 0xff && (b[i + 1] & 0xe6) === 0xe2) {
@@ -297,7 +249,7 @@
     }
     if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) { // WebM
       for (let i = 0; i < end - 12; i++) {
-        if (b[i] !== 0xe1) continue; // the Audio element; its settings follow
+        if (b[i] !== 0xe1) continue; // Audio element
         for (let j = i + 2; j < Math.min(end - 10, i + 48); j++) {
           if (b[j] !== 0xb5 || (b[j + 1] !== 0x88 && b[j + 1] !== 0x84)) continue;
           const v = new DataView(b.buffer, b.byteOffset + j + 2, 8);
@@ -332,13 +284,13 @@
     }
     into.rate = rate;
     into.bits = bits;
-    const frma = findBox(b, 'frma', e + 36, stop); // encrypted: the real format is named here
+    const frma = findBox(b, 'frma', e + 36, stop); // encrypted: real format named here
     const entry = boxTag(b, e + 4) === 'enca' && frma > 0 ? boxTag(b, frma + 4) : boxTag(b, e + 4);
     into.id = (familiesOf('audio/mp4; codecs="' + entry.toLowerCase() + '"')[0] || {}).id;
     return true;
   }
 
-  // Bit rate, measured: the bytes of each audio segment over the seconds it adds.
+  // Bit rate: segment bytes over seconds added.
   function bufferedSeconds(buffer) {
     let total = 0;
     try { const r = buffer.buffered; for (let i = 0; i < r.length; i++) total += r.end(i) - r.start(i); } catch (_) { /* gone */ }
@@ -366,7 +318,6 @@
       wrap(proto, 'appendBuffer', original => function (data) {
         const kind = kinds.get(this);
         try {
-          // A header segment that turns out to be audio marks its buffer as audio.
           if (kind !== 'video' && readFormat(data)) kinds.set(this, 'audio');
           if (kinds.get(this) === 'audio') measure(this, data);
         } catch (_) { /* never get in the player's way */ }
@@ -375,16 +326,13 @@
     }
   }
 
-  // Fetch part of a URL the player is already using and read a header from it.
   function readUrl(url, range, info, then) {
     return fetch(url, { headers: { Range: range || 'bytes=0-65535' } }).then(r => {
       if (!r.ok) return;
       return r.arrayBuffer().then(data => then(data, r));
-    }).catch(() => (BCBITS.test(url) ? readViaExtension(url, then) : null)); // otherwise refused: say what is known without it
+    }).catch(() => (BCBITS.test(url) ? readViaExtension(url, then) : null)); // else refused
   }
-  // Safari can't add the CORS header (cors.json), so the page can't read a
-  // Bandcamp file's header. The extension can, with bcbits.com allowed: the
-  // bridge asks the background script for the first 64 KB.
+  // Safari can't add the CORS header (cors.json), so the background script fetches Bandcamp's first 64 KB.
   const BCBITS = /^https:\/\/[^/]+\.bcbits\.com\//;
   function readViaExtension(url, then) {
     const id = 'yta-head-' + Math.random().toString(36).slice(2);
@@ -399,10 +347,7 @@
     document.dispatchEvent(new CustomEvent('yta-head', { detail: JSON.stringify({ id, url }) }));
   }
 
-  // HLS (a .m3u8 playlist, which Safari plays itself). The playlist lists each
-  // version of the stream with its codecs and bit rate; the one playing is the
-  // one nearest the measured bit rate, and its header segment (EXT-X-MAP)
-  // gives the sample rate and bit depth.
+  // HLS: the playing version is nearest the measured bit rate; its EXT-X-MAP header gives rate and depth.
   const attrs = line => Object.fromEntries([...line.matchAll(/([A-Z0-9-]+)=("[^"]*"|[^,]*)/g)]
     .map(m => [m[1], m[2].replace(/"/g, '')]));
   const audioIdIn = codecs => (familiesOf('audio/mp4; codecs="' + codecs + '"').find(f => f.kind === 'audio') || {}).id || '';
@@ -422,10 +367,10 @@
     if (variants.length) {
       info.variants = variants;
       const ids = new Set(variants.map(v => v.id));
-      if (ids.size === 1) info.id = variants[0].id; // every version is the same codec
+      if (ids.size === 1) info.id = variants[0].id; // all versions same codec
       return;
     }
-    const map = /#EXT-X-MAP:(.*)/.exec(text); // a media playlist: read its header segment
+    const map = /#EXT-X-MAP:(.*)/.exec(text); // media playlist: read its header segment
     if (!map) return;
     const a = attrs(map[1]);
     const range = /^(\d+)(?:@(\d+))?$/.exec(a.BYTERANGE || '');
@@ -433,7 +378,6 @@
     readUrl(new URL(a.URI, base).href, range ? 'bytes=' + from + '-' + (from + Number(range[1]) - 1) : '', info,
       data => readFormat(data, info));
   }
-  // Once the bit rate is measured, settle which version is playing.
   function pickVariant(info, kbps) {
     if (!info.variants || info.picked || !kbps) return;
     const v = info.variants.reduce((a, b) => (Math.abs(b.bps / 1000 - kbps) < Math.abs(a.bps / 1000 - kbps) ? b : a));
@@ -442,10 +386,7 @@
     readUrl(v.uri, 'bytes=0-262143', info, data => readPlaylist(new TextDecoder().decode(data), v.uri, info));
   }
 
-  // A player that plays a plain file or an HLS playlist (no MediaSource) gets
-  // the start of it fetched once, the same URL it is already playing, and the
-  // header read from that. If the site's server refuses, the file extension
-  // names the codec and there is no rate or bit depth.
+  // A player that plays a plain file or HLS (no MediaSource): fetch its start once; if refused, the extension names the codec.
   const EXT = { flac: 'flac', mp3: 'mp3', m4a: 'aac', mp4: 'aac', aac: 'aac', opus: 'opus', ogg: 'vorbis', wav: 'pcm' };
   const files = new Map(); // src -> { id, rate, bits, total, variants, picked }
   function plainFile(media) {
@@ -467,8 +408,7 @@
     return info;
   }
 
-  // Bit rate from the browser's own count of audio bytes decoded, for players
-  // whose segments this can't see. Averaged since this first looked.
+  // Bit rate from decoded bytes, when segments are unseen.
   const decoded = new WeakMap(); // media -> [bytes, playback seconds] at the first look
   function decodedKbps(media) {
     const bytes = media && media.webkitAudioDecodedByteCount;
@@ -479,7 +419,6 @@
     return t - first[1] > 2 ? (bytes - first[0]) * 8 / (t - first[1]) / 1000 : 0;
   }
 
-  // Everything the popup shows about codecs, for the media element playing now.
   function codecStatus(media) {
     const file = opened.audio ? null : plainFile(media);
     const idOf = (mime, kind) => (familiesOf(mime).find(f => f.kind === kind) || {}).id || '';
@@ -495,15 +434,12 @@
     const kbps = (file ? (file.total && seconds > 1 ? file.total * 8 / seconds / 1000 : 0)
       : (audioStream.seconds > 1 ? audioStream.bytes * 8 / audioStream.seconds / 1000 : 0)) || decodedKbps(media);
     if (file) pickVariant(file, kbps);
-    // Where the format was read from, shown in the popup so a site this can't
-    // read is easy to spot: the stream's segments, an HLS playlist, a plain
-    // file, or nothing visible (a stream run from a worker or another frame).
+  // Where the format was read from, so unreadable sites stand out.
     const handle = media && media.srcObject && /MediaSourceHandle/.test(String(media.srcObject.constructor && media.srcObject.constructor.name));
     const how = opened.audio ? 'stream' : file ? (file.variants || file.picked ? 'hls' : 'file')
       : handle || (media && /^blob:/.test(media.currentSrc || '')) ? 'hidden' : '';
     let audioId = file ? file.id : idOf(opened.audio, 'audio');
-    // Nothing readable: name the codec the player must be using if only one is
-    // possible (the one forced, or the only one it asked about and was told yes).
+  // Nothing readable: guess the codec if only one is possible.
     let likely = false;
     if (!audioId && (how === 'hidden' || how === 'file' || how === 'hls')) {
       const yes = [...offered.audio].filter(([, ok]) => ok).map(([id]) => id);
@@ -515,7 +451,7 @@
     const from = file || audioStream;
     return {
       audio: opened.audio, video: opened.video, audioId, videoId, how, likely,
-      audioName: audioId ? familyName('audio', audioId) : '', videoName: videoId ? familyName('video', videoId) : '',
+      audioName: audioId ? familyName('audio', audioId) : '',
       audioRate: from.rate,
       audioBits: /^(flac|alac|pcm)$/.test(audioId) ? from.bits : 0, // lossy codecs have no bit depth
       audioKbps: Math.round(kbps),
@@ -525,22 +461,16 @@
 
   /* ------------- true volume: the slider decides, not the loudness data ------------- */
 
-  // YouTube writes (slider level x loudness factor) into the media element's
-  // volume. We let it believe that value was stored, and store the slider
-  // level instead.
+  // YouTube writes slider x loudness to volume and reads that back; the slider level is stored.
 
   const mediaProto = HTMLMediaElement.prototype;
   const nativeVolume = Object.getOwnPropertyDescriptor(mediaProto, 'volume');
   const patchable = !!(nativeVolume && nativeVolume.get && nativeVolume.set && nativeVolume.configurable);
   const nativeGet = el => nativeVolume.get.call(el);
   const nativeSet = (el, value) => nativeVolume.set.call(el, value);
-  // On two of the experimental audio paths BAE plays an element's sound
-  // itself. The element is then kept silent, and the level it would have had
-  // is kept here and applied to BAE's own output instead. Everything below
-  // reads and writes "the element's level" through rawGet and rawSet, so the
-  // rest of the volume handling neither knows nor cares which is the case.
-  const silenced = new WeakMap();  // element -> the level it would be playing at
-  const levelNode = new WeakMap(); // element -> the gain node carrying that level
+  // Experimental paths silence the element and play its sound (at its level) in BAE; rawGet/rawSet hide this.
+  const silenced = new WeakMap();  // element -> level it would play at
+  const levelNode = new WeakMap(); // element -> gain node carrying it
   const rawGet = el => (silenced.has(el) ? silenced.get(el) : nativeGet(el));
   function rawSet(el, value) {
     if (silenced.has(el)) {
@@ -558,7 +488,7 @@
 
   const requested = new WeakMap();   // element -> value YouTube last wrote
   const listening = new WeakSet();   // players we already subscribed to
-  const settling = new WeakSet();    // elements with a follow-up level check pending
+  const settling = new WeakSet();    // elements with a level re-check pending
   const PLAYER = '#movie_player, #shorts-player, .html5-video-player, ytmusic-player';
   const unit = n => Math.min(1, Math.max(0, n));
   const mediaIn = scope => Array.from(scope.querySelectorAll('video, audio'));
@@ -571,8 +501,7 @@
     } catch (_) { /* not an API player */ }
   }
 
-  // The level the user picked, 0..1, or null if this isn't a YouTube player
-  // (or it isn't ready yet).
+  // Slider level 0..1, or null if not a ready YouTube player.
   function sliderLevel(el) {
     const player = el && typeof el.closest === 'function' ? el.closest(PLAYER) : null;
     if (!player) return null;
@@ -590,30 +519,24 @@
     return Number.isFinite(n) && n >= 0 && n <= 100 ? n / 100 : null;
   }
 
-  // Two ways of managing the level, both at full level (the player's slider
-  // and the site's normalization are ignored):
-  //   bypass attenuation - full level, effects and speed still work
-  //   Purist             - full level, and everything else off too
+  // Full level either way: bypass attenuation keeps effects and speed; Purist turns everything off.
   const managing = () => settings.trueVolume || settings.unity;
 
-  // The level to play at, or null when this element should be left alone.
   function targetLevel(el) {
     return managing() ? 1 : null;
   }
 
-  // `target` is the level to play at when the caller has just worked it out.
   function apply(el, target) {
     if (!patchable || !managing() || !requested.has(el)) return;
     // Zero means mute or a fade to silence. Never override that.
     const level = requested.get(el) === 0 ? 0 : (target === undefined ? targetLevel(el) : target);
     if (level === null) {
-      release(el); // nothing to enforce here: hand the volume back
+      release(el); // hand volume back
       return;
     }
     if (Math.abs(rawGet(el) - level) > 0.001) rawSet(el, level);
   }
 
-  // Start managing an element that already has a volume.
   function takeOver(el) {
     if (!requested.has(el)) {
       if (targetLevel(el) === null) return;
@@ -622,7 +545,7 @@
     apply(el);
   }
 
-  // Stop managing: put back the value YouTube wanted.
+  // Stop managing; restore YouTube's value.
   function release(el) {
     if (!requested.has(el)) return;
     const value = requested.get(el);
@@ -648,8 +571,7 @@
         }
         requested.set(this, n);
         apply(this, level);
-        // The player may update its level just after. One follow-up check per
-        // element is enough, however many writes arrive in a burst (a fade).
+        // One follow-up check covers a burst of writes (a fade).
         if (!settling.has(this)) {
           settling.add(this);
           setTimeout(() => {
@@ -669,12 +591,9 @@
 
   /* ----------------------- talking to bridge.js ----------------------- */
 
-  // The element the user is actually listening to. Muted ones (hover
-  // previews, looping artwork) only count when nothing else is playing.
+  // The element being heard; muted ones count only if nothing else plays.
   let lastCurrent = null;
   function currentMedia() {
-    // While the element found last time is still playing aloud, it is still
-    // the answer, and the page doesn't need searching again.
     const last = lastCurrent;
     if (last && !last.paused && !last.muted && (last.isConnected || known.has(last))) return last;
     const all = everyMedia();
@@ -683,7 +602,7 @@
     return lastCurrent;
   }
 
-  // Lyte's codec picks count too, so its changes are read here as well.
+  // Lyte's codec picks count too.
   document.addEventListener('lyte-settings', () => {
     settings.audioCodec = mergedCodec('yta-audio', 'lyte-audio');
     settings.videoCodec = mergedCodec('yta-video', 'lyte-video');
@@ -699,7 +618,7 @@
     const wasManaging = managing();
     settings.trueVolume = readOff('yta-truevol');
     settings.unity = readOff('yta-unity');
-    const all = everyMedia(); // one search of the page serves everything below
+    const all = everyMedia(); // one page search serves all below
     if (patchable) {
       if (managing()) all.forEach(el => takeOver(el));
       else if (wasManaging) all.forEach(el => release(el));
@@ -737,10 +656,7 @@
       lyteAudio: lytePick('lyte-audio'),
       lyteVideo: lytePick('lyte-video'),
       audioCodec: settings.audioCodec,
-      audioForced: audioChoice() !== settings.audioCodec ? audioChoice() : '',
       videoCodec: settings.videoCodec,
-      audioOk: settings.audioCodec === 'auto' || forceable('audio', settings.audioCodec),
-      videoOk: settings.videoCodec === 'auto' || forceable('video', settings.videoCodec),
       trueVolume: settings.trueVolume,
       canPatch: patchable,
       ...codecStatus(currentMedia())
@@ -761,7 +677,6 @@
       status.convOn = effConv();
       status.tubeReady = !!(padded.has(media) && padded.get(media).shaper);
       status.convReady = !!(padded.has(media) && padded.get(media).convolver);
-      status.irLoaded = !!irBytes;
       status.order = settings.order.join(',');
       status.beef = settings.beef;
       status.beefDb = settings.beefDb;
@@ -771,16 +686,12 @@
       status.padState = engine ? engine.state : '';
       status.padCan = !!AudioEngine;
       status.path = audioPath;
-      status.pathReport = pathReport(media);
       status.pathFigures = pathFigures(media);
       status.buffer = Math.round(bufferAhead(media) * 10) / 10;
       listen(media);
       status.padDeaf = deaf(media);
       status.padHeard = !!(padded.has(media) && padded.get(media).heard);
-      // What each stage after the element's volume does to the level, in dB,
-      // while the audio engine is actually carrying this element's sound.
-      // Crossfeed leaves centred sound alone; this is what it takes off sound
-      // panned hard to one side, where only the direct path carries it.
+      // dB each stage removes (crossfeed: its loss on hard-panned sound; centred is untouched).
       if (padded.has(media) && !deaf(media)) {
         const feed = effFeed();
         status.stages = {
@@ -805,23 +716,20 @@
 
   const PITCH_PROPS = ['preservesPitch', 'webkitPreservesPitch', 'mozPreservesPitch'];
 
-  // true: pitch stays put when the speed changes. false: pitch follows the
-  // speed, like tape. null: this browser has no such control.
+  // true: pitch held when speed changes; false: pitch follows speed, like tape; null: no control.
   function pitchOf(media) {
     for (const prop of PITCH_PROPS) if (prop in media) return !!media[prop];
     return null;
   }
 
-  // Guard against a tug-of-war with the player: at most 20 corrections a second.
+  // At most 20 corrections a second, to avoid a tug-of-war with the player.
   let rateWindow = 0;
   let rateWrites = 0;
 
-  // With the speed at 1x the player's own speed menu is left alone, unless
-  // `force` says we are deliberately going back to 1x.
-  // The speed actually wanted. The purist setting (0 dB bypass) switches the
-  // speed and pitch controls off as well: 1x, pitch handling as the browser ships it.
+  // Purist: 1x, browser-default pitch.
   const effSpeed = () => (settings.unity ? 1 : settings.speed);
 
+  // At 1x leave the player's own speed alone, unless `force`.
   function applySpeed(media, force) {
     try {
       const keepPitch = settings.unity ? true : settings.pitchCorrection;
@@ -832,20 +740,19 @@
       if (Math.abs(media.playbackRate - effSpeed()) < 0.001) return;
       const now = Date.now();
       if (now - rateWindow > 1000) { rateWindow = now; rateWrites = 0; }
-      // Only automatic corrections are rate-limited; a change the user made always applies.
+      // Only automatic corrections are rate-limited.
       if (!force && ++rateWrites > 20) return;
       media.playbackRate = effSpeed();
     } catch (_) { /* this element can't be adjusted */ }
   }
 
-  // While a speed is chosen here, the site's own writes to playbackRate are
-  // replaced by it, so the player can't quietly reset it. At 1x they pass.
+  // Replace the site's playbackRate writes while a speed is set, so the player can't reset it.
   const nativeRate = Object.getOwnPropertyDescriptor(mediaProto, 'playbackRate');
   if (nativeRate && nativeRate.get && nativeRate.set && nativeRate.configurable) {
     Object.defineProperty(mediaProto, 'playbackRate', {
       configurable: true,
       enumerable: nativeRate.enumerable,
-      get: nativeRate.get, // reads go straight to the browser
+      get: nativeRate.get,
       set(value) {
         const ours = effSpeed() !== 1 && this instanceof HTMLMediaElement;
         nativeRate.set.call(this, ours ? effSpeed() : value);
@@ -855,9 +762,7 @@
 
   /* ----------------------------- audio output device ----------------------------- */
 
-  // '' means the system output. Fails quietly when the device is unplugged
-  // or the browser has no per-element output control. Once BAE's engine has
-  // the sound, the engine is what plays it, so it is routed too.
+  // '' = system output; fails quietly. Once the engine has the sound it is routed too.
   function route(media) {
     for (const node of [media, engine]) {
       try {
@@ -871,9 +776,7 @@
 
   /* --------------------- every media element, attached or not --------------------- */
 
-  // Some players (Spotify's) keep their media element out of the document,
-  // where neither a selector nor a document-level listener can reach it.
-  // Anything that starts playing is noted here instead.
+  // Some players (Spotify) keep media out of the document; note anything that plays.
   const known = new Set();
 
   function everyMedia() {
@@ -885,25 +788,18 @@
   function register(media) {
     if (known.has(media)) return;
     known.add(media);
-    for (const type of ['playing', 'loadeddata', 'ratechange']) {
-      media.addEventListener(type, () => {
-        applySpeed(media, false);
-        route(media);
-      });
-    }
-    applySpeed(media, false);
-    route(media);
+    for (const type of ['playing', 'loadeddata', 'ratechange']) media.addEventListener(type, () => follow(media));
+    follow(media);
     if (patchable && managing()) takeOver(media);
   }
+  function follow(media) {
+    applySpeed(media, false);
+    route(media);
+  }
 
-  // Bandcamp streams from bcbits.com, which doesn't allow cross-origin reads,
-  // so the audio engine would hear only silence. cors.json adds the header
-  // (once the user allows Bandcamp, which asks for bcbits.com too), and the
-  // element is asked to load cross-origin. Where that load fails (permission
-  // declined, or Safari, which can't change response headers) it loads again
-  // the ordinary way, and this tab stops asking: playing beats effects.
-  // Bandcamp retries a failed load with a fresh URL, so the reload uses
-  // whatever src is current, not the one that failed.
+  // bcbits.com (Bandcamp) blocks cross-origin reads, so the engine would hear silence. cors.json adds the
+  // header; if loading fails (permission declined, or Safari, which can't change headers) reload normally
+  // and stop asking in this tab: playing beats effects. Use the current src: Bandcamp retries with a fresh URL.
   const srcProp = Object.getOwnPropertyDescriptor(mediaProto, 'src');
   let corsBroken = false;
   try { corsBroken = sessionStorage.getItem('bae-nocors') === '1'; } catch (_) { /* storage off */ }
@@ -932,30 +828,25 @@
 
   for (const type of ['playing', 'loadeddata', 'ratechange']) {
     document.addEventListener(type, event => {
-      if (!(event.target instanceof HTMLMediaElement)) return;
-      applySpeed(event.target, false);
-      route(event.target);
+      if (event.target instanceof HTMLMediaElement) follow(event.target);
     }, true);
   }
 
   /* ------------- experimental: padded bits and crossfeed (audio engine) ------------- */
 
-  // These need the sound to pass through the browser's audio engine:
-  //   padded bits - gain above 0 dB, which a media element's volume can't do
-  //   crossfeed   - a little of each channel, low-passed and slightly late,
-  //                 mixed into the other, the way speakers reach both ears
+  // Engine-only effects, set up only once asked for (then until reload):
+  //   padded bits - gain above 0 dB, beyond element volume
+  //   crossfeed   - each channel low-passed and slightly delayed into the other, like speakers
   //   B-Mode      - a bass shelf
-  // That reroutes the audio, so nothing is set up until one of them is asked
-  // for, and once set up it lasts until the page reloads. Padded bits is never
-  // saved: every page load starts at 0 dB. Crossfeed is an ordinary setting.
+  // Padded bits is never saved.
   const PAD_MAX_DB = 20;
   const FEED_CHOICES = ['light', 'medium', 'strong', 'custom', 'mono', 'resistor'];
-  // How far below the direct sound the crossfed sound sits at low frequencies.
+  // Crossfed level below direct, dB.
   const FEED_DB = { light: 9.5, medium: 6, strong: 4.5 };
   const FEED_CUTOFF_HZ = 700;
   const FEED_DELAY_S = 0.00028; // roughly the extra path to the far ear
 
-  const AudioEngine = window.AudioContext || window.webkitAudioContext;
+  const AudioEngine = window.AudioContext;
   let engine = null;
   const padded = new WeakMap(); // media element -> its processing chain
   const waiting = new Set();    // elements to reroute once the engine may run
@@ -963,14 +854,13 @@
   function readPad() {
     const el = rootEl();
     const db = parseFloat(el ? el.getAttribute('data-yta-pad') : '');
-    return Number.isFinite(db) ? Math.min(PAD_MAX_DB, Math.max(-PAD_MAX_DB, db)) : 0; // gain either way, to bring the level to 0 dB
+    return Number.isFinite(db) ? Math.min(PAD_MAX_DB, Math.max(-PAD_MAX_DB, db)) : 0; // gain either way, to reach 0 dB
   }
-  // A number published as text, kept to lo..hi; missing or junk gives fallback.
+  // Clamp; missing or junk -> fallback.
   const clampNum = (text, lo, hi, fallback) => {
     const n = Number(text);
     return text !== '' && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fallback;
   };
-  // Custom crossfeed: the amount, cutoff and delay the presets fix, set by hand.
   const readFeedCustom = () => ({
     db: clampNum(readText('yta-feeddb'), 1, 15, 6),
     hz: clampNum(readText('yta-feedhz'), 300, 2000, FEED_CUTOFF_HZ),
@@ -978,19 +868,14 @@
     res: clampNum(readText('yta-feedres'), 0, 6, 6), // Resistor: log10 of the ohms between left and right
     src: clampNum(readText('yta-feedsrc'), -1, 3, 0) //   and of the source's output impedance
   });
-  // Mono: both channels the same, (L+R)/2. Resistor: what a resistor between the
-  // left and right wires lets through, src/(res+src), with no filter or delay.
+  // Mono: (L+R)/2. Resistor: an L-R resistor passes src/(res+src); neither filters nor delays.
   const feedDbOf = feed => (feed === 'custom' ? settings.feedCustom.db : feed === 'mono' ? 0
     : feed === 'resistor' ? 20 * Math.log10(1 + Math.pow(10, settings.feedCustom.res - settings.feedCustom.src)) : FEED_DB[feed]);
   const feedFlat = feed => feed === 'mono' || feed === 'resistor';
 
-  // Convolution: the user's own impulse response (a WAV), run on the sound.
-  //   mix      how much of the filtered sound is heard, the rest is the original
-  //   trim     the filtered sound's level, in dB
-  //   delay    the filtered sound held back, in seconds (reverbs)
-  //   length   how much of the response to use; the cut is faded
-  //   channels as in the file ('auto'), one side to both, or the sides swapped
-  //   norm     the browser's own level matching for the response
+  // Convolution with the user's impulse response (WAV):
+  //   mix: wet share; trim: wet dB; delay: wet delay, s (reverbs); length: share used (cut faded);
+  //   channels: as file, one side to both, or swapped; norm: browser's level matching
   const readConv = () => ({
     on: readText('yta-conv') === '1',
     mix: clampNum(readText('yta-convmix'), 0, 100, 100) / 100,
@@ -1000,14 +885,10 @@
     channels: readChoice('yta-convch', ['left', 'right', 'swap']),
     norm: readText('yta-convnorm') !== '0'
   });
-  // Tube: a measured 300B transfer curve (tube.js, sent over by bridge.js) in a
-  // WaveShaperNode, for its harmonics. Drive is the gain into the curve, taken
-  // back out after it, so the level stays put and only the harmonics change:
-  // gentle, mostly 2nd; past grid 0 V (full level at 0 dB drive), odd ones rise.
-  // The curve covers grid swings of -span..span, so the input is scaled by 1/span.
-  // Mix blends the curve with a straight line inside the curve itself: the 4x
-  // oversampled shaper runs a few ms late, so a separate dry path would comb.
-  let tubeCurves = null; // name -> array of 4097 points over grid swing -tubeSpan..tubeSpan
+  // Tube: a measured 300B curve (tube.js) in a WaveShaperNode. Drive is gain in, removed after, so only
+  // harmonics change (mostly 2nd; odd ones past grid 0 V). Input scaled by 1/span. Mix blends with a
+  // straight line inside the curve: the 4x shaper runs a few ms late, so a dry path would comb.
+  let tubeCurves = null; // name -> 4097 points over grid -tubeSpan..tubeSpan
   let tubeSpan = 1;
   document.addEventListener('yta-tube-curves', event => {
     try {
@@ -1017,8 +898,8 @@
     } catch (_) { tubeCurves = null; }
     retuneAll();
   });
-  let tubeCustom = null; // the Custom curve, built by bridge.js from the user's five harmonic levels
-  let tubeStamp = 0;     // bumps with each new Custom curve, so the shaper's curve is redrawn
+  let tubeCustom = null; // Custom curve, built by bridge.js from the user's five harmonic levels
+  let tubeStamp = 0;     // bumps per Custom curve so the shaper redraws
   document.addEventListener('yta-tube-custom', event => {
     try { tubeCustom = JSON.parse(event.detail); } catch (_) { tubeCustom = null; }
     tubeStamp++;
@@ -1031,7 +912,6 @@
     drive: clampNum(readText('yta-tubedrive'), 0, 5, 0), // past +5 dB it stops sounding like a tube and starts sounding broken
     mix: clampNum(readText('yta-tubemix'), 0, 100, 100) / 100
   });
-  // The order the sound passes through the stages, any the user likes.
   const STAGES = ['beef', 'tube', 'feed', 'conv', 'pad', 'guard'];
   const readOrder = () => {
     const list = readText('yta-order').split(',');
@@ -1042,8 +922,7 @@
   settings.tube = readTube();
   settings.order = readOrder();
 
-  // The impulse response arrives from bridge.js as base64 WAV bytes, and is
-  // decoded by the engine once there is one (which also matches its rate).
+  // IR arrives as base64 WAV; decoded once an engine exists.
   let irBytes = null;   // the WAV as sent
   let irDecoded = null; // its AudioBuffer, at the engine's rate
   let irDecoding = false;
@@ -1055,7 +934,7 @@
     irStamp++;
     retuneAll();
   });
-  document.dispatchEvent(new Event('yta-ir-query')); // in case bridge.js sent it before this was listening
+  document.dispatchEvent(new Event('yta-ir-query')); // in case bridge.js sent it before this listened
   function needIr() {
     if (!irBytes || irDecoded || irDecoding || !engine) return;
     irDecoding = true;
@@ -1064,7 +943,6 @@
       .then(buffer => { if (stamp === irStamp) irDecoded = buffer; }, error => noteError('impulse response', error))
       .then(() => { irDecoding = false; retuneAll(); });
   }
-  // The response as the settings want it: channels picked, length cut and faded.
   function shapedIr() {
     const src = irDecoded;
     const conv = settings.conv;
@@ -1087,22 +965,14 @@
   }
 
   settings.pad = 0;
-  settings.crossfeed = readChoice('yta-xfeed', FEED_CHOICES);
-  if (settings.crossfeed === 'auto') settings.crossfeed = 'off';
-  const readFeed = () => {
-    const value = readChoice('yta-xfeed', FEED_CHOICES);
-    return value === 'auto' ? 'off' : value;
-  };
+  const readFeed = () => readChoice('yta-xfeed', FEED_CHOICES, 'off');
+  settings.crossfeed = readFeed();
 
-  // B-Mode: a gentle bass shelf in the manner of the analogue bass
-  // correction on high-end headphone amplifiers. The setting names the
-  // frequency at which the lift reaches 12 dB; it keeps rising a little below
-  // that and fades out above. The lower the frequency, the milder.
-  // The popup also offers a custom shelf: its own frequency and its own
-  // amount, from a 12 dB cut to a 12 dB lift (presets are always +12).
-  // The shelf levels off this much past the named amount, further down.
+  // B-Mode: a gentle bass shelf like high-end headphone amps' bass correction. The setting is the frequency
+  // where the lift reaches 12 dB (a bit more below). Lower is milder. Custom: -12 to +12 dB.
+  // Extra lift past the named amount, further down.
   const BEEF_OVER_DB = 2;
-  // Any whole Hz from 5 to 500; the popup offers 10, 20 and 40 or a custom one.
+  // Whole Hz 5-500.
   const readBeef = () => {
     const hz = Number(readText('yta-beef'));
     return Number.isInteger(hz) && hz >= 5 && hz <= 500 ? String(hz) : 'off';
@@ -1114,18 +984,11 @@
   settings.beef = readBeef();
   settings.beefDb = readBeefDb();
 
-  // Clip guard: a limiter on the way out, so that whatever padded bits and
-  // B-Mode add, peaks are held under full scale instead of being cut off flat.
-  // It is only in the path while one of those two could push past full scale.
+  // Clip guard: an output limiter keeping gain peaks under full scale; in the path only while needed.
   const GUARD_RATIO = 20;        // the steepest the browser's compressor goes
   const GUARD_CEILING_DB = -0.3; // where the loudest possible peak should land
-  // Two ways of guarding against clipping, or neither:
-  //   limiter  let the gain through and hold individual peaks down as they come
-  //   cap      never add more gain than there is room for, so nothing needs holding down
-  const readGuard = () => {
-    const value = readChoice('yta-guardmode', ['off', 'cap']);
-    return value === 'auto' ? 'limiter' : value;
-  };
+  // Clip guard: limiter (hold peaks), cap (gain only up to the room), or off.
+  const readGuard = () => readChoice('yta-guardmode', ['off', 'cap'], 'limiter');
   settings.guard = readGuard();
 
   // Purist supersedes all three: no gain, no crossfeed, no bass lift.
@@ -1136,55 +999,43 @@
   const effConv = () => !settings.unity && settings.conv.on && !!irBytes;
   const effTube = () => (settings.unity || settings.tube.curve === 'auto' ? 'off' : settings.tube.curve);
   const wantsEngine = () => effPad() !== 0 || effFeed() !== 'off' || effBeef() !== 'off' || effConv() || effTube() !== 'off';
-  // How far past full scale the current settings could push a full-level
-  // signal, in dB. A B-Mode lift peaks BEEF_OVER_DB past what it gives back; a cut can't overshoot.
+  // dB a full-level signal could exceed full scale (a B-Mode cut can't).
   const beefLifts = () => effBeef() !== 'off' && settings.beefDb > 0;
   const TUBE_OVER_DB = 0.5; // a full swing comes out up to 6% (0.5 dB) above full scale (bae_tubes.py prints each peak)
   const overshootDb = () => Math.max(0, effPad()) + (beefLifts() ? BEEF_OVER_DB : 0) + (effConv() ? Math.max(0, settings.conv.trim) : 0) +
     (effTube() !== 'off' ? TUBE_OVER_DB : 0);
   const effGuard = () => settings.guard === 'limiter' && overshootDb() > 0;
 
-  // The cap works from how much room there is. A video's sound reaches the
-  // engine already turned down by its volume (the slider, and YouTube's
-  // normalization where that isn't bypassed), and sound can't arrive above
-  // full level. So the room under full level is exactly that turn-down, and
-  // gain up to that much cannot clip. Nothing is measured and nothing is
-  // processed: it is arithmetic on a number already known.
+  // The cap: sound arrives already turned down by element volume and can't exceed full level,
+  // so gain up to that turn-down can't clip.
   function headroomDb(media) {
     let level = 1;
-    // (Mute is ignored on purpose: unmuting would otherwise bring the sound back
-    // a moment before the gain had come down again.)
+    // Mute ignored: else unmuting would sound before the gain came down.
     try { level = patchable ? rawGet(media) : media.volume; } catch (_) { level = 1; }
     if (!(level > 0)) return Infinity; // turned right down: any gain is safe
     return Math.max(0, -20 * Math.log10(Math.min(1, level)));
   }
-  // The padded-bits gain actually applied to this element, in dB.
+  // Padded-bits gain actually applied, dB.
   function appliedPad(media) {
     const asked = effPad();
     if (settings.guard !== 'cap' || !media) return asked;
     return Math.min(asked, headroomDb(media));
   }
-  // B-Mode gives up some level to make room for its lift. With the limiter
-  // (or no guard) it gives up the named amount and may overshoot by
-  // BEEF_OVER_DB; under the cap it gives up that too, so the lift never passes
-  // full level either. A cut needs no room.
+  // B-Mode's lift room: the named amount, plus BEEF_OVER_DB under the cap. A cut needs none.
   const beefRoomDb = () => (!beefLifts() ? 0 : settings.beefDb + (settings.guard === 'cap' ? BEEF_OVER_DB : 0));
-  // The video's level changed: under the cap, the room changed with it.
+  // Level changed: under the cap, so did the room.
   function recap(el) {
     if (settings.guard !== 'cap' || !padded.has(el)) return;
     try { tune(padded.get(el)); } catch (_) { /* keeps its last setting */ }
   }
 
-  // The last thing that went wrong while starting or wiring the engine, kept
-  // so the popup can say what it was instead of failing silently.
   let engineError = '';
   function noteError(where, error) {
     const text = error && (error.name || error.message) ? (error.name || 'Error') + ': ' + (error.message || '') : String(error);
     engineError = (where + ' - ' + text).slice(0, 200);
   }
 
-  // Safari reports 'interrupted' as well as 'suspended'; either way it needs
-  // waking, so anything that isn't running (or closed for good) gets a resume.
+  // Safari reports 'interrupted' as well as 'suspended'; resume anything not running (or closed).
   function wakeEngine() {
     try {
       if (engine && engine.state !== 'running' && engine.state !== 'closed') {
@@ -1196,53 +1047,27 @@
 
   // A one-pole low-pass for the crossfed sound, as in the classic circuits.
   function lowpass(hz = FEED_CUTOFF_HZ) {
-    if (typeof engine.createIIRFilter === 'function') {
-      const a = Math.exp(-2 * Math.PI * hz / engine.sampleRate);
-      return engine.createIIRFilter([1 - a], [1, -a]);
-    }
-    const filter = engine.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = Math.min(hz, engine.sampleRate / 2);
-    filter.Q.value = 0.5;
-    return filter;
+    const a = Math.exp(-2 * Math.PI * hz / engine.sampleRate);
+    return engine.createIIRFilter([1 - a], [1, -a]);
   }
 
-  // A first-order shelf: one zero and one pole, placed so the lift is exactly
-  // `db` at `hz` and levels off BEEF_OVER_DB further below it. A cut (db < 0)
-  // is the same shelf turned upside down: zero and pole swap places.
-  // (popup.js draws this same curve; keep the two in step.)
+  // A first-order shelf: lift exactly `db` at `hz`, levelling off BEEF_OVER_DB
+  // further down. A cut (db < 0) swaps zero and pole. popup.js draws the same curve; keep in step.
   function beefShelf(hz, db) {
     const amount = Math.abs(db);
     const top = Math.pow(10, (amount + BEEF_OVER_DB) / 20);
     const at = Math.pow(10, amount / 10);
     const pole = hz * Math.sqrt((at - 1) / (top * top - at));
     const zero = pole * top;
-    if (typeof engine.createIIRFilter === 'function') {
-      const kp = Math.tan(Math.PI * pole / engine.sampleRate);
-      const kz = Math.tan(Math.PI * zero / engine.sampleRate);
-      const lift = [1 + kz, kz - 1], flat = [1 + kp, kp - 1];
-      return db > 0 ? engine.createIIRFilter(lift, flat) : engine.createIIRFilter(flat, lift);
-    }
-    const filter = engine.createBiquadFilter(); // nearest stock shape
-    filter.type = 'lowshelf';
-    filter.frequency.value = Math.sqrt(pole * zero);
-    filter.gain.value = Math.sign(db) * (amount + BEEF_OVER_DB);
-    return filter;
+    const kp = Math.tan(Math.PI * pole / engine.sampleRate);
+    const kz = Math.tan(Math.PI * zero / engine.sampleRate);
+    const lift = [1 + kz, kz - 1], flat = [1 + kp, kp - 1];
+    return db > 0 ? engine.createIIRFilter(lift, flat) : engine.createIIRFilter(flat, lift);
   }
 
-  // Every change of level or route is a short fade, never a jump: a jump in
-  // the waveform is a click. There are two ways to fade:
-  //
-  //   scheduled - ask the audio engine to ramp (pin the current value, then
-  //               ramp from it). Sample-accurate. Chrome and Firefox do this.
-  //   stepped   - walk the value there in small steps from here. Safari's
-  //               engine has been seen to ignore scheduled ramps on these
-  //               nodes, and this is what it gets instead.
-  //
-  // Which one to use is found out, not assumed: every scheduled fade is
-  // checked shortly afterwards. If the value didn't arrive it is set outright
-  // and this browser is switched to stepped fades from then on (remembered
-  // for next time), so a setting is never silently ignored.
+  // Level/route changes fade briefly (a waveform jump clicks): scheduled ramps (sample-accurate) or,
+  // since Safari has been seen to ignore them on these nodes, timed steps. A missed ramp is set
+  // outright and switches this browser to steps (remembered).
   const FADE_S = 0.03;
   const STEPS = 10;        // stepped fade: this many steps...
   const STEP_GAP_MS = 4;   // ...this far apart, about 40 ms in all
@@ -1309,8 +1134,7 @@
     try { if (node && typeof node.disconnect === 'function') node.disconnect(); } catch (_) { /* already apart */ }
   }
 
-  // The route is five stages, each with its own way in and way out, joined in
-  // whatever order the user picked (settings.order; see wire below):
+  // Six stages, each with an in and out, joined in settings.order (see wire):
   //
   //   beef   pre -+-> flat ----------+-> beefOut
   //               +-> shelf -> out --+
@@ -1323,8 +1147,7 @@
   //   guard  guardIn -+-> thru -----------+-> guardOut
   //                   +-> limiter -> trim -+
   //
-  // B-Mode fades from `flat` to the shelf; clip guard fades from `thru` to the
-  // limiter; convolution fades from dry to wet; tube from thru to the shaper.
+  // Each stage fades between branches: flat/shelf, thru/limiter, dry/wet, thru/shaper.
   function buildChain(media) {
     const source = openSource(media);
     const split = engine.createChannelSplitter(2);
@@ -1397,9 +1220,7 @@
       pad: [gain, gain], guard: [chain.guardIn, chain.guardOut]
     };
     wire(chain);
-    // An ear on the incoming sound, used only to find out whether any arrives
-    // (see listen below). It leads to the output through a closed gain so the
-    // engine keeps it running without it being heard.
+    // Analyser to detect incoming sound (see listen); outputs via a closed gain so the engine keeps running.
     if (typeof engine.createAnalyser === 'function') {
       chain.ear = engine.createAnalyser();
       chain.ear.fftSize = 1024;
@@ -1413,8 +1234,7 @@
     return chain;
   }
 
-  // Join the stages in the order picked: source, each stage, output. Only the
-  // links between stages change; a stage's insides stay as they are.
+  // Source -> stages in order -> output. Only the links between stages change.
   // ponytail: rewires at once, so a reorder can click; fade the output around it if that bothers anyone
   function wire(chain) {
     const order = settings.order.join(',');
@@ -1442,7 +1262,7 @@
     const custom = feed === 'custom' ? settings.feedCustom : null;
     const hz = custom ? custom.hz : feedFlat(feed) ? Infinity : FEED_CUTOFF_HZ; // Infinity: no low-pass
     for (const delay of chain.delays) delay.delayTime.value = custom ? custom.us / 1e6 : feedFlat(feed) ? 0 : FEED_DELAY_S;
-    if (chain.feedHz !== hz) { // a filter's cutoff is fixed when it is made, so new ones replace the old
+    if (chain.feedHz !== hz) { // cutoff is fixed at creation, so replace the filters
       chain.filters.forEach((old, side) => {
         try { chain.split.disconnect(old, side); } catch (_) { /* already apart */ }
         cut(old);
@@ -1454,8 +1274,7 @@
       chain.feedHz = hz;
     }
 
-    // Convolution: a convolver is made for the response as the settings shape
-    // it, and remade when those change. Off, it is taken out to save the work.
+    // Convolution: rebuilt when the response changes; removed when off.
     const conv = settings.conv;
     if (effConv() && !irDecoded) needIr();
     const convOn = effConv() && !!irDecoded;
@@ -1481,8 +1300,7 @@
     glide(chain.convTrim.gain, Math.pow(10, conv.trim / 20));
     chain.convDelay.delayTime.value = conv.delay;
 
-    // Tube: the shaper is made when switched on and its curve redrawn when the
-    // curve or mix changes. Off, it is taken out to save the work.
+    // Tube: curve redrawn when curve or mix changes; removed when off.
     const tube = curveOf(effTube()) ? effTube() : 'off';
     const tubeKey = tube === 'off' ? '' : tube + '/' + settings.tube.mix + '/' + tubeStamp;
     if (chain.tubeKey !== tubeKey) {
@@ -1519,7 +1337,6 @@
     const beef = effBeef();
     const shape = beef === 'off' ? 'off' : beef + '/' + settings.beefDb; // a new amount needs a new shelf too
     if (chain.beef !== shape) {
-      // Fade the old shelf out and take it apart once it is silent.
       const oldShelf = chain.shelf;
       const oldOut = chain.shelfOut;
       if (oldOut) {
@@ -1546,12 +1363,7 @@
     }
     glide(chain.pre.gain, Math.pow(10, -beefRoomDb() / 20));
 
-    // The browser's compressor, set up as a limiter: nothing happens below the
-    // threshold, and above it the level rises only 1 dB for every GUARD_RATIO.
-    // The threshold is placed so that even the worst case the current settings
-    // allow lands at GUARD_CEILING_DB. The compressor also adds a fixed "makeup"
-    // gain of its own; `trim` takes exactly that back out, so quiet passages
-    // pass through at the level they came in.
+    // Limiter: threshold puts the worst case at GUARD_CEILING_DB; `trim` cancels the fixed makeup gain.
     const guard = effGuard() && typeof engine.createDynamicsCompressor === 'function';
     if (guard && !chain.limiter) {
       chain.limiter = engine.createDynamicsCompressor();
@@ -1580,12 +1392,8 @@
     chain.guarded = guard;
   }
 
-  // Some browsers keep playing a video themselves and hand the audio engine
-  // only silence (Safari does this for streamed video, which is what YouTube
-  // and Spotify are). Nothing here can then have any effect, and the honest
-  // thing is to say so. So each chain is listened to: once any sound at all
-  // has come through it is known to work; if a video has been playing aloud
-  // for a few seconds and not one sample has arrived, it is known not to.
+  // Safari plays streamed video (YouTube, Spotify) itself and hands the engine silence; the popup says so.
+  // Any sound proves it works; seconds aloud with none proves it doesn't.
   const DEAF_AFTER_MS = 3000;
   let earBuffer = null;
 
@@ -1596,9 +1404,7 @@
       (patchable ? rawGet(media) : media.volume) > 0 && engine.state === 'running';
     const now = Date.now();
     if (!aloud) { chain.checked = 0; return; }
-    // On the paths where BAE plays the sound itself, silence only counts
-    // while BAE is the one that should be playing it, not while it is still
-    // getting ready or has handed the sound back to the video.
+    // Where BAE plays the sound, silence counts only while it should be playing.
     const rb = rebuilds.get(media);
     if (rb && (!rb.anchor || rb.failed || rb.resting)) { chain.checked = 0; return; }
     if (captureOut.has(media) && !silenced.has(media)) { chain.checked = 0; return; }
@@ -1613,24 +1419,22 @@
     chain.checked = now;
   }
 
-  // true when this element's sound is known not to reach the engine.
+  // Sound known not to reach the engine.
   function deaf(media) {
     const chain = padded.get(media);
     return !!chain && !!chain.ear && !chain.heard && (chain.silentMs || 0) >= DEAF_AFTER_MS;
   }
 
-  // How much the clip guard is holding back right now, in dB (0 or more).
+  // dB the clip guard is holding back now (0 or more).
   function guardDb(media) {
     const chain = padded.get(media);
     if (!chain || !chain.guarded) return 0;
-    if (media.paused) return 0; // the limiter keeps its last reading while nothing plays; that isn't "right now"
+    if (media.paused) return 0; // the limiter keeps its last reading while paused; that isn't "now"
     const reduction = Number(chain.limiter.reduction);
     return Number.isFinite(reduction) && reduction < 0 ? -reduction : 0;
   }
 
-  // The browser holds a new audio engine silent until the user has touched
-  // the page. Rerouting before then would mute the video, so elements wait
-  // here and play normally until the engine is actually running.
+  // A new engine is silent until a user gesture; rerouting earlier would mute the video.
   function attachWaiting() {
     if (!engine || engine.state !== 'running') return;
     for (const media of Array.from(waiting)) {
@@ -1654,7 +1458,7 @@
     try {
       if (!engine) {
         engine = new AudioEngine();
-        if (typeof engine.addEventListener === 'function') engine.addEventListener('statechange', attachWaiting);
+        engine.addEventListener('statechange', attachWaiting);
         route(media);
       }
       waiting.add(media);
@@ -1663,8 +1467,7 @@
     } catch (error) { noteError('start', error); }
   }
 
-  // Browsers differ on which events count as the user touching the page, so
-  // every likely one is tried; each is a no-op once the engine is running.
+  // Browsers disagree on which events are user gestures, so try them all.
   for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click', 'touchend', 'keydown', 'keyup']) {
     document.addEventListener(type, () => {
       wakeEngine();
@@ -1677,19 +1480,11 @@
 
   /* ------------- experimental: other ways of getting at the sound ------------- */
 
-  // Everything above needs the video's sound inside the audio engine. There
-  // is more than one way to get it there, and browsers differ in which work:
-  //
-  //   tap      ask the browser to route the element into the engine. The
-  //            standard way. Safari hands over only silence for streamed
-  //            video, which is what YouTube and Spotify are.
-  //   capture  ask the browser for a live stream of the element's sound.
-  //   rebuild  don't ask the browser for the sound at all: read the audio
-  //            stream as the player downloads it, decode it here, and play
-  //            it through the engine in step with the picture.
-  //
-  // The choice is read once, when the page loads (near the top of this file),
-  // because the first and last need setting up before the player starts.
+  // Ways into the engine:
+  //   tap      route the element in (standard); Safari gives silence for streamed video
+  //   capture  a live stream of the element's sound
+  //   rebuild  decode the downloaded audio stream here and play it in step with the picture
+  // Read once at page load: tap and rebuild must be set up before the player starts.
 
   function silence(el) {
     if (silenced.has(el)) return;
@@ -1703,15 +1498,14 @@
     levelNode.delete(el);
     nativeSet(el, unit(level));
   }
-  // Put the element's level (and mute) onto the node that now carries it.
+  // Copy the element's level and mute onto the node carrying it.
   function carryLevel(el) {
     const node = levelNode.get(el);
     if (!node || !silenced.has(el)) return;
     const level = el.muted ? 0 : silenced.get(el);
     if (engine) glide(node.gain, level); else node.gain.value = level;
   }
-  // From here on `node` plays this element's sound: silence the element and
-  // let the node carry its level and mute instead.
+  // `node` now plays this element's sound, with its level and mute.
   const levelWatched = new WeakSet();
   function takeSound(media, node) {
     if (silenced.has(media)) return;
@@ -1724,8 +1518,6 @@
     }
   }
 
-  // How far ahead of the playhead the browser has the video downloaded, in
-  // seconds. The same on every audio path.
   function bufferAhead(media) {
     try {
       const ranges = media.buffered;
@@ -1737,8 +1529,7 @@
     return 0;
   }
 
-  // On the rebuild path: how much sound BAE has decoded ahead of the playhead.
-  // null on the other paths, which have no such stage.
+  // Rebuild only: seconds decoded ahead; null elsewhere.
   function decodedAhead(media) {
     const rb = rebuilds.get(media);
     if (!rb || rb.failed) return null;
@@ -1748,10 +1539,7 @@
     return Math.max(0, end - now);
   }
 
-  // On the capture and rebuild paths BAE plays the sound itself. When there
-  // is nothing to process (Purist is on, or every effect is off) that would
-  // be processing for its own sake, so the sound is handed back to the video
-  // element and plays the way the browser plays it, untouched.
+  // Nothing to process: capture/rebuild hand the sound back.
   const captureOut = new WeakMap(); // element -> the node playing its captured sound
   function restPath(media) {
     const node = captureOut.get(media);
@@ -1796,17 +1584,11 @@
 
   /* rebuild: reading the stream */
 
-  // The player hands its downloaded audio to the browser in pieces through
-  // SourceBuffer.appendBuffer. Those pieces are fragmented MP4: a header
-  // (moov) describing the audio, then pairs of boxes, a moof listing the
-  // compressed frames in the mdat that follows it. This reads that format,
-  // as far as AAC audio needs, and nothing more.
+  // The player appends fragmented MP4 (moov, then moof + mdat pairs); parsed only as far as AAC needs.
   const u32 = (b, o) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
   const u64 = (b, o) => u32(b, o) * 4294967296 + u32(b, o + 4);
-  const boxName = (b, o) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
 
-  // Call visit(name, start, end) for each box between from and to; start and
-  // end bound the box's contents. Stops early if visit returns false.
+  // visit(name, start, end) per box in from..to (start/end bound its contents); stops on false.
   function eachBox(b, from, to, visit) {
     let o = from;
     while (o + 8 <= to) {
@@ -1820,12 +1602,11 @@
         size = to - o;
       }
       if (size < head || o + size > to) return;
-      if (visit(boxName(b, o + 4), o + head, o + size) === false) return;
+      if (visit(boxTag(b, o + 4), o + head, o + size) === false) return;
       o += size;
     }
   }
 
-  // One length-prefixed descriptor inside an esds box.
   function descriptor(b, o) {
     let length = 0;
     let i = o + 1;
@@ -1837,7 +1618,7 @@
     return { kind: b[o], body: i, end: i + length };
   }
 
-  // The decoder's setup bytes (AudioSpecificConfig), from an esds box.
+  // AudioSpecificConfig, from an esds box.
   function readEsds(b, from, to) {
     const es = descriptor(b, from);
     if (es.kind !== 0x03) return null;
@@ -1888,8 +1669,7 @@
     return config;
   }
 
-  // The list of frames a moof describes: where each run of them starts in the
-  // data, and each frame's length in time and in bytes.
+  // A moof's frames: each run's start, each frame's duration and size.
   function readFragment(b, from, to) {
     const fragment = { base: 0, runs: [] };
     eachBox(b, from, to, (name, s, e) => {
@@ -1929,9 +1709,7 @@
     return fragment;
   }
 
-  // Everything known about one audio stream: how to decode it and every
-  // compressed frame seen so far, in time order. A minute of AAC is about a
-  // megabyte, so keeping a whole video's worth is cheap.
+  // One audio stream: config and frames in time order (AAC is ~1 MB a minute, so keep it all).
   function makeStore() {
     const store = { config: null, frames: [], blocked: '', bytes: 0 };
     let held = new Uint8Array(0); // the tail end of a box still arriving
@@ -1973,7 +1751,7 @@
 
     store.reset = () => { held = new Uint8Array(0); fragment = null; };
 
-    // `bytes` is the next piece of the stream, exactly as the player appended it.
+    // `bytes`: the next piece, exactly as the player appended it.
     store.feed = (bytes, shift) => {
       store.bytes += bytes.length;
       const all = new Uint8Array(held.length + bytes.length);
@@ -1983,14 +1761,13 @@
       while (all.length - o >= 8) {
         let size = u32(all, o);
         let head = 8;
-        const name = boxName(all, o + 4);
+        const name = boxTag(all, o + 4);
         if (size === 1) {
           if (all.length - o < 16) break;
           size = u64(all, o + 8);
           head = 16;
         }
-        // Not the start of a box (the player jumped elsewhere in the stream):
-        // drop what is held and start afresh with the next piece.
+        // Not a box start (the player jumped): drop held bytes.
         if (!/^[A-Za-z0-9 ]{4}$/.test(name) || size < head || size > 0x4000000) { o = all.length; fragment = null; break; }
         if (all.length - o < size) break; // the rest of this box is still to come
         if (name === 'moov') {
@@ -2069,7 +1846,6 @@
     }
   }
 
-  // The stream this element is playing.
   function storeFor(media) {
     try {
       if (media.srcObject && storesIn.has(media.srcObject)) return storesIn.get(media.srcObject);
@@ -2081,11 +1857,11 @@
 
   /* rebuild: decoding and playing in step with the picture */
 
-  const AHEAD_S = 6;        // keep this much decoded beyond the playhead
-  const CHUNK_S = 1;        // decoded sound is queued in pieces about this long
-  const FIRST_CHUNK_S = 0.3; // ...but the first after a jump is short, to start sooner
-  const DRIFT_S = 0.08;     // further out of step than this and it is lined up again
-  const STARVED_MS = 5000;  // playing this long with nothing to play: give the sound back
+  const AHEAD_S = 6;        // decoded beyond the playhead
+  const CHUNK_S = 1;        // queued chunk length
+  const FIRST_CHUNK_S = 0.3; // shorter after a jump, to start sooner
+  const DRIFT_S = 0.08;     // re-align beyond this drift
+  const STARVED_MS = 5000;  // starved this long: give the sound back
   const rebuilds = new WeakMap(); // element -> its rebuilder
 
   function rebuildSource(media) {
@@ -2118,7 +1894,6 @@
     rb.anchor = null;
   }
 
-  // Forget everything decoded and start again from wherever the playhead is.
   function restart(rb) {
     stopNodes(rb);
     rb.run++; // anything the decoder still hands back belongs to the old run
@@ -2131,7 +1906,7 @@
     rb.stretcher = null;
   }
 
-  // Give up: hand the sound back to the element so nobody is left in silence.
+  // Give up: hand the sound back to the element.
   function abandon(rb, why) {
     if (rb.failed) return;
     rb.failed = why;
@@ -2144,21 +1919,14 @@
 
   /* rebuild: changing speed without changing pitch */
 
-  // Playing a recording faster by reading it out faster raises its pitch.
-  // To keep the pitch, the sound is cut into short overlapping windows that
-  // are each played at normal speed but taken from the recording at the new
-  // pace: closer together to slow down, further apart to speed up. Each
-  // window is nudged a few milliseconds either way to wherever it lines up
-  // best with the one before, so the joins don't warble. (This is the
-  // technique known as WSOLA; it is what browsers do for their own players.)
+  // WSOLA: overlapping windows taken at the new pace, each nudged to match the last so joins don't warble.
   const WINDOW = 2048;        // samples per window, about 46 ms
   const HOP = WINDOW / 2;     // windows overlap by half
   const REACH = 512;          // how far a window may be nudged, about 12 ms
   const hann = new Float32Array(WINDOW);
   for (let n = 0; n < WINDOW; n++) hann[n] = 0.5 - 0.5 * Math.cos(2 * Math.PI * n / WINDOW);
 
-  // `speed` is how much faster than normal; `start` is the media time of the
-  // first sample that will be pushed in.
+  // `speed`: times normal; `start`: media time of the first sample.
   function makeStretcher(speed, rate, channels, start) {
     let held = []; // input not yet used up, one array per channel
     for (let c = 0; c < channels; c++) held.push(new Float32Array(0));
@@ -2169,7 +1937,7 @@
     const tail = [];  // second half of the last window, waiting for the next to overlap it
     for (let c = 0; c < channels; c++) tail.push(new Float32Array(HOP));
 
-    // How well the stretch of input at `a` matches the one at `b` (both HOP long).
+    // How well input at `a` matches input at `b` (HOP long).
     function likeness(a, b) {
       const x = held[0];
       const y = channels > 1 ? held[1] : held[0];
@@ -2186,7 +1954,7 @@
 
     return {
       rate, channels, speed,
-      // Add decoded sound; returns whatever stretched sound is now complete, or null.
+      // Add decoded sound; returns newly complete stretched sound, or null.
       push(planes) {
         for (let c = 0; c < channels; c++) {
           const joined = new Float32Array(held[c].length + planes[c].length);
@@ -2231,7 +1999,6 @@
           written += HOP;
           last = from;
           count++;
-          // Let go of input that can no longer be needed.
           const keep = Math.min(last + HOP, Math.round(count * HOP * speed) - REACH);
           if (keep > base) {
             for (let c = 0; c < channels; c++) held[c] = held[c].slice(keep - base);
@@ -2257,7 +2024,6 @@
     return seconds;
   }
 
-  // Join the decoded pieces collected so far into one buffer ready to play.
   function closeChunk(rb) {
     const parts = rb.parts;
     if (!parts.length) return;
@@ -2271,8 +2037,7 @@
       for (let c = 0; c < channels; c++) buffer.getChannelData(c).set(part.planes[c], at);
       at += part.frames;
     }
-    // `stretch` is how much the sound has been compressed in time already; its
-    // length in the video's time is that much longer than its own.
+    // Stretched sound is time-compressed, so its video-time length is `stretch` times longer.
     const stretch = parts[0].stretch || 1;
     rb.ready.push({ t: parts[0].t, dur: total / parts[0].rate * stretch, buffer, node: null, stretch });
   }
@@ -2281,8 +2046,7 @@
     const frames = data.numberOfFrames;
     const rate = data.sampleRate;
     const channels = data.numberOfChannels;
-    // Within one run the pieces follow each other exactly, sample for sample;
-    // only the first is placed by its timestamp.
+    // Within a run pieces follow on exactly; only the first uses its timestamp.
     const t = rb.next === null ? data.timestamp / 1e6 : rb.next;
     rb.next = t + frames / rate;
     if (rb.next <= rb.from - 1e-4) return; // lead-in before the playhead: only there to warm the decoder up
@@ -2295,7 +2059,7 @@
       planes.push(plane);
     }
     if (rb.stretch !== 1) {
-      // Pitch correction: bring the sound to the playing speed here, so it can be played at normal pitch.
+      // Pitch correction: stretch to the playing speed here, keeping normal pitch.
       if (!rb.stretcher || rb.stretcher.rate !== rate || rb.stretcher.channels !== channels) {
         closeChunk(rb);
         rb.stretcher = makeStretcher(rb.stretch, rate, channels, t);
@@ -2333,7 +2097,6 @@
     rb.key = key;
   }
 
-  // Index of the last frame starting at or before `time` (or 0).
   function frameAt(frames, time) {
     let lo = 0;
     let hi = frames.length;
@@ -2350,10 +2113,9 @@
     let when = anchor.ctx + (chunk.t - anchor.media) / rate;
     const end = when + chunk.dur / rate;
     const now = engine.currentTime;
-    if (end <= now) return; // already in the past
+    if (end <= now) return;
     let offset = 0;
-    // Sound already brought to speed plays at its natural rate; the rest is
-    // simply read out faster or slower, pitch and all.
+    // Stretched sound plays at natural rate; the rest is read out faster or slower, pitch and all.
     const readout = rate / chunk.stretch;
     if (when < now) {
       offset = (now - when) * readout;
@@ -2367,11 +2129,9 @@
     chunk.node = node;
   }
 
-  // Called a few times a second and on every player event: decode a little
-  // further ahead, and keep what is playing lined up with the picture.
   function pump(rb) {
     if (rb.failed) return;
-    if (rb.busy) { rb.again = true; return; } // asked for while already at work: go round once more after
+    if (rb.busy) { rb.again = true; return; } // busy: go round once more after
     rb.busy = true;
     try {
       pumpOnce(rb);
@@ -2396,8 +2156,7 @@
       const playing = !media.paused && !media.seeking && !(media.readyState < 3) && engine.state === 'running';
 
       if (store && store.blocked) { abandon(rb, store.blocked); return; }
-      // Nothing to process (Purist, or every effect off): stand by. The video
-      // element gets its own sound back and nothing is decoded.
+      // Nothing to process: stand by; the element plays its own sound.
       if (!wantsEngine()) {
         if (rb.anchor || rb.ready.length || rb.fed !== null) restart(rb);
         if (levelNode.get(media) === rb.out) unsilence(media);
@@ -2406,16 +2165,14 @@
         return;
       }
       rb.resting = false;
-      // With pitch correction on, sound is brought to the playing speed as it
-      // is decoded. A change of speed (or of that switch) means starting over.
+      // Pitch correction stretches while decoding; a speed or switch change restarts.
       const pace = media.playbackRate || 1;
       const stretch = settings.pitchCorrection && Math.abs(pace - 1) > 0.001 ? pace : 1;
       if (stretch !== rb.stretch) {
         restart(rb);
         rb.stretch = stretch;
       }
-      // The playhead is somewhere other than the stretch being prepared (a
-      // jump that arrived without a seeking event): start again from here.
+      // Playhead left the prepared stretch (a jump without seeking): restart.
       if (rb.fed !== null && (now < rb.from - 0.5 || now > rb.fed + 0.5)) restart(rb);
       if (store && store.config && store.config.setup) {
         readyDecoder(rb, store.config);
@@ -2440,11 +2197,10 @@
           rb.fed = frame.t + frame.d;
           i++;
         }
-        // Nothing more to decode for now: don't sit on a part-filled chunk.
+        // Nothing more to decode now: flush the part-filled chunk.
         if (rb.parts.length && rb.decoder.decodeQueueSize === 0 && (i >= frames.length || frames[i].t >= now + AHEAD_S)) closeChunk(rb);
       }
 
-      // Drop what the playhead has passed.
       while (rb.ready.length && rb.ready[0].t + rb.ready[0].dur < now - 0.5) {
         const old = rb.ready.shift();
         if (old.node) { try { old.node.disconnect(); } catch (_) { /* already apart */ } }
@@ -2470,8 +2226,7 @@
       if (!rb.anchor) {
         const covering = rb.ready.some(chunk => chunk.t <= now + 0.02 && chunk.t + chunk.dur > now);
         if (!covering) {
-          // The picture is moving and there is nothing to play. Wait a little,
-          // then give the element its sound back instead of leaving silence.
+          // Picture moving, nothing to play: soon give the element its sound back.
           if (!rb.starved) rb.starved = Date.now();
           else if (Date.now() - rb.starved > STARVED_MS) {
             abandon(rb, !store ? (otherAudio ? "can't read this audio format (" + otherAudio + ')' : 'never saw the audio stream: reload the tab')
@@ -2480,8 +2235,7 @@
           }
           return;
         }
-        // There is sound ready for this very moment. Only now is the element
-        // silenced, so there is never a stretch with neither playing.
+        // Silence the element only now, so there is no gap.
         takeSound(media, rb.out);
         rb.anchor = { ctx: engine.currentTime, media: now, rate };
         rb.off = 0;
@@ -2494,22 +2248,7 @@
     }
   }
 
-  // One line for the popup about how the chosen path is doing.
-  function pathReport(media) {
-    if (audioPath !== 'rebuild') return '';
-    const rb = rebuilds.get(media);
-    const store = rb ? rb.store : storeFor(media);
-    const seen = store ? store.frames.length + ' frames read' : (otherAudio ? 'audio is ' + otherAudio : 'no audio stream seen yet');
-    if (!rb) return seen + ', not started';
-    if (rb.failed) return 'stopped: ' + rb.failed;
-    if (rb.resting) return seen + ', standing by: nothing to process, so the video plays its own sound';
-    const queued = rb.ready.reduce((sum, chunk) => sum + chunk.dur, 0);
-    return seen + ', ' + queued.toFixed(1) + ' s ready, ' +
-      (rb.anchor ? 'playing, ' + Math.round(rb.drift * 1000) + ' ms off, lined up ' + rb.lineUps + ' times' : 'not playing');
-  }
-
-  // The same facts as separate figures, so the popup can set them out in
-  // fixed places instead of in a sentence that reflows as the numbers change.
+  // The same facts as figures, for the popup's layout.
   function pathFigures(media) {
     if (audioPath !== 'rebuild') return null;
     const rb = rebuilds.get(media);
@@ -2528,8 +2267,7 @@
 
   /* ------------- changing the speed from the page: Option + scroll or arrows ------------- */
 
-  // A browser never reports scrolling over an extension's toolbar icon, so the
-  // popup-free way to change speed lives on the page instead:
+  // Browsers never report scrolling over a toolbar icon, so speed keys live on the page:
   //   Option (Alt) + scroll over the player   faster / slower
   //   Option (Alt) + Up / Down                faster / slower
   //   Option (Alt) + 0                        back to 1x
@@ -2539,7 +2277,7 @@
   let speedFlashUntil = 0; // show the speed line briefly after a change, even at 1x
 
   function nudgeSpeed(steps, reset) {
-    if (settings.unity) return; // the purist setting keeps speed out of it
+    if (settings.unity) return; // Purist keeps speed out of it
     const moved = Math.min(SPEED_MAX, Math.max(SPEED_MIN, settings.speed + steps * SPEED_STEP));
     const next = reset ? 1 : Math.round(moved * 100) / 100;
     speedFlashUntil = Date.now() + 1500;
@@ -2547,7 +2285,7 @@
     if (next !== settings.speed) {
       settings.speed = next;
       everyMedia().forEach(media => applySpeed(media, true));
-      // Hand the new value to bridge.js, which saves it.
+      // bridge.js saves it.
       const el = rootEl();
       if (el) {
         el.setAttribute('data-yta-speed-request', String(next));
@@ -2562,7 +2300,7 @@
   function onWheel(event, canBlock) {
     if (event === lastWheel) return;
     if (!event.altKey || event.ctrlKey || event.metaKey) return;
-    // On YouTube only over the player, so the rest of the page scrolls as usual.
+    // YouTube: only over the player, so the page still scrolls.
     if (SITE === 'youtube') {
       const target = event.target;
       if (!(target && typeof target.closest === 'function' && target.closest(PLAYER))) return;
@@ -2582,10 +2320,7 @@
     nudgeSpeed(-notches, false); // scroll up = faster
   }
 
-  // A scroll listener that is allowed to cancel scrolling makes the browser
-  // wait for the page's code before every scroll, which costs smoothness. So
-  // that kind of listener is only in place while Option (Alt) is held. The
-  // rest of the time a passive one watches, which costs the browser nothing.
+  // Non-passive wheel listeners delay every scroll, so attach one only while Option (Alt) is held.
   const blockingWheel = event => onWheel(event, true);
   const BLOCKING = { capture: true, passive: false };
   let armed = false;
@@ -2597,9 +2332,7 @@
   function disarm() {
     if (!armed) return;
     armed = false;
-    if (typeof document.removeEventListener === 'function') {
-      document.removeEventListener('wheel', blockingWheel, BLOCKING);
-    }
+    document.removeEventListener('wheel', blockingWheel, BLOCKING);
   }
   document.addEventListener('wheel', event => {
     if (!event.altKey) { disarm(); return; }
@@ -2610,7 +2343,7 @@
   document.addEventListener('keyup', event => {
     if (event.key === 'Alt') disarm();
   }, true);
-  if (typeof window.addEventListener === 'function') window.addEventListener('blur', disarm);
+  window.addEventListener('blur', disarm);
 
   document.addEventListener('keydown', event => {
     if (event.key === 'Alt') arm();
@@ -2627,7 +2360,7 @@
 
   /* ------------------- on-player readout: codec and attenuation ------------------- */
 
-  // Short name for a MIME type such as: audio/mp4; codecs="mp4a.40.2"
+  // e.g. audio/mp4; codecs="mp4a.40.2" -> AAC-LC
   function codecName(mime) {
     if (!mime) return '';
     const match = /codecs\s*=\s*"?([^";]+)/i.exec(mime);
@@ -2643,8 +2376,7 @@
     return id;
   }
 
-  // real: what the element plays at. youtube: what YouTube asked for.
-  // user: the slider. All 0..1 (user may be null).
+  // All 0..1: real = played, youtube = asked for, user = slider (may be null).
   function levels(media) {
     const real = patchable ? rawGet(media) : media.volume;
     const youtube = patchable && managing() && requested.has(media)
@@ -2660,8 +2392,7 @@
       const found = [codecName(opened.audio), codecName(opened.video)].filter(Boolean).join(' / ');
       lines.push('Codec  ' + (found || 'unknown (reload the page)'));
     }
-    // The true level leaving the browser, as in the popup: the element's volume,
-    // then padded bits, B-Mode's headroom and clip guard while the engine carries it.
+    // True output level, as in the popup.
     listen(media);
     const works = !deaf(media);
     if (settings.showAttenuation) {
@@ -2674,24 +2405,22 @@
           (engineOn ? appliedPad(media) + (effBeef() === 'off' ? 0 : -beefRoomDb()) - guardDb(media) : 0);
         text = Math.abs(total) < 0.05 ? '0 dB, full level' : (total > 0 ? '+' : '\u2212') + Math.abs(total).toFixed(1) + ' dB';
       }
-      // Purist: one line, the level alone (nothing else is running to mention).
+      // Purist: the level alone (nothing else runs).
       if (settings.unity && patchable) lines.push('Purist  ' + text);
       else lines.push('Attenuation  ' + text + (settings.trueVolume && patchable ? ', bypassed' : ''));
     }
-    if (works && settings.showAttenuation && effPad() !== 0 && padded.has(media)) {
-      const applied = appliedPad(media);
+    if (works && settings.showAttenuation && padded.has(media)) { // the effects running on this element
       const signed = db => (db > 0 ? '+' : '\u2212') + Math.abs(db) + ' dB';
-      lines.push('Gain  ' + (applied < settings.pad - 0.05 ? applied.toFixed(1) + ' dB of ' + signed(settings.pad) : signed(settings.pad)));
-    }
-    if (works && settings.showAttenuation && effFeed() !== 'off' && padded.has(media)) {
-      lines.push('Crossfeed  ' + effFeed());
-    }
-    if (works && settings.showAttenuation && effTube() !== 'off' && padded.has(media)) {
-      const named = { tape: 'Tape', vinyl: 'Vinyl', custom: 'Custom' }[effTube()] || effTube().toUpperCase();
-      lines.push('Harmonics  ' + named + (settings.tube.drive ? ', drive +' + settings.tube.drive + ' dB' : ''));
-    }
-    if (works && settings.showAttenuation && effBeef() !== 'off' && padded.has(media)) {
-      lines.push('B-Mode  ' + (settings.beefDb > 0 ? '+' : '\u2212') + Math.abs(settings.beefDb) + ' dB at ' + effBeef() + ' Hz');
+      if (effPad() !== 0) {
+        const applied = appliedPad(media);
+        lines.push('Gain  ' + (applied < settings.pad - 0.05 ? applied.toFixed(1) + ' dB of ' + signed(settings.pad) : signed(settings.pad)));
+      }
+      if (effFeed() !== 'off') lines.push('Crossfeed  ' + effFeed());
+      if (effTube() !== 'off') {
+        const named = { tape: 'Tape', vinyl: 'Vinyl', custom: 'Custom' }[effTube()] || effTube().toUpperCase();
+        lines.push('Harmonics  ' + named + (settings.tube.drive ? ', drive +' + settings.tube.drive + ' dB' : ''));
+      }
+      if (effBeef() !== 'off') lines.push('B-Mode  ' + signed(settings.beefDb) + ' at ' + effBeef() + ' Hz');
     }
     if (settings.showAttenuation && guardDb(media) >= 0.1) {
       lines.push('Clip guard  \u2212' + guardDb(media).toFixed(1) + ' dB');
@@ -2718,8 +2447,7 @@
       const wanted = settings.showCodec || settings.showAttenuation || settings.showSpeed || settings.showBuffer ||
         Date.now() < speedFlashUntil;
       const media = wanted ? currentMedia() : null;
-      // On YouTube the readout sits on the video. Elsewhere there may be no
-      // video to sit on, so it floats above the player bar.
+      // On YouTube the readout sits on the video; elsewhere it floats above the player bar.
       let host = null;
       let floating = false;
       if (media) {
@@ -2760,8 +2488,5 @@
   document.addEventListener('visibilitychange', refreshBadge);
 
   if (patchable && managing()) everyMedia().forEach(el => takeOver(el));
-  everyMedia().forEach(media => {
-    applySpeed(media, false);
-    route(media);
-  });
+  everyMedia().forEach(follow);
 })();

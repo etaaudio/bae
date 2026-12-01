@@ -9,9 +9,8 @@
   'use strict';
   const api = globalThis.browser || globalThis.chrome;
 
-  // Two copies of BAE on one page (a store copy and a test copy, say) would
-  // fight over the same attributes and both fail. The first claims the page;
-  // any other stays out and only tells its popup why.
+  // Two BAE copies (store + test) would fight over the same attributes:
+  // the first claims the page, others stay out and tell their popup why.
   const claim = document.documentElement;
   const owner = claim && claim.getAttribute('data-yta-owner');
   if (owner && owner !== api.runtime.id) {
@@ -22,8 +21,7 @@
   }
   if (claim) claim.setAttribute('data-yta-owner', api.runtime.id);
 
-  // Safari ignores "world": "MAIN", so page.js stopped in this world without
-  // marking the page. Load it into the page's world with a script tag instead.
+  // Safari ignores "world": "MAIN"; inject page.js with a script tag instead.
   // ponytail: the tag loads async, a moment after document_start; fine for players that check codecs later
   if (document.documentElement && !document.documentElement.hasAttribute('data-yta-page')) {
     const s = document.createElement('script');
@@ -33,7 +31,7 @@
   }
 
   const DEFAULTS = {
-    codecs: {}, // per site: { 'youtube.com': { audioCodec, videoCodec } }; a site never set plays on Auto
+    codecs: {}, // per site: { 'youtube.com': { audioCodec, videoCodec } }; unset = Auto
     trueVolume: false, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
     speed: 1, pitchCorrection: true, unity: false, unityAt: 0, crossfeed: 'off', beef: 'off', beefDb: '12', guardMode: 'limiter', audioPath: 'tap',
     outputId: '', outputLabel: '',
@@ -41,7 +39,7 @@
     convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
     tube: 'off', tubeDrive: '0', tubeMix: '100', tubeCustom: '-40,-58,-73,-86,-98', tubePhase: '1,1,1,1,1'
   };
-  // setting -> attribute / localStorage name read by page.js
+  // setting -> attribute / localStorage name for page.js
   const NAMES = {
     trueVolume: 'yta-truevol',
     showCodec: 'yta-showcodec',
@@ -54,14 +52,12 @@
     convNorm: 'yta-convnorm'
   };
   const isTop = window === window.top;
-  // Codec choices are per site: the tab's site, also inside an embedded player
-  // (Firefox has no ancestorOrigins, so there an embed goes by its own host).
+  // Per-site codecs: the tab's site, also in embeds (Firefox lacks
+  // ancestorOrigins, so an embed uses its own host).
   const tops = location.ancestorOrigins;
   const HOST = (tops && tops.length ? new URL(tops[tops.length - 1]).hostname : location.hostname).replace(/^www\./, '');
 
-  // Publish one value for page.js. Writing to the page and to localStorage is
-  // not free, and most values are unchanged from one push to the next (a
-  // dragged slider pushes dozens of times), so only real changes are written.
+  // Write only changes: writes aren't free and a dragged slider pushes dozens of times.
   const published = new Map();
   const publish = (name, value) => {
     if (published.get(name) === value) return;
@@ -75,33 +71,31 @@
     ['audioCodec', 'yta-audio', /^[a-z0-9.-]{1,16}$/], // any codec family id
     ['videoCodec', 'yta-video', /^[a-z0-9.-]{1,16}$/],
     ['crossfeed', 'yta-xfeed', ['light', 'medium', 'strong', 'custom', 'mono', 'resistor']],
-    ['feedDb', 'yta-feeddb', /^\d{1,2}(\.5)?$/], // page.js keeps these to their ranges
+    ['feedDb', 'yta-feeddb', /^\d{1,2}(\.5)?$/], // page.js clamps these
     ['feedHz', 'yta-feedhz', /^\d{3,4}$/],
     ['feedUs', 'yta-feedus', /^\d{3}$/],
     ['feedRes', 'yta-feedres', /^\d$/],
     ['feedSrc', 'yta-feedsrc', /^-?\d$/],
     ['order', 'yta-order', /^[a-z]{3,5}(,[a-z]{3,5}){5}$/],
     ['tube', 'yta-tube', [...Object.keys(TUBE_CURVES), 'custom']],
-    ['tubeDrive', 'yta-tubedrive', /^\d{1,2}(\.5)?$/], // page.js keeps these to their ranges
+    ['tubeDrive', 'yta-tubedrive', /^\d{1,2}(\.5)?$/], // page.js clamps these
     ['tubeMix', 'yta-tubemix', /^\d{1,3}$/],
     ['convMix', 'yta-convmix', /^\d{1,3}$/],
     ['convTrim', 'yta-convtrim', /^-?\d{1,2}(\.5)?$/],
     ['convDelay', 'yta-convdelay', /^\d{1,2}$/],
     ['convLength', 'yta-convlen', /^\d{1,3}$/],
     ['convChannels', 'yta-convch', ['left', 'right', 'swap']],
-    ['beef', 'yta-beef', /^\d{1,3}$/], // the Hz; page.js keeps it to 5-500
-    ['beefDb', 'yta-beefdb', /^-?\d{1,2}$/], // the shelf's amount; page.js keeps it to -12..12
+    ['beef', 'yta-beef', /^\d{1,3}$/], // Hz; page.js clamps to 5-500
+    ['beefDb', 'yta-beefdb', /^-?\d{1,2}$/], // page.js clamps to -12..12
     ['audioPath', 'yta-path', ['capture', 'rebuild']],
     ['guardMode', 'yta-guardmode', ['off', 'cap']]
   ];
   const SWITCHES = Object.entries(NAMES);
 
-  // Purist plays only through Tap: the other paths decode or capture the sound
-  // themselves. page.js reads the path once, at load, so a page already on
-  // another path is reloaded (when it is in view) to switch.
+  // Purist plays only through Tap (other paths decode/capture the sound). The path
+  // is read at load, so a page on another path reloads (when in view).
   let loadedPath = '', wasPurist = null;
-  // Safari keeps a streamed video's sound from the audio engine on Tap, so on
-  // YouTube, with an effect on, BAE plays it through Rebuild instead.
+  // Safari keeps streamed video sound from the engine on Tap: YouTube effects use Rebuild.
   const SAFARI = /^((?!chrome|chromium|android).)*safari/i.test(navigator.userAgent);
   const YOUTUBE = /(^|\.)youtube(-nocookie)?\.com$/.test(location.hostname);
   const effectsOn = s => [s.beef, s.tube, s.crossfeed].some(v => v && v !== 'off') || !!(s.convOn && s.irName);
@@ -122,11 +116,11 @@
     const path = ['capture', 'rebuild'].includes(settings.audioPath) ? settings.audioPath : 'tap';
     if (!loadedPath) loadedPath = path;
     else if (settings.unity && !wasPurist && isTop && (loadedPath !== 'tap' || engineAttached())) {
-      // Once the audio engine holds a video's sound, only a reload lets go of it.
+      // Once the engine holds a video's sound, only a reload releases it.
       loadedPath = 'tap';
       reloadPage();
     } else if (!settings.unity && isTop && path === 'rebuild' && loadedPath !== 'rebuild' && SAFARI && YOUTUBE) {
-      loadedPath = 'rebuild'; // an effect came on in Safari: page.js picks the path at load
+      loadedPath = 'rebuild'; // Safari effect on: page.js picks the path at load
       reloadPage();
     }
     wasPurist = !!settings.unity;
@@ -143,7 +137,6 @@
     document.dispatchEvent(new Event('yta-settings'));
   };
 
-  // Ask page.js what is going on and read back its answer.
   const pageStatus = () => {
     document.dispatchEvent(new Event('yta-query'));
     const root = document.documentElement;
@@ -153,15 +146,12 @@
 
   /* --------------------------- audio output device --------------------------- */
 
-  // Sending a media element's sound to a chosen device needs setSinkId, which
-  // not every browser has. '' means "whatever the system output is".
+  // Routing to a device needs setSinkId, not in every browser. '' = system output.
   const canRoute = typeof HTMLMediaElement !== 'undefined' &&
     typeof HTMLMediaElement.prototype.setSinkId === 'function';
-  // page.js does the actual switching, since it can reach media elements
-  // that are not in the document. This side lists devices and keeps the choice.
+  // page.js switches (it reaches media elements outside the document).
   let current = { ...DEFAULTS };
 
-  // What the popup needs to draw the output picker.
   async function outputs() {
     const outputId = current.outputId || '';
     const info = { supported: canRoute, devices: [], named: false, selected: outputId, current: outputId };
@@ -170,7 +160,7 @@
     try {
       for (const device of await devices.enumerateDevices()) {
         if (device.kind !== 'audiooutput') continue;
-        // Chrome's "default" and "communications" entries just mirror the system setting.
+        // Chrome's "default" and "communications" entries mirror the system setting.
         if (!device.deviceId || device.deviceId === 'default' || device.deviceId === 'communications') continue;
         info.devices.push({ id: device.deviceId, label: device.label || '' });
       }
@@ -183,8 +173,7 @@
     return info;
   }
 
-  // Browsers only reveal output devices to a site that has been allowed to use
-  // the microphone. Ask once, then switch the microphone straight off again.
+  // Devices are revealed only with mic permission: ask once, then stop the mic.
   async function unlockOutputs() {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     stream.getTracks().forEach(track => track.stop());
@@ -192,8 +181,7 @@
 
   /* -------------------------------- settings -------------------------------- */
 
-  // page.js changed the speed itself (Option + scroll or arrows). Keep the
-  // published value in step and save it once the scrolling has settled.
+  // page.js changed speed (Option + scroll/arrows): publish, save once settled.
   let saveTimer = null;
   document.addEventListener('yta-speed-request', () => {
     const root = document.documentElement;
@@ -208,10 +196,8 @@
   });
 
 
-  // 3.6 made Bypass attenuation play at full level, ignoring the volume slider.
-  // Before, it followed the slider and was on by default, so anyone coming from
-  // an earlier version starts with it off rather than suddenly at full level.
-  // Done once, before any page gets the settings; `bypassFull` remembers it.
+  // 3.6 made Bypass attenuation full level, ignoring volume; before, it followed
+  // the slider and defaulted on, so upgraders start off. Once; `bypassFull` marks it.
   const upgrade = settings => {
     if (settings.bypassFull) return settings;
     api.storage.local.set({ trueVolume: false, bypassFull: true }).catch(() => {});
@@ -224,8 +210,8 @@
     push(current);
     adopt();
   }, () => {});
-  // Purist is shared with Lyte: when its bridge on this page holds a newer
-  // switch than ours, take it on, so both play the same and both icons agree.
+  // Purist is shared with Lyte: adopt a newer switch from Lyte's bridge here
+  // so both play and paint the same.
   const adopt = () => {
     const root = document.documentElement;
     const at = root ? Number(root.getAttribute('data-lyte-unity-at')) || 0 : 0;
@@ -242,19 +228,17 @@
     if (Object.keys(changes).some(key => key !== 'irData')) load();
   });
 
-  // The impulse response for convolution: a WAV the popup saved as base64,
-  // kept out of the settings above because it can be megabytes. Sent to
-  // page.js whole, when it changes and whenever page.js asks.
+  // Convolution IR: base64 WAV, kept out of settings (can be MB); sent whole.
   const sendIr = data => document.dispatchEvent(new CustomEvent('yta-ir', { detail: typeof data === 'string' ? data : '' }));
   const loadIr = () => api.storage.local.get({ irData: '' }).then(got => sendIr(got.irData), () => {});
   document.addEventListener('yta-ir-query', loadIr);
   loadIr();
 
-  // The Tube stage's curves (tube.js, loaded just before this file), for page.js.
+  // Tube curves (tube.js, loaded first), for page.js.
   const sendCurves = () => document.dispatchEvent(new CustomEvent('yta-tube-curves', { detail: JSON.stringify({ span: TUBE_SPAN, curves: TUBE_CURVES }) }));
   document.addEventListener('yta-tube-query', sendCurves);
   sendCurves();
-  // Custom: built here from the five harmonic levels (harmonics.js), sent when they change.
+  // Custom: built from the harmonic levels (harmonics.js).
   let customSent = '';
   function sendCustom(text, again) { // text: "levels|phases"
     const [levelText, phaseText] = String(text).split('|');
@@ -267,8 +251,8 @@
   }
   document.addEventListener('yta-tube-query', () => sendCustom(customSent || DEFAULTS.tubeCustom, true));
 
-  // page.js asks for the start of a Bandcamp file it can't read itself
-  // (Safari); the background script fetches it. Only bcbits.com, checked there too.
+  // Bandcamp file start page.js can't read (Safari); background.js fetches it.
+  // bcbits.com only, checked there too.
   document.addEventListener('yta-head', event => {
     let ask;
     try { ask = JSON.parse(event.detail); } catch (_) { return; }
@@ -282,7 +266,7 @@
   api.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message || typeof message.type !== 'string') return;
 
-    // Output picker: answered by the page itself, not by embedded frames.
+    // Output picker: top page answers, not embeds.
     if (message.type === 'yta-outputs' || message.type === 'yta-output-set' || message.type === 'yta-output-unlock') {
       if (!isTop) return;
       let work = Promise.resolve();
@@ -303,8 +287,7 @@
 
     if (message.type !== 'yta-status' && message.type !== 'yta-apply' && message.type !== 'yta-pad') return;
     if (message.type === 'yta-pad') {
-      // Experimental gain above 0 dB. Deliberately not saved anywhere: it
-      // lives on this page only and is gone when the page reloads.
+      // Experimental gain above 0 dB: deliberately unsaved.
       const db = Math.round(Math.min(20, Math.max(-20, Number(message.db) || 0)) * 10) / 10;
       const html = document.documentElement;
       if (html) html.setAttribute('data-yta-pad', String(db));
@@ -326,7 +309,7 @@
       sendResponse(reply);
       return;
     }
-    // Embedded player on another site: answer late, so a YouTube page always wins.
+    // Embed on another site: answer late so a YouTube page wins.
     if (!document.querySelector('video')) return;
     setTimeout(() => sendResponse(reply), 150);
     return true;

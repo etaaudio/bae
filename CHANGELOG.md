@@ -4,6 +4,23 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 4.2 (2026-12-01)
+
+The same BAE in less code: about 480 fewer lines and 5,700 fewer words (15%), with nothing you use taken away.
+
+### Changed
+- **Shorter, cleaner code.** Dead code is gone (B-Mode's old Purist handling, unused CSS, branches no
+  setting can reach), repeated code is merged into shared helpers (save and apply, the engine
+  messages, settings reads, the notes an effect shows while it waits), the toolbar icon's colour is
+  worked out in one place, and comments are a third shorter: the ones that only repeated the code are
+  gone. Help texts are tighter: the six longest went from 591 words to 364, Crossfeed's from 132 to 91.
+
+### Fixed
+- **Toolbar icon errors.** The popup painted the toolbar icon itself, and closing it mid-paint left
+  Chrome listing "Could not load action icon" errors; the background now paints it.
+- **ResizeObserver warning.** The signal path's wire redraws on the next frame, which ends the
+  "ResizeObserver loop completed with undelivered notifications" message.
+
 ## 4.1.2 (2026-12-01)
 
 Safari plays YouTube through Rebuild by itself when an effect is on.
