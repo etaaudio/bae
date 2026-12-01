@@ -7,7 +7,7 @@
 // background.js: keeps the toolbar icon's colour in step with the settings.
 //   green    Purist is on: nothing is processed
 //   blue     something is changing the sound: the attenuation bypass,
-//            crossfeed, B-Mode, convolution or tube (padded bits is per tab; the popup paints that)
+//            crossfeed, B-Mode, convolution or tube (padded bits is per tab; the popup asks for that)
 //   default  none of the above
 // It does nothing else, and wakes only when a setting changes.
 (() => {
@@ -40,6 +40,16 @@
   if (api.runtime.onStartup) api.runtime.onStartup.addListener(refresh);
   if (api.runtime.onInstalled) api.runtime.onInstalled.addListener(refresh);
   refresh();
+
+  // The popup's colours, painted here: a popup closing mid-load can't finish reading the image.
+  const STATES = new Set(['default', 'blue', 'green']);
+  api.runtime.onMessage.addListener(message => {
+    if (!message || message.type !== 'yta-icon' || !STATES.has(message.everywhere)) return;
+    Promise.resolve(action.setIcon({ path: paths(message.everywhere) })).catch(() => {});
+    if (Number.isInteger(message.tabId) && STATES.has(message.here)) {
+      Promise.resolve(action.setIcon({ tabId: message.tabId, path: paths(message.here) })).catch(() => {});
+    }
+  });
 })();
 
 // Site access: YouTube and Spotify come with the install; the user turns any
