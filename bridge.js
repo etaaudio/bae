@@ -9,6 +9,19 @@
   'use strict';
   const api = globalThis.browser || globalThis.chrome;
 
+  // Two copies of BAE on one page (a store copy and a test copy, say) would
+  // fight over the same attributes and both fail. The first claims the page;
+  // any other stays out and only tells its popup why.
+  const claim = document.documentElement;
+  const owner = claim && claim.getAttribute('data-yta-owner');
+  if (owner && owner !== api.runtime.id) {
+    api.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+      if (window === window.top && message && (message.type === 'yta-status' || message.type === 'yta-apply')) sendResponse({ duplicate: true });
+    });
+    return;
+  }
+  if (claim) claim.setAttribute('data-yta-owner', api.runtime.id);
+
   // Safari ignores "world": "MAIN", so page.js stopped in this world without
   // marking the page. Load it into the page's world with a script tag instead.
   // ponytail: the tag loads async, a moment after document_start; fine for players that check codecs later
