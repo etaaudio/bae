@@ -39,7 +39,7 @@
     outputId: '', outputLabel: '',
     feedDb: '6', feedHz: '700', feedUs: '280', order: 'beef,tube,feed,conv,pad,guard',
     convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
-    tube: 'off', tubeDrive: '0', tubeMix: '100', tubeCustom: '-40,-58,-73,-86,-98'
+    tube: 'off', tubeDrive: '0', tubeMix: '100', tubeCustom: '-40,-58,-73,-86,-98', tubePhase: '1,1,1,1,1'
   };
   // setting -> attribute / localStorage name read by page.js
   const NAMES = {
@@ -106,7 +106,7 @@
     }
     publish('yta-output', typeof settings.outputId === 'string' ? settings.outputId : '');
     publish('yta-unity-at', String(Number(settings.unityAt) || 0));
-    sendCustom(settings.tubeCustom);
+    sendCustom(settings.tubeCustom + '|' + settings.tubePhase);
     document.dispatchEvent(new Event('yta-settings'));
   };
 
@@ -223,12 +223,14 @@
   sendCurves();
   // Custom: built here from the five harmonic levels (harmonics.js), sent when they change.
   let customSent = '';
-  function sendCustom(text, again) {
-    const levels = parseHarmonics(text) || parseHarmonics(DEFAULTS.tubeCustom);
-    const key = levels.join(',');
+  function sendCustom(text, again) { // text: "levels|phases"
+    const [levelText, phaseText] = String(text).split('|');
+    const levels = parseHarmonics(levelText) || parseHarmonics(DEFAULTS.tubeCustom);
+    const phases = parsePhases(phaseText);
+    const key = levels.join(',') + '|' + phases.join(',');
     if (key === customSent && !again) return;
     customSent = key;
-    document.dispatchEvent(new CustomEvent('yta-tube-custom', { detail: JSON.stringify(harmonicsCurve(levels, TUBE_SPAN)) }));
+    document.dispatchEvent(new CustomEvent('yta-tube-custom', { detail: JSON.stringify(harmonicsCurve(levels, TUBE_SPAN, phases)) }));
   }
   document.addEventListener('yta-tube-query', () => sendCustom(customSent || DEFAULTS.tubeCustom, true));
 
