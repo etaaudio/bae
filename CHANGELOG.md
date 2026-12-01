@@ -12,7 +12,8 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
   now also asks for bcbits.com, and BAE adds the missing header to those audio streams only.
   The popup now shows their codec, sample rate and bit rate too (MP3, 44.1 kHz, 128 kbps).
   A Bandcamp site you turned on before 4.0.4 asks once more. Without that permission, and
-  in Safari (which can't change response headers), the music still plays, unprocessed.
+  in Safari (which can't change response headers), the music still plays, unprocessed;
+  Safari still shows the codec and sample rate, read by the extension itself.
 
 ## 4.0.3 (2026-11-30)
 

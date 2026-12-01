@@ -74,3 +74,23 @@
   api.runtime.onStartup.addListener(() => sync().catch(log));
 })();
 
+
+// The start of a Bandcamp audio file, for page.js to read its sample rate where
+// the page itself isn't allowed to (Safari: see cors.json). bcbits.com only,
+// so no page can use this to fetch anything else.
+(() => {
+  'use strict';
+  const api = globalThis.browser || globalThis.chrome;
+  api.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (!message || message.type !== 'yta-head' || !/^https:\/\/[^/]+\.bcbits\.com\//.test(String(message.url))) return;
+    fetch(message.url, { headers: { Range: 'bytes=0-65535' } })
+      .then(r => (r.ok ? r.arrayBuffer().then(data => {
+        const b = new Uint8Array(data);
+        let text = '';
+        for (let i = 0; i < b.length; i += 8192) text += String.fromCharCode(...b.subarray(i, i + 8192));
+        return { b64: btoa(text), range: r.headers.get('content-range') };
+      }) : null))
+      .then(sendResponse, () => sendResponse(null));
+    return true;
+  });
+})();
