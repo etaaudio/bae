@@ -321,30 +321,38 @@
   /* Menu: each section is a rounded tile instead of a row between rules. */
   section + section { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--groove); border-top: 1px solid var(--groove); border-radius: 12px; }
   section.purist + section { margin-top: 12px; }
-  /* The signal path: a line down the left from Source through Volume and Tone's
-     effects to Output, a bubble on it for each. An effect's bubble glows blue while
-     it is on; under Purist, Source, Volume and Output all glow (Tone is hidden). */
-  .path { position: relative; margin-top: 12px; padding-left: 26px; }
-  .path::before { content: ""; position: absolute; left: 9px; top: 18px; bottom: 18px; width: 2px; background: var(--groove); }
+  /* The signal path: a wire down the left from Source through Volume and Tone's
+     effects to Output, through a bubble for each. An effect's bubble is its on/off
+     button and glows blue while it is on; under Purist, Source, Volume and Output
+     all glow (Tone is hidden). The wire is measured to run from the first bubble's
+     centre to the last's (drawWire in popup.js). */
+  .path { position: relative; margin-top: 12px; padding-left: 30px; --wire: 12px; }
+  .path::before { content: ""; position: absolute; left: calc(var(--wire) - 1px); width: 2px; background: var(--groove);
+    top: var(--wire-top, 20px); height: var(--wire-height, 0); }
   .path > section { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--groove); border-radius: 12px; }
   .path > section:first-child { margin-top: 0; }
   .path + section { margin-top: 12px; }
-  /* Tone's effects are cards of their own on the line; Tone itself is just a label. */
+  /* Tone's effects are cards of their own on the wire; Tone itself is just a label. */
   .path > section[data-group="tone"] { border: 0; padding: 4px 0 0; }
   .path > section[data-group="tone"] > details > summary { padding: 0 12px; }
   .path .item { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--groove); border-radius: 12px; }
-  .path .item .switch.lead { margin-top: 0; gap: 10px; }
-  .path .item .switch.lead .track { order: 1; transform: scale(.8); } /* the on/off switch right next to the name */
-  .path .item .switch.lead > span:last-child { display: contents; } /* name, switch, then its status */
-  .path .item .switch.lead .sub { order: 2; margin-left: 0; }
+  .path .item .switch.lead { margin-top: 0; gap: 8px; position: static; }
+  .path .item .switch.lead .track { display: none; }
   .path .item .menu { margin-left: 0; padding-left: 0; border-left: 0; }
   .path .stage, .path .item { position: relative; }
-  .path .stage::before, .path .item::before {
-    content: ""; position: absolute; width: 8px; height: 8px; border-radius: 50%;
+  .bubble { display: none; }
+  /* Each bubble sits on the wire: 16 px round, centred on it, 20 px down its card
+     (a card's box starts 1 px in from the path's 30 px gutter). */
+  .path .stage::before, .path .item .bubble {
+    content: ""; display: block; position: absolute; box-sizing: border-box; width: 16px; height: 16px; border-radius: 50%;
+    left: calc(var(--wire) - 8px - 31px); top: 12px;
     border: 2px solid var(--groove); background: var(--paper); transition: background-color .2s, box-shadow .2s, border-color .2s;
   }
-  .path .stage::before, .path .item::before { left: -23px; top: 15px; } /* line centre 10 px; a card's box starts at 27 */
-  .path .item.on::before, body.is-purist .path .stage::before {
+  .path .item .bubble { cursor: pointer; }
+  .path .item .switch.lead:hover .bubble { border-color: var(--calm); }
+  .path .item .switch.lead:focus-visible { outline: none; }
+  .path .item .switch.lead:focus-visible .bubble { outline: 2px solid var(--calm); outline-offset: 2px; }
+  .path .item .switch.lead[aria-checked="true"] .bubble, body.is-purist .path .stage::before {
     background: var(--calm); border-color: var(--calm);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--calm) 25%, transparent), 0 0 10px color-mix(in srgb, var(--calm) 60%, transparent);
   }
@@ -429,7 +437,7 @@
     <div id="toneItems">
     <div class="item keep" id="item-beef">
     <button class="switch lead" type="button" role="switch" aria-checked="false" data-item="beef">
-      <span class="track" aria-hidden="true"></span><span>B-Mode <small class="sub" id="sub-beef"></small></span>
+      <span class="bubble" aria-hidden="true"></span><span class="track" aria-hidden="true"></span><span>B-Mode <small class="sub" id="sub-beef"></small></span>
     </button>
     <div class="menu beef" id="beefBox">
       <div class="beef-seg" role="group" aria-label="B-Mode presets">
@@ -444,7 +452,7 @@
     </div>
     <div class="item" id="item-tube">
     <button class="switch lead" type="button" role="switch" aria-checked="false" data-item="tube">
-      <span class="track" aria-hidden="true"></span><span>Harmonics <small class="sub" id="sub-tube"></small></span>
+      <span class="bubble" aria-hidden="true"></span><span class="track" aria-hidden="true"></span><span>Harmonics <small class="sub" id="sub-tube"></small></span>
     </button>
     <div class="menu" id="menu-tube">
     <label class="pick"><span>Model</span>
@@ -473,7 +481,7 @@
     </div>
     <div class="item" id="item-feed">
     <button class="switch lead" type="button" role="switch" aria-checked="false" data-item="feed">
-      <span class="track" aria-hidden="true"></span><span>Crossfeed <small class="sub" id="sub-feed"></small></span>
+      <span class="bubble" aria-hidden="true"></span><span class="track" aria-hidden="true"></span><span>Crossfeed <small class="sub" id="sub-feed"></small></span>
     </button>
     <div class="menu" id="menu-feed">
     <label class="pick"><span>Amount</span>
@@ -551,7 +559,7 @@
       <div id="convHome">
     <div class="item" id="item-conv">
     <button class="switch lead" type="button" role="switch" aria-checked="false" data-key="convOn">
-      <span class="track" aria-hidden="true"></span><span>Convolution <small class="sub" id="sub-conv"></small></span>
+      <span class="bubble" aria-hidden="true"></span><span class="track" aria-hidden="true"></span><span>Convolution <small class="sub" id="sub-conv"></small></span>
     </button>
     <div class="menu" id="menu-conv">
     <button class="plain" type="button" id="irLoad">Load an impulse response (.wav)</button>

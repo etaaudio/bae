@@ -1387,6 +1387,22 @@ function showTubeStatus(status) {
   }
 }
 
+/* ------------------------- the signal path's wire ------------------------- */
+
+// The wire runs from the first bubble on the path to the last, through the centre
+// of each (21 px down every card: see the bubble's CSS). Stages folded away or
+// hidden (Tone under Purist) drop out. Redrawn whenever the path changes size.
+const signalPath = document.querySelector('.path');
+function drawWire() {
+  const top = signalPath.getBoundingClientRect().top;
+  const centres = Array.from(signalPath.querySelectorAll('.stage, .item'))
+    .filter(stage => stage.offsetParent)
+    .map(stage => stage.getBoundingClientRect().top - top + 21);
+  signalPath.style.setProperty('--wire-top', (centres[0] || 0) + 'px');
+  signalPath.style.setProperty('--wire-height', (centres.length > 1 ? centres[centres.length - 1] - centres[0] : 0) + 'px');
+}
+if (typeof ResizeObserver === 'function') new ResizeObserver(drawWire).observe(signalPath);
+
 /* ------------------------- tone: the effect switches ------------------------- */
 
 // Each effect has a switch on its left; switched on, its settings open under it.
@@ -1418,6 +1434,7 @@ function showItems() {
     const item = el('item-' + stage);
     if (item && (stage !== 'conv' || settings.convOn)) el('toneItems').append(item);
   }
+  drawWire();
   tubePick.value = settings.tubeName;
 }
 async function saveTone() {
