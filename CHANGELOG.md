@@ -37,8 +37,8 @@ Harmonics: four real triodes from a 300B to a 12AU7, tape, vinyl, or your own.
   Each stretch of the wire, seen only between cards, glows in the colour of the card it leaves,
   and a lit card glows too: blue processing, green bypassed or Purist. An effect that is off passes
   the signal through: its stretch of wire and a hollow ring on its button keep the incoming colour.
-  The Purist card follows the toolbar icon: solid green under Purist, solid blue while BAE is
-  changing the sound, plain otherwise.
+  The Purist card is drawn like Lyte's logo in its modes: a solid green tile under Purist, solid
+  blue while BAE is changing the sound, plain otherwise, with a white switch.
 - **A new layout.** Experimental is now **Tone**: B-Mode, Harmonics and Crossfeed, in the
   order the sound meets them, each with a switch on its left that opens its settings when on.
   Switched off, an effect keeps its settings for next time. Padded bits is now **Gain**, in
