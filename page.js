@@ -1015,7 +1015,7 @@
     mix: clampNum(readText('yta-tubemix'), 0, 100, 100) / 100
   });
   // The order the sound passes through the stages, any the user likes.
-  const STAGES = ['beef', 'feed', 'tube', 'conv', 'pad', 'guard'];
+  const STAGES = ['beef', 'tube', 'feed', 'conv', 'pad', 'guard'];
   const readOrder = () => {
     const list = readText('yta-order').split(',');
     return list.length === STAGES.length && STAGES.every(stage => list.includes(stage)) ? list : STAGES.slice();
@@ -2662,7 +2662,7 @@
     }
     if (works && settings.showAttenuation && effPad() > 0 && padded.has(media)) {
       const applied = appliedPad(media);
-      lines.push('Padded  +' + (applied < settings.pad - 0.05 ? applied.toFixed(1) + ' dB of +' + settings.pad : settings.pad + ' dB'));
+      lines.push('Gain  +' + (applied < settings.pad - 0.05 ? applied.toFixed(1) + ' dB of +' + settings.pad : settings.pad + ' dB'));
     }
     if (works && settings.showAttenuation && effFeed() !== 'off' && padded.has(media)) {
       lines.push('Crossfeed  ' + effFeed());
