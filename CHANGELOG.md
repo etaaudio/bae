@@ -25,6 +25,8 @@ Harmonics: four real triodes from a 300B to a 12AU7, tape, vinyl, or your own.
   Convolution for the tone too.
 
 ### Changed
+- **Purist plays through Tap.** Turning Purist on sets Audio path to Tap and locks it there, since
+  Stream capture and Rebuild handle the sound themselves. A tab on another path reloads once to switch.
 - **Audio path moved to Output.** It was alone under Customize > Experimental; it now sits under
   Device in the Output card, with its readout, and Output's summary names the path when it isn't Tap.
 - **The website's colours and look.** BAE follows bestaudioenhancer.com: its dark palette

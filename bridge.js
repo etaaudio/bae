@@ -94,9 +94,24 @@
   ];
   const SWITCHES = Object.entries(NAMES);
 
+  // Purist plays only through Tap: the other paths decode or capture the sound
+  // themselves. page.js reads the path once, at load, so a page already on
+  // another path is reloaded (when it is in view) to switch.
+  let loadedPath = '';
+  const reloadForTap = () => {
+    if (document.visibilityState === 'visible') location.reload();
+    else document.addEventListener('visibilitychange', reloadForTap, { once: true });
+  };
   const push = all => {
     const site = (all.codecs && all.codecs[HOST]) || {};
     const settings = { ...all, audioCodec: site.audioCodec, videoCodec: site.videoCodec };
+    if (settings.unity && settings.audioPath !== 'tap') {
+      settings.audioPath = 'tap';
+      Promise.resolve(api.storage.local.set({ audioPath: 'tap' })).catch(() => {});
+    }
+    const path = ['capture', 'rebuild'].includes(settings.audioPath) ? settings.audioPath : 'tap';
+    if (!loadedPath) loadedPath = path;
+    else if (settings.unity && loadedPath !== 'tap' && isTop) { loadedPath = 'tap'; reloadForTap(); }
     for (const [key, name] of SWITCHES) publish(name, settings[key] ? '1' : '0');
     const speed = parseFloat(settings.speed);
     publish('yta-speed', String(Number.isFinite(speed) && speed >= 0.25 && speed <= 4 ? speed : 1));
