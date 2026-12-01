@@ -4,6 +4,13 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 5.0 (2026-12-01)
+
+### Changed
+- **Codec notes match the website.** Under the readout: "Your current browser settings." The
+  per-site line ("For youtube.com. Other sites stay on Auto.") is gone, and so is the line naming
+  Lyte's codec pick: the menu Lyte has set is greyed out on its pick. Forced-codec warnings still show.
+
 ## 4.3.1 (2026-12-01)
 
 The 300B, modelled from Western Electric's own data sheet, Set to 0 dB as one tile, Harmonics in amber, and a simpler Harmonics note.

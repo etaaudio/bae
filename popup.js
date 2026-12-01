@@ -172,12 +172,9 @@ function fillPicker(select, kind, choices, chosen) {
   select.value = chosen;
 }
 
-const SOURCE = {
-  stream: 'Read from the stream itself.',
-  hls: 'Read from the stream\'s playlist and header.',
-  file: 'Read from the audio file.',
-  hidden: 'This player streams out of the extension\'s sight: the bit rate is measured, the codec is a best guess.'
-};
+// Under the readout, as on bestaudioenhancer.com; players BAE can't see into keep their caveat.
+const SOURCE_NOTE = 'Your current browser settings.';
+const HIDDEN_NOTE = 'This player streams out of the extension\'s sight: the bit rate is measured, the codec is a best guess.';
 
 // "FLAC · 24-bit · 96 kHz · 2116 kbps"
 const audioLine = s => [s.audioName && s.audioName + (s.likely ? ' (likely)' : ''), s.audioBits ? s.audioBits + '-bit' : '',
@@ -210,9 +207,6 @@ function showPickers() {
   pickers.videoCodec.disabled = lytePicks.video !== 'auto';
   const picks = ['audioCodec', 'videoCodec'].filter(k => applied(k) !== 'auto').map(k => codecLabel(k === 'audioCodec' ? 'audio' : 'video', applied(k)));
   el('peek-pick').textContent = picks.length ? picks.join(' · ') : 'Auto';
-  const lyte = ['audio', 'video'].filter(k => lytePicks[k] !== 'auto').map(k => codecLabel(k, lytePicks[k]) + ' ' + k);
-  say('siteNote', (host ? 'For ' + host + '. Other sites stay on Auto.' : '') +
-    (lyte.length ? ' Lyte picked ' + lyte.join(' and ') + " here, and Lyte's pick wins." : ''));
 }
 
 for (const [key, select] of Object.entries(pickers)) {
@@ -245,7 +239,7 @@ function showCodec(status) {
     return;
   }
   const notes = [forcedNote('audio', applied('audioCodec'), status), forcedNote('video', applied('videoCodec'), status)].filter(Boolean);
-  say('codec', notes.length ? notes.join(' ') : SOURCE[status.how] || '', notes.length ? 'bad' : '');
+  say('codec', notes.length ? notes.join(' ') : status.how === 'hidden' ? HIDDEN_NOTE : SOURCE_NOTE, notes.length ? 'bad' : '');
 }
 
 /* ----------------------------- attenuation ----------------------------- */
