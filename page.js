@@ -993,17 +993,24 @@
   });
   // Tube: a measured 300B transfer curve (tube.js, sent over by bridge.js) in a
   // WaveShaperNode, for its harmonics. Drive is the gain into the curve, taken
-  // back out after it, so the level stays put and only the harmonics grow.
+  // back out after it, so the level stays put and only the harmonics change:
+  // gentle, mostly 2nd; past grid 0 V (full level at 0 dB drive), odd ones rise.
+  // The curve covers grid swings of -span..span, so the input is scaled by 1/span.
   // Mix blends the curve with a straight line inside the curve itself: the 4x
   // oversampled shaper runs a few ms late, so a separate dry path would comb.
-  let tubeCurves = null; // name -> array of 4097 points over -1..1
+  let tubeCurves = null; // name -> array of 4097 points over grid swing -tubeSpan..tubeSpan
+  let tubeSpan = 1;
   document.addEventListener('yta-tube-curves', event => {
-    try { tubeCurves = JSON.parse(event.detail); } catch (_) { tubeCurves = null; }
+    try {
+      const got = JSON.parse(event.detail);
+      tubeCurves = got.curves;
+      tubeSpan = got.span > 0 ? got.span : 1;
+    } catch (_) { tubeCurves = null; }
     retuneAll();
   });
   document.dispatchEvent(new Event('yta-tube-query'));
   const readTube = () => ({
-    curve: readChoice('yta-tube', ['300b-amp', 'we-300b']),
+    curve: readChoice('yta-tube', ['300b']),
     drive: clampNum(readText('yta-tubedrive'), 0, 24, 0),
     mix: clampNum(readText('yta-tubemix'), 0, 100, 100) / 100
   });
@@ -1478,7 +1485,7 @@
           const points = tubeCurves[tube];
           const mix = settings.tube.mix;
           const curve = new Float32Array(points.length);
-          for (let i = 0; i < points.length; i++) curve[i] = mix * points[i] + (1 - mix) * (2 * i / (points.length - 1) - 1);
+          for (let i = 0; i < points.length; i++) curve[i] = mix * points[i] + (1 - mix) * tubeSpan * (2 * i / (points.length - 1) - 1);
           chain.shaper.curve = curve;
         } catch (error) { noteError('tube', error); }
       }
@@ -1487,7 +1494,7 @@
     const tubeOn = !!chain.shaper;
     const driveGain = Math.pow(10, settings.tube.drive / 20);
     glide(chain.tubeThru.gain, tubeOn ? 0 : 1);
-    glide(chain.tubeDrive.gain, driveGain);
+    glide(chain.tubeDrive.gain, driveGain / tubeSpan);
     glide(chain.tubeMakeup.gain, tubeOn ? 1 / driveGain : 0);
 
     const beef = effBeef();
@@ -2659,7 +2666,7 @@
       lines.push('Crossfeed  ' + effFeed());
     }
     if (works && settings.showAttenuation && effTube() !== 'off' && padded.has(media)) {
-      lines.push('Tube  ' + (effTube() === 'we-300b' ? 'WE 300B' : '300B amp') + (settings.tube.drive ? ', drive +' + settings.tube.drive + ' dB' : ''));
+      lines.push('Tube  300B' + (settings.tube.drive ? ', drive +' + settings.tube.drive + ' dB' : ''));
     }
     if (works && settings.showAttenuation && effBeef() !== 'off' && padded.has(media)) {
       lines.push('B-Mode  ' + (settings.beefDb > 0 ? '+' : '\u2212') + Math.abs(settings.beefDb) + ' dB at ' + effBeef() + ' Hz');

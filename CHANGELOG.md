@@ -9,14 +9,14 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
 Tube character: the harmonics of a real 300B, measured.
 
 ### Added
-- **Tube.** Experimental > Tube adds the harmonics of a 300B: **300B amp** is a complete
-  amplifier, matched to its measured 1 kHz distortion spectrum (very clean), and **WE 300B
-  tube** is a Western Electric 300B on its own, from its test certificate (mostly 2nd
-  harmonic, much stronger). Drive pushes the sound harder into the tube and takes the same
-  gain back out after, so the level stays put while the harmonics grow; Mix blends it with
-  the original. The popup says what it adds at the drive set ("At full level: 2nd harmonic
-  -40 dB, 3rd -58 dB") and where peaks start to clip. It is a new step in Customize > Sound
-  path, before convolution by default; pair it with a 300B impulse response for the tone too.
+- **Tube.** Experimental > Tube adds the harmonics of a real 300B: a Western Electric 300B
+  on its load line, from its test certificate. Drive pushes the sound harder into the tube
+  and takes the same gain back out after, so the level stays put while the character changes:
+  gently driven it adds mostly 2nd harmonic; once peaks swing the grid past 0 V, grid current
+  rounds them off and odd harmonics rise. The popup says what it adds at the drive set ("At
+  full level: 2nd harmonic -40 dB, 3rd -58 dB, odd vs even -18 dB"). Mix blends it with the
+  original. It is a new step in Customize > Sound path, before convolution by default; pair it
+  with a 300B impulse response for the tone too.
 
 ### Changed
 - **The codec is a line, not a section.** No heading: just what is playing (Opus · 48 kHz) and
@@ -32,6 +32,8 @@ Tube character: the harmonics of a real 300B, measured.
 ### Good to know
 - A Sound path order you set in 4.0.5 goes back to the default once, now that it has a sixth step.
 - Tube runs 4x oversampled, which delays the sound by about 4 ms.
+- How the 300B behaves past grid 0 V (grid current) is modelled, not measured: real amps differ
+  with their driver stage.
 - As with BAE's other experimental effects, Safari passes only silence to the audio engine
   on YouTube and Spotify, so Tube can't act there.
 

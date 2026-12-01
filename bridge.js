@@ -79,7 +79,7 @@
     ['feedHz', 'yta-feedhz', /^\d{3,4}$/],
     ['feedUs', 'yta-feedus', /^\d{3}$/],
     ['order', 'yta-order', /^[a-z]{3,5}(,[a-z]{3,5}){5}$/],
-    ['tube', 'yta-tube', ['300b-amp', 'we-300b']],
+    ['tube', 'yta-tube', ['300b']],
     ['tubeDrive', 'yta-tubedrive', /^\d{1,2}$/], // page.js keeps these to their ranges
     ['tubeMix', 'yta-tubemix', /^\d{1,3}$/],
     ['convMix', 'yta-convmix', /^\d{1,3}$/],
@@ -217,7 +217,7 @@
   loadIr();
 
   // The Tube stage's curves (tube.js, loaded just before this file), for page.js.
-  const sendCurves = () => document.dispatchEvent(new CustomEvent('yta-tube-curves', { detail: JSON.stringify(TUBE_CURVES) }));
+  const sendCurves = () => document.dispatchEvent(new CustomEvent('yta-tube-curves', { detail: JSON.stringify({ span: TUBE_SPAN, curves: TUBE_CURVES }) }));
   document.addEventListener('yta-tube-query', sendCurves);
   sendCurves();
 
