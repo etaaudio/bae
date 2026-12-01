@@ -207,6 +207,7 @@ function showCodec(status) {
   const video = codec(status.video);
   showFact('audio', audio && { ...audio, name: audioLine({ ...status, audioName: audio.name }) });
   showFact('video', video);
+  el('peek-codec').textContent = audio ? [audio.name, status.audioRate ? status.audioRate / 1000 + ' kHz' : ''].filter(Boolean).join(' · ') : '';
   if (status.choices) lastChoices = status.choices;
   showPickers();
   if (!audio && !video) {
@@ -234,6 +235,7 @@ function clearMeter() {
 function showDb(main, detail) {
   const box = el('db');
   box.textContent = main;
+  box.classList.toggle('goal', main === '0 dB');
   if (detail) {
     const small = document.createElement('small');
     small.textContent = ' ' + detail;
@@ -261,7 +263,7 @@ function showTrueLevel(status) {
   if (!playing) { showStats('stages', []); return; }
   const volume = 20 * Math.log10(status.real);
   const total = volume + (s ? s.pad + s.beef + s.guard : 0);
-  showDb(signedDb(total), Math.abs(total) < 0.05 ? 'full level' : total < 0 ? 'below full scale' : 'above full scale');
+  showDb(signedDb(total), Math.abs(total) < 0.05 ? 'full level' : total < 0 ? 'goal 0 dB' : 'above full level');
   level('real', Math.pow(10, total / 20)); // the green bar shows the same true level, as a share of full scale
   if (!s) { showStats('stages', []); return; }
   const rows = [['Volume', signedDb(volume)]];
@@ -937,11 +939,13 @@ function showPadStatus(status) {
 // Every section folds away to one line. Which are open, which are hidden
 // altogether, and whether help text shows are remembered between openings.
 const LAYOUT_KEY = 'mg-layout-2';
-const layout = { open: ['attenuation', 'codec'], hidden: [], help: false };
+const layout = { open: ['attenuation'], hidden: [], help: false };
 try {
   const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null');
   if (saved && Array.isArray(saved.open) && Array.isArray(saved.hidden)) Object.assign(layout, saved);
 } catch (_) { /* first run, or storage unavailable */ }
+// Codec always opens folded to its one line (codec and rate); a click shows the choices.
+layout.open = layout.open.filter(key => key !== 'codec' && key !== 'output');
 const saveLayout = () => {
   try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (_) { /* not remembered */ }
 };
@@ -965,7 +969,7 @@ for (const section of groups) {
   const fold = section.querySelector('details');
   fold.open = layout.open.includes(key);
   fold.addEventListener('toggle', () => {
-    if (settings.unity) return; // folded for Purist: not the user's own layout, so not remembered
+    if (settings.unity || key === 'codec') return; // folded for Purist, or Codec: not remembered
     layout.open = layout.open.filter(name => name !== key);
     if (fold.open) layout.open.push(key);
     saveLayout();
@@ -1040,10 +1044,6 @@ function updatePeeks() {
   const db = text('db');
   el('peek-attenuation').textContent = settings.unity ? '0 dB · purist'
     : (db === '…' || db === '–' ? '' : db + ' · ') + (settings.trueVolume ? 'bypassed' : 'off');
-  const formats = [text('audio'), text('video')].filter(name => name && name !== '…' && name !== '–' && name !== 'Not detected');
-  el('peek-codec').textContent = formats.join(' / ');
-  const chosen = outputSelect.options[outputSelect.selectedIndex];
-  el('peek-output').textContent = chosen ? chosen.textContent : '';
   el('peek-experimental').textContent = settings.unity ? 'off · purist'
     : [padDb > 0 ? '+' + padDb + ' dB' : '', FEED_NAMES[settings.crossfeed] ? 'crossfeed' : '', TUBE_NAMES[settings.tube] || '',
       beefHz(settings.beef) ? 'B-Mode ' + beefName(settings.beef) : '',
@@ -1056,6 +1056,7 @@ function blank(message, tone) {
   clearMeter();
   el('audio').textContent = '–';
   el('video').textContent = '–';
+  el('peek-codec').textContent = '';
   showDb('–');
   say('codec', message, tone); // the Codec section is the one that's open, so the reason shows there too
   say('speedNote', '');
