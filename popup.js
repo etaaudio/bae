@@ -828,7 +828,8 @@ function showGuardStatus(status) {
 const pathSelect = el('audioPath');
 const PATH_NAMES = { tap: 'Tap', capture: 'Stream capture', rebuild: 'Rebuild' };
 function showPath() {
-  pathSelect.value = PATH_NAMES[settings.audioPath] ? settings.audioPath : 'tap';
+  pathSelect.value = settings.unity || !PATH_NAMES[settings.audioPath] ? 'tap' : settings.audioPath;
+  pathSelect.disabled = !!settings.unity; // Purist plays through Tap only
 }
 pathSelect.addEventListener('change', async () => {
   settings.audioPath = pathSelect.value;
