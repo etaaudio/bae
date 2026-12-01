@@ -856,14 +856,17 @@
   /* ----------------------------- audio output device ----------------------------- */
 
   // '' means the system output. Fails quietly when the device is unplugged
-  // or the browser has no per-element output control.
+  // or the browser has no per-element output control. Once BAE's engine has
+  // the sound, the engine is what plays it, so it is routed too.
   function route(media) {
-    try {
-      if (typeof media.setSinkId !== 'function') return;
-      if ((media.sinkId || '') === settings.output) return;
-      const done = media.setSinkId(settings.output);
-      if (done && typeof done.catch === 'function') done.catch(() => {});
-    } catch (_) { /* stay on the current output */ }
+    for (const node of [media, engine]) {
+      try {
+        if (!node || typeof node.setSinkId !== 'function') continue;
+        if ((typeof node.sinkId === 'string' ? node.sinkId : '') === settings.output) continue;
+        const done = node.setSinkId(settings.output);
+        if (done && typeof done.catch === 'function') done.catch(() => {});
+      } catch (_) { /* stay on the current output */ }
+    }
   }
 
   /* --------------------- every media element, attached or not --------------------- */
@@ -1646,6 +1649,7 @@
       if (!engine) {
         engine = new AudioEngine();
         if (typeof engine.addEventListener === 'function') engine.addEventListener('statechange', attachWaiting);
+        route(media);
       }
       waiting.add(media);
       wakeEngine();
