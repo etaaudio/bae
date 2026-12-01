@@ -6,28 +6,30 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
 
 ## 4.0.6 (2026-11-30)
 
-Tube character: the harmonics of four real triodes, from a 300B to a 12AU7.
+Harmonics: four real triodes from a 300B to a 12AU7, tape, vinyl, or your own.
 
 ### Added
-- **Tube.** Tone > Tube adds the harmonics of a real triode: **300B** (a Western
-  Electric 300B on its load line, from its test certificate), and from their RCA and other
-  datasheets at their published operating points **845** as a single-ended output tube and
-  **6SN7** and **12AU7** as preamp stages. Drive pushes the sound harder into the tube
-  and takes the same gain back out after, so the level stays put while the character changes:
-  gently driven it adds mostly 2nd harmonic; once peaks swing the grid past 0 V, grid current
-  rounds them off and odd harmonics rise. The popup says what it adds at the drive set ("At
-  full level: 2nd harmonic -40 dB, 3rd -58 dB, odd vs even -18 dB") and draws the 2nd to 6th
-  harmonics as bars that move as you change the tube, drive or mix. Mix blends it with the
-  original. Drive goes up to +5 dB. It is a new step in Customize > Sound path, before convolution by default; pair it
-  with a 300B impulse response for the tone too.
+- **Harmonics.** Tone > Harmonics adds the harmonics music picks up on its way through real
+  equipment. Tubes: **300B** (a Western Electric 300B on its load line, from its test
+  certificate), and from their RCA and other datasheets at their published operating points
+  the **845** as a single-ended output tube and the **6SN7** and **12AU7** as preamp stages.
+  **Tape** (saturation, mostly 3rd harmonic) and **Vinyl** (stylus tracing, mostly 2nd).
+  **Custom** starts from the model you had and lets you drag the 2nd to 6th harmonics yourself.
+  Drive, up to +5 dB, pushes the sound harder into the curve and takes the same gain back out
+  after, so the level stays put while the character changes: gently driven it is mostly the
+  levels shown; pushed past full level, the peaks round off and odd harmonics rise. Mix blends
+  it with the original. The popup draws the 2nd to 6th harmonics as bars and says what it adds
+  ("At full level: 2nd harmonic -40 dB, 3rd -58 dB, odd vs even -18 dB"). It is a step in
+  Customize > Sound path, after B-Mode by default; pair it with a 300B impulse response under
+  Convolution for the tone too.
 
 ### Changed
-- **A new layout.** Experimental is now **Tone**: B-Mode, Tube, Crossfeed and Gain, in the
+- **A new layout.** Experimental is now **Tone**: B-Mode, Harmonics, Crossfeed and Gain, in the
   order the sound meets them, each with a switch on its left that opens its settings when on.
   Switched off, an effect keeps its settings for next time. Padded bits is now **Gain**, with
   Clip guard (still the peak limiter by default) under it. Speed, Convolution, Sound path and
   Audio path (under Experimental) moved into **Customize**; Speed can be brought back into the
-  main panel from there. Sound path now starts B-Mode, Tube, Crossfeed, Convolution, Gain,
+  main panel from there. Sound path now starts B-Mode, Harmonics, Crossfeed, Convolution, Gain,
   Clip guard. The readout on the video says Gain instead of Padded.
   The panel is wider (380 px), and every slider gets a full-width row of its own.
 - **The codec is a line, not a section.** No heading: just what is playing (Opus · 48 kHz) and
@@ -42,12 +44,12 @@ Tube character: the harmonics of four real triodes, from a 300B to a 12AU7.
 
 ### Good to know
 - A Sound path order you set in 4.0.5 goes back to the default once, now that it has a sixth step.
-- Tube runs 4x oversampled, which delays the sound by about 4 ms.
+- Harmonics runs 4x oversampled, which delays the sound by about 4 ms.
 - How the tubes behave past grid 0 V (grid current) is modelled, not measured: real amps differ
   with their driver stage. The datasheet tubes are models fitted to their sheets (operating point,
   and for the 845 its rated 5% 2nd harmonic at full output), not measurements of real tubes.
 - As with BAE's other experimental effects, Safari passes only silence to the audio engine
-  on YouTube and Spotify, so Tube can't act there.
+  on YouTube and Spotify, so Harmonics can't act there.
 
 ## 4.0.5 (2026-11-30)
 

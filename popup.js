@@ -13,7 +13,7 @@ const DEFAULTS = {
   feedDb: '6', feedHz: '700', feedUs: '280', order: 'beef,tube,feed,conv,pad,guard',
   convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
   tube: 'off', tubeDrive: '0', tubeMix: '100',
-  tubeName: '300b', feedName: 'medium', // the tube and crossfeed picked, kept while they are switched off
+  tubeName: '300b', feedName: 'medium', tubeCustom: '-40,-58,-73,-86,-98', // the tube and crossfeed picked, kept while they are switched off
   irName: '', irInfo: '' // the response itself (irData) is stored apart: it can be megabytes
 };
 const settings = { ...DEFAULTS };
@@ -1204,11 +1204,19 @@ function showConvStatus(status) {
 // Tube: a measured 300B curve (tube.js). The note says what it adds: the 2nd
 // and 3rd harmonic of a full-level tone at the drive and mix set, and the odd
 // harmonics against the even ones, worked out from the same curve page.js uses.
-const TUBE_NAMES = { '300b': '300B', 845: '845', '6sn7': '6SN7', '12au7': '12AU7' };
-function tubeHarmonics() { // [H2..H6] in dB below the tone
-  const points = TUBE_CURVES[settings.tubeName];
-  const mix = Number(settings.tubeMix) / 100;
-  const drive = Math.pow(10, Number(settings.tubeDrive) / 20);
+const TUBE_NAMES = { '300b': '300B', 845: '845', '6sn7': '6SN7', '12au7': '12AU7', tape: 'Tape', vinyl: 'Vinyl', custom: 'Custom' };
+// The curve for a model: from tube.js, or for Custom built from the five levels (harmonics.js).
+let customCurve = { key: '', points: null };
+function curveFor(name) {
+  if (name !== 'custom') return TUBE_CURVES[name];
+  const levels = parseHarmonics(settings.tubeCustom) || parseHarmonics(DEFAULTS.tubeCustom);
+  if (customCurve.key !== levels.join(',')) customCurve = { key: levels.join(','), points: harmonicsCurve(levels, TUBE_SPAN) };
+  return customCurve.points;
+}
+function tubeHarmonics(name = settings.tubeName, driveDb = Number(settings.tubeDrive), mixPct = Number(settings.tubeMix)) { // [H2..H6] in dB below the tone
+  const points = curveFor(name);
+  const mix = mixPct / 100;
+  const drive = Math.pow(10, driveDb / 20);
   const last = points.length - 1;
   const shape = x => { // as the WaveShaperNode does: linear between points, held past the ends
     const at = Math.min(last, Math.max(0, (x / TUBE_SPAN + 1) / 2 * last));
@@ -1230,9 +1238,13 @@ function tubeHarmonics() { // [H2..H6] in dB below the tone
   return bins.slice(1).map(b => 20 * Math.log10(Math.max(b, 1e-12) / bins[0]));
 }
 // Bars for the 2nd to 6th harmonic at full level: even ones green (warm), odd
-// amber (edgier). They move with the model, drive and mix.
+// amber (edgier). They move with the model, drive and mix. For Custom they are
+// the user's own levels, before drive and mix, and drag up and down.
+const customBars = () => settings.tubeName === 'custom';
 function drawTubeGraph() {
-  const h = tubeHarmonics();
+  const custom = customBars();
+  const h = custom ? parseHarmonics(settings.tubeCustom) || parseHarmonics(DEFAULTS.tubeCustom) : tubeHarmonics();
+  el('tubeGraph').classList.toggle('custom', custom);
   const TOP = 0, BOT = -110, X0 = 34, W = 260, Y0 = 8, H = 112;
   const y = db => Y0 + (TOP - Math.max(BOT, Math.min(TOP, db))) / (TOP - BOT) * H;
   let svg = '';
@@ -1251,11 +1263,35 @@ function drawTubeGraph() {
   });
   el('tubeGraph').innerHTML = svg;
 }
+// Custom: drag a bar (or click above or below it) to set that harmonic, -20 to -100 dB.
+let barDrag = -1;
+let barSave = null;
+function dragBar(event) {
+  const box = el('tubeGraph').getBoundingClientRect();
+  const vx = (event.clientX - box.left) / box.width * 300, vy = (event.clientY - box.top) / box.height * 150;
+  if (barDrag < 0) barDrag = Math.max(0, Math.min(4, Math.floor((vx - 34) / 52)));
+  const db = Math.round(Math.max(-100, Math.min(-20, 0 - (vy - 8) / 112 * 110)));
+  const levels = parseHarmonics(settings.tubeCustom) || parseHarmonics(DEFAULTS.tubeCustom);
+  if (levels[barDrag] === db) return;
+  levels[barDrag] = db;
+  settings.tubeCustom = levels.join(',');
+  drawTubeGraph();
+  if (barSave) return; // saved at most once a frame while dragging
+  barSave = requestAnimationFrame(() => { barSave = null; saveTone(); });
+}
+el('tubeGraph').addEventListener('pointerdown', event => {
+  if (!customBars()) return;
+  barDrag = -1;
+  el('tubeGraph').setPointerCapture(event.pointerId);
+  dragBar(event);
+});
+el('tubeGraph').addEventListener('pointermove', event => { if (barDrag >= 0) dragBar(event); });
+el('tubeGraph').addEventListener('pointerup', () => { barDrag = -1; });
 function showTubeStatus(status) {
   if (!el('menu-tube').hidden) drawTubeGraph();
   const on = !!TUBE_NAMES[settings.tube];
   if (!on) say('tubeNote', '');
-  else if (settings.unity) say('tubeNote', 'Purist is on: tube is off.');
+  else if (settings.unity) say('tubeNote', 'Purist is on: harmonics are off.');
   else if (status.padCan === false) say('tubeNote', 'This browser has no audio engine to do this with.');
   else if (!status.padOn) say('tubeNote', 'Click the video once to start it. Browsers hold new audio processing until you touch the page.', 'bad');
   else if (!status.tubeReady) say('tubeNote', status.padError && /tube/.test(status.padError) ? "Couldn't start the tube: " + status.padError : 'Getting the tube ready...');
@@ -1263,7 +1299,7 @@ function showTubeStatus(status) {
     const h = tubeHarmonics();
     const power = list => list.reduce((sum, db) => sum + Math.pow(10, db / 10), 0);
     const oddDb = 10 * Math.log10(power([h[1], h[3]]) / power([h[0], h[2], h[4]]));
-    const dbText = db => (db < 0 ? MINUS : '+') + Math.abs(Math.round(db)) + ' dB';
+    const dbText = db => { const r = Math.round(db); return (r < 0 ? MINUS : r > 0 ? '+' : '') + Math.abs(r) + ' dB'; };
     const drive = Number(settings.tubeDrive);
     say('tubeNote', 'At full level: 2nd harmonic ' + dbText(h[0]) + ', 3rd ' + dbText(h[1]) + ', odd vs even ' + dbText(oddDb) +
       (drive ? '. Peaks above ' + MINUS + drive + ' dB swing the grid past 0 V.' : '.'), 'good');
@@ -1323,6 +1359,10 @@ for (const button of document.querySelectorAll('[data-item]')) {
   button.addEventListener('click', () => switchItem(button.dataset.item));
 }
 tubePick.addEventListener('change', () => {
+  // Custom starts from the model before it, as that model sounds at a full swing.
+  if (tubePick.value === 'custom' && settings.tubeName !== 'custom') {
+    settings.tubeCustom = tubeHarmonics(settings.tubeName, 0, 100).map(db => Math.round(Math.max(-100, Math.min(-20, db)))).join(',');
+  }
   settings.tubeName = tubePick.value;
   if (TUBE_NAMES[settings.tube]) settings.tube = settings.tubeName;
   drawTubeGraph();
@@ -1331,7 +1371,7 @@ tubePick.addEventListener('change', () => {
 
 // Sound path: the order BAE's effects run in, any the user likes. Clip guard
 // anywhere but last is allowed, with a warning: what follows it can clip.
-const STAGE_NAMES = { beef: 'B-Mode', tube: 'Tube', feed: 'Crossfeed', conv: 'Convolution', pad: 'Gain', guard: 'Clip guard' };
+const STAGE_NAMES = { beef: 'B-Mode', tube: 'Harmonics', feed: 'Crossfeed', conv: 'Convolution', pad: 'Gain', guard: 'Clip guard' };
 const STAGES = Object.keys(STAGE_NAMES);
 const orderList = () => {
   const list = String(settings.order).split(',');

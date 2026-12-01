@@ -5,6 +5,7 @@
 <title>Tube check</title>
 <pre id="out">running...</pre>
 <script src="../tube.js"></script>
+<script src="../harmonics.js"></script>
 <script>
 const RATE = 48000;
 // 1 s of a 1 kHz sine at `dbfs` through gain(drive / span) -> curve -> gain(1/drive), as page.js does: level change and H2, H3 in dBc.
@@ -69,6 +70,17 @@ async function latency() {
     r = await harmonics(name, -12, 0);
     check(name + ' -12 dBFS level change', r.level, 0, 0.3);
   }
+  // Tape leads with the 3rd, Vinyl with the 2nd, at the levels bae_tubes.py set.
+  r = await harmonics('tape', 0, 0);
+  check('tape 0 dBFS H3', r.h[1], -30, 1); check('tape 0 dBFS H2', r.h[0], -50, 1.5);
+  r = await harmonics('vinyl', 0, 0);
+  check('vinyl 0 dBFS H2', r.h[0], -32, 1); check('vinyl 0 dBFS H3', r.h[1], -46, 1.5);
+  // Custom: the levels asked for come out at full level (H2, H3 checked here).
+  TUBE_CURVES.custom = harmonicsCurve([-30, -45, -60, -70, -80], TUBE_SPAN);
+  r = await harmonics('custom', 0, 0);
+  check('custom 0 dBFS H2', r.h[0], -30, 1.5); check('custom 0 dBFS H3', r.h[1], -45, 1.5);
+  r = await harmonics('custom', -12, 0);
+  check('custom -12 dBFS level change', r.level, 0, 0.3);
   lines.push('4x shaper delay: ' + await latency() + ' samples');
   document.getElementById('out').textContent = lines.join('\n') + '\n\n' + (fails.length ? 'FAIL' : 'PASS');
   document.title = fails.length ? 'FAIL' : 'PASS';

@@ -111,6 +111,7 @@
   .tube-graph .even { fill: var(--live); }
   .tube-graph .odd { fill: var(--asked); }
   .tube-graph .grid { stroke: var(--groove); stroke-width: 1; }
+  .tube-graph.custom { cursor: ns-resize; touch-action: none; }
   input[type="range"]:disabled, .presets button:disabled, .off { opacity: 0.4; }
   .presets button:disabled { cursor: default; }
   .switch:focus-visible { outline: 2px solid var(--live); outline-offset: 4px; border-radius: 4px; }
@@ -409,15 +410,22 @@
     </div>
     <div class="item" id="item-tube">
     <button class="switch lead" type="button" role="switch" aria-checked="false" data-item="tube">
-      <span class="track" aria-hidden="true"></span><span>Tube <small class="sub" id="sub-tube"></small></span>
+      <span class="track" aria-hidden="true"></span><span>Harmonics <small class="sub" id="sub-tube"></small></span>
     </button>
     <div class="menu" id="menu-tube">
     <label class="pick"><span>Model</span>
       <select id="tubeName">
-        <option value="300b">300B</option>
-        <option value="845">845</option>
-        <option value="6sn7">6SN7</option>
-        <option value="12au7">12AU7</option>
+        <optgroup label="Tubes">
+          <option value="300b">300B</option>
+          <option value="845">845</option>
+          <option value="6sn7">6SN7</option>
+          <option value="12au7">12AU7</option>
+        </optgroup>
+        <optgroup label="Other">
+          <option value="tape">Tape</option>
+          <option value="vinyl">Vinyl</option>
+          <option value="custom">Custom (drag the bars)</option>
+        </optgroup>
       </select>
     </label>
     <div class="knobs">
@@ -426,7 +434,7 @@
     </div>
     <svg class="tube-graph" id="tubeGraph" viewBox="0 0 300 150" role="img" aria-label="Harmonics the tube adds at full level"></svg>
     <p class="line" id="tubeNote"></p>
-    <p class="line help">Tube adds the harmonics of a real triode. The 300B is a Western Electric 300B on its load line, from its test certificate; the others are modelled from their datasheets at their published operating points (the 845 as a single-ended output tube, the 6SN7 and 12AU7 as preamp stages). Drive pushes the sound harder into the tube and takes the same gain back out after, so the level stays put while the character changes: gently driven it adds mostly 2nd harmonic; once peaks swing the grid past 0 V, grid current rounds them off and odd harmonics rise. Mix blends it with the original. Pair it with a 300B impulse response under Convolution for the tone as well.</p>
+    <p class="line help">Harmonics adds the harmonics music picks up on its way through real equipment. Tubes: the 300B is a Western Electric 300B on its load line, from its test certificate; the 845 (a single-ended output tube), 6SN7 and 12AU7 (preamp stages) are modelled from their datasheets at their published operating points. Tape is tape saturation, mostly 3rd harmonic; Vinyl is stylus tracing, mostly 2nd. Custom starts from the model you had and lets you drag the 2nd to 6th harmonics yourself: the bars are the levels at full level, before Drive and Mix. Drive pushes the sound harder into the curve and takes the same gain back out after, so the level stays put while the character changes: gently driven it is mostly the levels shown; pushed past full level, the peaks round off and odd harmonics rise. Mix blends it with the original.</p>
     </div>
     </div>
     <div class="item" id="item-feed">
@@ -587,6 +595,7 @@
   </section>
 
   <script src="tube.js"></script>
+  <script src="harmonics.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
