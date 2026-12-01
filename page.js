@@ -871,17 +871,25 @@
   // Bandcamp streams from bcbits.com, which doesn't allow cross-origin reads,
   // so the audio engine would hear only silence. cors.json adds the header
   // (once the user allows Bandcamp, which asks for bcbits.com too), and the
-  // element is asked to load cross-origin. If that load fails (the header
-  // isn't there), it loads again the ordinary way: playing beats effects.
+  // element is asked to load cross-origin. Where that load fails (permission
+  // declined, or Safari, which can't change response headers) it loads again
+  // the ordinary way, and this tab stops asking: playing beats effects.
+  // Bandcamp retries a failed load with a fresh URL, so the reload uses
+  // whatever src is current, not the one that failed.
   const srcProp = Object.getOwnPropertyDescriptor(mediaProto, 'src');
+  let corsBroken = false;
+  try { corsBroken = sessionStorage.getItem('bae-nocors') === '1'; } catch (_) { /* storage off */ }
   if (srcProp && srcProp.set && srcProp.configurable) {
     Object.defineProperty(mediaProto, 'src', { ...srcProp, set(value) {
-      if (this.crossOrigin === null && /^https:\/\/[^/]+\.bcbits\.com\//.test(String(value))) {
+      if (!corsBroken && this.crossOrigin === null && /^https:\/\/[^/]+\.bcbits\.com\//.test(String(value))) {
         this.crossOrigin = 'anonymous';
         this.addEventListener('error', () => {
-          if (this.crossOrigin !== 'anonymous' || srcProp.get.call(this) !== String(value)) return;
+          if (this.crossOrigin !== 'anonymous') return;
+          corsBroken = true;
+          try { sessionStorage.setItem('bae-nocors', '1'); } catch (_) { /* storage off */ }
+          const current = srcProp.get.call(this);
           this.removeAttribute('crossorigin');
-          srcProp.set.call(this, value);
+          srcProp.set.call(this, current);
           this.play().catch(() => {});
         }, { once: true });
       }
