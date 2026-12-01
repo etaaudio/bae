@@ -563,8 +563,9 @@ const FEED_DOTS = [[-0.95, 0.15], [-0.6, 0.55], [-0.3, 0.95], [0, 0.3], [0.05, 0
 // Resistor: the circuit itself, and what each resistor value lets through.
 function drawResistor() {
   const r = Number(settings.feedRes), o = Number(settings.feedSrc), db = -20 * Math.log10(1 + Math.pow(10, r - o));
-  const ink = 'var(--ink)', soft = 'var(--soft)', blue = 'var(--calm)', groove = 'var(--groove)';
-  let svg = `<text class="big" x="0" y="12">${db > -0.05 ? '0' : MINUS + Math.abs(db).toFixed(0)} dB</text><text x="0" y="25">each channel into the other</text>`;
+  const on = !!FEED_NAMES[settings.crossfeed] && !settings.unity;
+  const ink = 'var(--ink)', soft = 'var(--soft)', blue = on ? 'var(--calm)' : soft, groove = 'var(--groove)';
+  let svg = `<text class="big${on ? '' : ' off'}" x="0" y="12">${db > -0.05 ? '0' : MINUS + Math.abs(db).toFixed(0)} dB</text><text x="0" y="25">each channel into the other</text>`;
   const y1 = 46, y2 = 78, xl = 150, xr = 290, rx = 230;
   svg += `<text x="${xl - 6}" y="${y1 + 3}" text-anchor="end">L</text><text x="${xl - 6}" y="${y2 + 3}" text-anchor="end">R</text>`;
   for (const y of [y1, y2]) svg += `<line x1="${xl}" y1="${y}" x2="${xr}" y2="${y}" style="stroke:${ink};stroke-opacity:.6" stroke-width="1.5"/>` +
@@ -601,10 +602,11 @@ function drawFeedStage() {
   }
   stageEl.setAttribute('viewBox', '0 0 300 150');
   const name = settings.feedName, on = !!FEED_NAMES[settings.crossfeed] && !settings.unity;
-  const mono = on && name === 'mono', resistor = name === 'resistor';
+  // Switched off, the drawing keeps the picked setting's shape, in grey, so on and off only change colour.
+  const mono = name === 'mono', resistor = name === 'resistor';
   const db = name === 'mono' ? 0 : resistor ? 20 * Math.log10(1 + Math.pow(10, settings.feedRes - settings.feedSrc)) : Number(settings.feedDb);
   const us = resistor ? 0 : Number(settings.feedUs), hz = Number(settings.feedHz);
-  const k = on ? Math.min(1, Math.pow(10, -db / 20) / 0.6) : 0, e = Math.pow(k, 0.7), m = mono ? 1 : 0;
+  const k = Math.min(1, Math.pow(10, -db / 20) / 0.6), e = Math.pow(k, 0.7), m = mono ? 1 : 0;
   const angle = resistor ? 6 : Math.asin(Math.min(1, us / FEED_HEAD_US)) * 180 / Math.PI;
   const dull = resistor ? 0 : Math.min(1, 700 / hz), far = !resistor && !mono && us > FEED_HEAD_US;
   const cx = 150, FRONT = 124, DEEP = 88, SQ = 18;
@@ -616,24 +618,25 @@ function drawFeedStage() {
     const p = dir > 0 ? -1 + i / 12 : 1 - i / 12;
     return (i || dir < 0 ? 'L' : 'M') + (cx + p * hw(t)).toFixed(1) + ' ' + yAt(base, p, t).toFixed(1);
   }).join('');
-  const blue = 'var(--calm)', line = far ? 'var(--asked)' : blue;
+  const blue = on ? 'var(--calm)' : 'var(--soft)', line = far && on ? 'var(--asked)' : blue;
   let svg = '';
   if (e > 0.02) svg += `<path d="${edge(FRONT + 7, 0, 1)}${edge(back, 1, -1)}Z" style="fill:${blue};fill-opacity:${0.1 * e};stroke:${blue};stroke-opacity:${0.35 * e}" stroke-dasharray="3 3"/>`;
   const sx = half * (1 - m) * (0.3 + 0.7 * e), sp = sx / Math.max(1, hw(0));
   for (const side of [-1, 1]) {
     const x = cx + side * sx, y = yAt(FRONT, sp, 0) + (1 - e) * 14;
     svg += `<rect x="${(x - SQ / 2).toFixed(1)}" y="${(y - SQ / 2).toFixed(1)}" width="${SQ}" height="${SQ}" rx="4" style="fill:none;stroke:${line};stroke-opacity:.85" stroke-width="1.5" stroke-dasharray="4 3"/>`;
-    if (side > 0 && on && !mono && !resistor) svg += `<text x="${(x + SQ / 2 + 4).toFixed(1)}" y="${(y + 3).toFixed(1)}">${Math.round(angle)}°</text>`;
+    if (side > 0 && !mono && !resistor) svg += `<text x="${(x + SQ / 2 + 4).toFixed(1)}" y="${(y + 3).toFixed(1)}">${Math.round(angle)}°</text>`;
   }
   FEED_DOTS.forEach(([pan, d], i) => {
     const p = pan * 0.92, xo = cx + p * hw(d), yo = yAt(FRONT - 2 - d * (depth - 8), p, d), xi = cx + pan * 20, yi = FRONT + 16 - d * 6;
     svg += `<circle cx="${(xi + (xo - xi) * e).toFixed(1)}" cy="${(yi + (yo - yi) * e).toFixed(1)}" r="${((3 + (i % 3)) * (0.6 + 0.4 * e)).toFixed(1)}" style="fill:${blue};fill-opacity:${0.45 + (i % 4) * 0.12}"/>`;
   });
   {
-    const width = !on || e < 0.05 ? 'Between your ears' : mono ? 'Centre' : '±' + Math.round(angle) + '°';
-    const stage = !on || e < 0.05 ? 'inside your head' : mono ? 'one source, full depth' : e < 0.6 ? 'opening up' : 'wide and deep';
-    svg += `<text x="0" y="9">Width</text><text class="big${far ? ' far' : ''}" x="0" y="24">${width}</text>` +
-      `<text x="300" y="9" text-anchor="end">Stage</text><text class="big" x="300" y="24" text-anchor="end">${stage}</text>`;
+    const width = e < 0.05 ? 'Between your ears' : mono ? 'Centre' : '±' + Math.round(angle) + '°';
+    const stage = !on ? 'off' : e < 0.05 ? 'inside your head' : mono ? 'one source, full depth' : e < 0.6 ? 'opening up' : 'wide and deep';
+    const big = 'big' + (on ? '' : ' off');
+    svg += `<text x="0" y="9">Width</text><text class="${big}${far && on ? ' far' : ''}" x="0" y="24">${width}</text>` +
+      `<text x="300" y="9" text-anchor="end">Stage</text><text class="${big}" x="300" y="24" text-anchor="end">${stage}</text>`;
   }
   el('feedStage').innerHTML = svg;
 }
@@ -1572,6 +1575,7 @@ function showItems() {
   if (want.some((item, i) => have[i] !== item)) for (const item of want) tone.append(item);
   drawWire();
   if (tubePick.value !== settings.tubeName) tubePick.value = settings.tubeName;
+  if (!el('menu-feed').hidden) drawFeedStage(); // blue on, grey off
 }
 // A card opens when its effect is switched on and closes when it is switched off;
 // in between, clicking its name folds or unfolds it without touching the effect.

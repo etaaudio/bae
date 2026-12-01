@@ -116,6 +116,8 @@
   .feed-stage text { font-size: 10px; fill: var(--soft); }
   .feed-stage .big { font-size: 13px; fill: var(--ink); font-weight: 600; }
   .feed-stage .far { fill: var(--asked); }
+  .feed-stage .off { fill: var(--soft); }
+  #item-feed:not(.on) .feed-seg { --acc: var(--soft); }
   .knob.delay input[type="range"] { -webkit-appearance: none; appearance: none; height: 12px; border-radius: 4px; background: linear-gradient(90deg, color-mix(in srgb, var(--calm) 35%, transparent) 0 88.3%, color-mix(in srgb, var(--asked) 40%, transparent) 88.3% 100%); }
   .knob.delay input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 4px; height: 18px; border-radius: 2px; background: var(--calm); border: 0; }
   .knob.delay.far input[type="range"]::-webkit-slider-thumb { background: var(--asked); }
