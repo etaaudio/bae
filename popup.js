@@ -598,12 +598,11 @@ function drawFeedStage() {
   stageEl.setAttribute('viewBox', '0 0 300 150');
   const name = settings.feedName, on = !!FEED_NAMES[settings.crossfeed] && !settings.unity;
   // Switched off, the drawing keeps the picked setting's shape, in grey, so on and off only change colour.
-  const mono = name === 'mono', resistor = name === 'resistor';
-  const db = name === 'mono' ? 0 : resistor ? 20 * Math.log10(1 + Math.pow(10, settings.feedRes - settings.feedSrc)) : Number(settings.feedDb);
-  const us = resistor ? 0 : Number(settings.feedUs), hz = Number(settings.feedHz);
+  const mono = name === 'mono', db = mono ? 0 : Number(settings.feedDb);
+  const us = Number(settings.feedUs), hz = Number(settings.feedHz);
   const k = Math.min(1, Math.pow(10, -db / 20) / 0.6), e = Math.pow(k, 0.7), m = mono ? 1 : 0;
-  const angle = resistor ? 6 : Math.asin(Math.min(1, us / FEED_HEAD_US)) * 180 / Math.PI;
-  const dull = resistor ? 0 : Math.min(1, 700 / hz), far = !resistor && !mono && us > FEED_HEAD_US;
+  const angle = Math.asin(Math.min(1, us / FEED_HEAD_US)) * 180 / Math.PI;
+  const dull = Math.min(1, 700 / hz), far = !mono && us > FEED_HEAD_US;
   const cx = 150, FRONT = 124, DEEP = 88, SQ = 18;
   const sinA = Math.sin(Math.max(angle, 6) * Math.PI / 180);
   const half = mono ? 16 : 132 * sinA, depth = mono ? DEEP : DEEP * e * (0.6 + 0.4 * dull);
@@ -620,7 +619,7 @@ function drawFeedStage() {
   for (const side of [-1, 1]) {
     const x = cx + side * sx, y = yAt(FRONT, sp, 0) + (1 - e) * 14;
     svg += `<rect x="${(x - SQ / 2).toFixed(1)}" y="${(y - SQ / 2).toFixed(1)}" width="${SQ}" height="${SQ}" rx="4" style="fill:none;stroke:${line};stroke-opacity:.85" stroke-width="1.5" stroke-dasharray="4 3"/>`;
-    if (side > 0 && !mono && !resistor) svg += `<text x="${(x + SQ / 2 + 4).toFixed(1)}" y="${(y + 3).toFixed(1)}">${Math.round(angle)}°</text>`;
+    if (side > 0 && !mono) svg += `<text x="${(x + SQ / 2 + 4).toFixed(1)}" y="${(y + 3).toFixed(1)}">${Math.round(angle)}°</text>`;
   }
   FEED_DOTS.forEach(([pan, d], i) => {
     const p = pan * 0.92, xo = cx + p * hw(d), yo = yAt(FRONT - 2 - d * (depth - 8), p, d), xi = cx + pan * 20, yi = FRONT + 16 - d * 6;
