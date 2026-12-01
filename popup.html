@@ -501,7 +501,7 @@
       <label class="knob"><span>Source</span><input type="range" data-set="feedSrc" min="-1" max="3" step="1" data-ohms><output></output></label>
     </div>
     <p class="line" id="feedNote"></p>
-    <p class="line help">Crossfeed mixes a little of each channel into the other, low-passed and slightly delayed, so headphones sound less split down the middle. It is for headphones only. Custom sets the three by hand: how far below the direct sound the crossfed sound sits, where its low-pass starts, and how late it arrives; moving any of them switches to Custom. A real head delays sound by at most 630 µs, so past that (amber) the sound spreads wider than any head could hear it. Mono gives both ears the same mix of left and right, after Anatoly Likhnitsky's &ldquo;Stereo or Mono&rdquo;. Resistor is a resistor between the left and right wires, driven from the source's output impedance: the other channel gets source / (resistor + source), with no filter or delay.</p>
+    <p class="line help">Crossfeed mixes a little of each channel into the other, low-passed and slightly late, so headphones sound less split down the middle. Custom sets the amount, cutoff and delay; moving any of them switches to Custom. A real head delays sound by at most 630 µs; past that (amber) it spreads wider than a head could. Mono gives both ears the same mix, after Anatoly Likhnitsky's &ldquo;Stereo or Mono&rdquo;. Resistor models a resistor between the left and right wires: the other channel gets source / (resistor + source), unfiltered.</p>
     </div>
     </div>
     </div>
