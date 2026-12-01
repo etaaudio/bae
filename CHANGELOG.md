@@ -25,6 +25,8 @@ Harmonics: four real triodes from a 300B to a 12AU7, tape, vinyl, or your own.
   Convolution for the tone too.
 
 ### Changed
+- **Audio path moved to Output.** It was alone under Customize > Experimental; it now sits under
+  Device in the Output card, with its readout, and Output's summary names the path when it isn't Tap.
 - **The website's colours and look.** BAE follows bestaudioenhancer.com: its dark palette
   (stone, cream and warm grey), monospace section labels, pill buttons and rounder cards, and
   one colour rule. Green means nothing is processed, Purist, and nothing else; blue means BAE
@@ -72,6 +74,10 @@ Harmonics: four real triodes from a 300B to a 12AU7, tape, vinyl, or your own.
   and for the 845 its rated 5% 2nd harmonic at full output), not measurements of real tubes.
 - As with BAE's other experimental effects, Safari passes only silence to the audio engine
   on YouTube and Spotify, so Harmonics can't act there.
+
+### Fixed
+- **Output device.** Choosing a device under Output now moves BAE's own sound there too. Before,
+  only the video was switched, so with any effect on the sound stayed on the system output.
 
 ## 4.0.5 (2026-11-30)
 

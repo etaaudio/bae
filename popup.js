@@ -1082,7 +1082,7 @@ function updatePeeks() {
     : [beefHz(settings.beef) ? 'B-Mode' : '', TUBE_NAMES[settings.tube] || '', FEED_NAMES[settings.crossfeed] ? 'crossfeed' : '',
       ].filter(Boolean).join(' · ');
   const device = outputSelect.options[outputSelect.selectedIndex];
-  el('peek-output').textContent = device ? device.textContent : '';
+  el('peek-output').textContent = [settings.audioPath !== 'tap' && PATH_NAMES[settings.audioPath], device && device.textContent].filter(Boolean).join(' · ');
   el('peek-speed').textContent = times(speed) + (speed !== 1 && !settings.pitchCorrection ? ' pitch free' : '');
 }
 
