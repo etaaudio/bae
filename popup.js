@@ -1378,7 +1378,7 @@ function showTubeStatus(status) {
 const signalPath = document.querySelector('.path');
 function bubbleColour(stage) { // a CSS colour, or '' for a bubble that isn't lit
   const purist = !!settings.unity;
-  if (stage.classList.contains('item')) return stage.classList.contains('on') ? 'var(--calm)' : '';
+  if (stage.classList.contains('item')) return !stage.classList.contains('on') ? '' : stage.id === 'item-tube' ? 'var(--asked)' : 'var(--calm)'; // Harmonics glows amber, like the old Valve
   if (stage.dataset.group === 'attenuation') return purist || settings.trueVolume ? 'var(--live)' : 'var(--calm)';
   return purist ? 'var(--live)' : 'var(--calm)'; // Source and Output are always lit: blue, or green under Purist
 }

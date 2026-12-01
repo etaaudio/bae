@@ -355,8 +355,8 @@
   .path .item .switch.lead:hover .bubble { border-color: var(--calm); }
   .path .item .switch.lead:focus-visible { outline: none; }
   .path .item .switch.lead:focus-visible .bubble { outline: 2px solid var(--calm); outline-offset: 2px; }
-  .path .item .switch.lead[aria-checked="true"] .bubble {
-    background: var(--calm); border-color: var(--calm); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--calm) 40%, transparent);
+  .path .item .switch.lead[aria-checked="true"] .bubble { /* the card's own colour: blue, amber for Harmonics */
+    background: var(--lit, var(--calm)); border-color: var(--lit, var(--calm)); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--lit, var(--calm)) 40%, transparent);
   }
   /* A lit stage's bubble fills with its colour (set by drawWire): Source and Volume blue
      while BAE is at work, Volume green when bypassed, all three green under Purist. */
