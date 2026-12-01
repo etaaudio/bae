@@ -6,9 +6,13 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
 
 ## 4.3.1 (2026-12-01)
 
-The 300B, modelled from Western Electric's own data sheet, and a simpler Harmonics note.
+The 300B, modelled from Western Electric's own data sheet, Set to 0 dB as one tile, and a simpler Harmonics note.
 
 ### Changed
+- **Set to 0 dB replaces Bypass attenuation.** One tile in Volume, drawn like the Purist card: blue while
+  off, green while it holds the tab at full level (the site's turn-down and the player's volume slider made
+  up for, every video, nothing processed). Under Purist, from BAE or Lyte, it shows green and locked. The
+  Playing now bar follows it: blue, green at full level. Gain locks while it's on.
 - **300B from its 1939 data sheet.** Harmonics' 300B now comes from Western Electric's original data
   sheet (V.T. Cat. 674) instead of one tube's test certificate: a triode model fitted to all six 300 V
   rows of the sheet's table (plate current, 2nd and 3rd harmonic at each load), followed along its

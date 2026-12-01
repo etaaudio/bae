@@ -18,7 +18,7 @@ const DEFAULTS = {
 };
 const settings = { ...DEFAULTS };
 const el = id => document.getElementById(id);
-const switches = Array.from(document.querySelectorAll('.switch[data-key]'));
+const switches = Array.from(document.querySelectorAll('.switch[data-key], .zero[data-key]'));
 const percent = value => Math.round(value * 100) + '%';
 const MINUS = '\u2212';
 const signed = n => (n > 0 ? '+' : n < 0 ? MINUS : '') + Math.abs(n); // '+3', '−3', '0'
@@ -53,13 +53,18 @@ async function ask(message) {
   }
 }
 
+function showZero() {
+  const purist = !!settings.unity, on = !!settings.trueVolume;
+  el('zeroTitle').textContent = purist ? 'At 0 dB · Purist' : on ? 'At 0 dB' : 'Set to 0 dB';
+  el('zeroSub').textContent = purist ? 'Full level, nothing processed' : on ? "Making up the site's turn-down, every video" : "Off: the site's turn-down applies";
+}
 function showSwitches() {
   showKnobs();
+  showZero();
   showOrder();
   for (const button of switches) {
     button.setAttribute('aria-checked', String(!!settings[button.dataset.key]));
-    // 0 dB bypass overrides the attenuation bypass, so that one greys out.
-    if (button.dataset.key === 'trueVolume') button.disabled = !!settings.unity;
+    if (button.dataset.key === 'trueVolume') button.disabled = !!settings.unity; // Purist is already at 0 dB
     if (button.dataset.key === 'pitchCorrection') button.disabled = !!settings.unity;
   }
   // Purist locks Volume and hides Tone; their settings are kept.
@@ -88,7 +93,7 @@ function say(id, text, tone) {
 // Volume's mark shows only above 0 dB (can clip); the rest goes under the meter.
 function volumeAlert() {
   const over = typeof lastTotal === 'number' && lastTotal > 0.05 && !settings.unity;
-  const text = over ? 'Playing ' + Math.abs(lastTotal).toFixed(1) + ' dB above full level, where it can clip. Lower Gain, or press Set to 0 dB.' : '';
+  const text = over ? 'Playing ' + Math.abs(lastTotal).toFixed(1) + ' dB above full level, where it can clip. Lower Gain, or switch on Set to 0 dB.' : '';
   const mark = el('volAlert');
   mark.hidden = !over;
   mark.title = text;
@@ -296,7 +301,7 @@ function showTrueLevel(status) {
 function showAttenuationSteps(status) {
   const unity = settings.unity && status.canPatch;
   const full = (settings.unity || settings.trueVolume) && status.canPatch; // both play at 100%
-  const who = settings.unity ? 'Purist' : 'Bypassed';
+  const who = settings.unity ? 'Purist' : 'At 0 dB';
   if (site !== 'youtube') {
     clearMeter();
     level('real', status.real);
@@ -356,8 +361,7 @@ function showAttenuationSteps(status) {
       ? 'This video is being turned down by ' + amount + '.'
       : "This video isn't being turned down.");
   } else if (honored) {
-    say('verdict', 'Bypassed: playing at full level; the volume slider ' +
-      (reduced ? 'and the site\'s ' + amount + ' turn-down are' : 'is') + ' ignored.', 'good');
+    say('verdict', 'At 0 dB: the volume slider ' + (reduced ? 'and the site\'s ' + amount + ' turn-down are' : 'is') + ' made up for.', 'good');
   } else {
     el('meter').classList.add('bad');
     say('verdict', 'Not at full level yet. Nudge the volume slider, or reload the tab.', 'bad');
@@ -515,7 +519,6 @@ async function setPad(value) {
 padRange.addEventListener('input', () => setPad(parseFloat(padRange.value)));
 // 0 dB: the gain that brings the reading to exactly full level.
 let lastTotal = null; // current level, dB (showTrueLevel)
-el('padZero').addEventListener('click', () => { if (lastTotal !== null) setPad(padDb - lastTotal); });
 
 const FEED_NAMES = { light: 'light', medium: 'medium', strong: 'strong', custom: 'custom', mono: 'mono', resistor: 'resistor' };
 const FEED_PRESETS = { light: '9.5', medium: '6', strong: '4.5' }; // dB below the direct sound, at 700 Hz and 280 µs (page.js)
@@ -942,7 +945,7 @@ function showEngineStatus(status) {
 function showPadStatus(status) {
   padDb = typeof status.pad === 'number' ? status.pad : 0;
   showPad();
-  padRange.disabled = status.padCan === false || !!settings.unity;
+  padRange.disabled = status.padCan === false || !!settings.unity || !!settings.trueVolume; // at 0 dB, Gain has nothing to do
   if (settings.unity) {
     say('padNote', 'Purist is on: no gain is added.');
     return;
@@ -1066,7 +1069,7 @@ function updatePeeks() {
   const speed = Number(settings.speed) || 1;
   const db = text('db');
   el('peek-attenuation').textContent = settings.unity ? '0 dB · purist'
-    : (db === '…' || db === '–' ? '' : db + ' · ') + (settings.trueVolume ? 'bypassed' : 'off');
+    : (db === '…' || db === '–' ? '' : db + ' · ') + (settings.trueVolume ? 'at 0 dB' : 'off');
   el('peek-tone').textContent = settings.unity ? 'off · purist'
     : [beefHz(settings.beef) ? 'B-Mode' : '', TUBE_NAMES[settings.tube] || '', FEED_NAMES[settings.crossfeed] ? 'crossfeed' : '',
       ].filter(Boolean).join(' · ');
@@ -1137,6 +1140,7 @@ async function toggle(key) {
     else if (!el('menu-conv').hidden) layout.folded.conv = false; // switched off: stays open
   }
   if (key === 'unity') settings.unityAt = Date.now(); // shared with Lyte: the newest switch wins
+  if (key === 'trueVolume' && settings.trueVolume && padDb) setPad(0); // at 0 dB already: no gain on top
   showSwitches();
   await saveApply();
 }
