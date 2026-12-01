@@ -19,17 +19,21 @@
     --asked: #b96f0c;
     --alarm: #c2372d;
     --calm: #2f6fd0;
+    /* The colour rule, as on bestaudioenhancer.com: green only for Purist (nothing
+       processed), blue for BAE processing, amber for a B-Mode cut and the tube, red
+       for warnings. Glows are faint: a 1.5 px halo at 40%. */
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --paper: #1b1d22;
-      --ink: #eef0f4;
-      --soft: #a0a7b4;
-      --groove: #3a3f49;
-      --live: #46cfa0;
-      --asked: #f0a63c;
-      --alarm: #ff766a;
-      --calm: #6aa8ff;
+      --paper: #0d0d0c;  /* the site's stone */
+      --ink: #f6eddd;    /* cream */
+      --soft: #9d9686;   /* muted */
+      --groove: #2f2d29; /* line */
+      --live: #45d0a0;   /* green: Purist, nothing processed */
+      --asked: #f2ab3f;  /* amber: a B-Mode cut, the tube */
+      --alarm: #ff766a;  /* red: warnings */
+      --calm: #6aa8ff;   /* blue: BAE processing the sound */
     }
   }
   * { box-sizing: border-box; }
@@ -46,7 +50,8 @@
     padding: 14px 16px;
     background: var(--paper);
     color: var(--ink);
-    font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
   }
   section + section {
     margin-top: 14px;
@@ -55,9 +60,8 @@
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
+    font: 400 10.5px var(--mono);
+    letter-spacing: 0.16em;
     text-transform: uppercase;
     color: var(--soft);
   }
@@ -74,7 +78,7 @@
     letter-spacing: -0.01em;
     font-variant-numeric: tabular-nums;
   }
-  .big.goal { color: var(--live); } /* 0 dB: full level, the goal */
+  body.is-purist .big.goal { color: var(--live); } /* 0 dB under Purist: full level, nothing processed */
   .big small { font-size: 13px; font-weight: 400; color: var(--soft); letter-spacing: 0; }
   .switch {
     -webkit-appearance: none;
@@ -108,13 +112,13 @@
   .tube-graph { display: block; width: 100%; margin: 12px 0 0; }
   .tube-graph text { font-size: 11px; fill: var(--soft); }
   .tube-graph .val { fill: var(--ink); font-weight: 600; }
-  .tube-graph .even { fill: var(--live); }
+  .tube-graph .even { fill: var(--calm); }
   .tube-graph .odd { fill: var(--asked); }
   .tube-graph .grid { stroke: var(--groove); stroke-width: 1; }
   .tube-graph.custom { cursor: ns-resize; touch-action: none; }
   input[type="range"]:disabled, .presets button:disabled, .off { opacity: 0.4; }
   .presets button:disabled { cursor: default; }
-  .switch:focus-visible { outline: 2px solid var(--live); outline-offset: 4px; border-radius: 4px; }
+  .switch:focus-visible { outline: 2px solid var(--calm); outline-offset: 4px; border-radius: 4px; }
   .track {
     flex: none;
     position: relative;
@@ -136,7 +140,8 @@
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
     transition: transform 0.15s;
   }
-  .switch[aria-checked="true"] .track { background: var(--live); }
+  .switch[aria-checked="true"] .track { background: var(--calm); }
+  .purist .switch[aria-checked="true"] .track { background: var(--live); }
   .switch[aria-checked="true"] .track::after { transform: translateX(16px); }
   .meter { display: grid; gap: 7px; margin-top: 10px; }
   .level {
@@ -148,16 +153,17 @@
   }
   .bar { display: block; height: 8px; border-radius: 2px; background: var(--groove); overflow: hidden; }
   .fill { display: block; width: 0; height: 100%; background: var(--soft); transition: width 0.25s ease-out; }
-  .level[data-level="asked"] .fill { background: var(--asked); }
+  .level[data-level="asked"] .fill { background: var(--soft); }
   .level[data-level="real"] { color: var(--ink); font-weight: 600; }
-  .level[data-level="real"] .fill { background: var(--live); }
+  .level[data-level="real"] .fill { background: var(--ink); }
+  body.is-purist .level[data-level="real"] .fill { background: var(--live); }
   .meter.bad .level[data-level="real"] .fill { background: var(--alarm); }
   .value { text-align: right; font-variant-numeric: tabular-nums; }
   .line { min-height: 1.45em; margin: 8px 0 0; color: var(--soft); font-variant-numeric: tabular-nums; }
-  .line.good { color: var(--live); }
+  .line.good { color: var(--calm); }
   .line.bad { color: var(--alarm); }
   /* Volume's warning: a yellow or red mark by the heading, its advice on hover */
-  .alert { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--asked); color: var(--paper);
+  .alert { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--soft); color: var(--paper);
     font: 700 11px/16px system-ui, sans-serif; text-align: center; cursor: help; }
   .alert::before { content: "!"; }
   .alert.bad { background: var(--alarm); }
@@ -168,23 +174,23 @@
   .stats:empty { display: none; }
   .stats dt { margin: 0; white-space: nowrap; }
   .stats dd { margin: 0; text-align: right; white-space: nowrap; }
-  .line.warn { color: var(--asked); font-weight: 600; }
+  .line.warn { color: var(--alarm); font-weight: 600; }
   .speed { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
   .hint { color: var(--soft); font-size: 12px; }
   .sub { display: block; color: var(--soft); font-size: 11px; font-weight: 400; }
   .tag {
     margin-left: 6px;
     padding: 1px 6px;
-    border: 1px solid var(--live);
+    border: 1px solid var(--calm);
     border-radius: 999px;
-    color: var(--live);
+    color: var(--calm);
     font-size: 10px;
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     vertical-align: 1px;
   }
-  input[type="range"] { width: 100%; margin: 8px 0 0; accent-color: var(--live); }
+  input[type="range"] { width: 100%; margin: 8px 0 0; accent-color: var(--calm); }
   .presets { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin-top: 8px; }
   .presets button {
     -webkit-appearance: none;
@@ -199,8 +205,8 @@
     font-variant-numeric: tabular-nums;
     cursor: pointer;
   }
-  .presets button[aria-pressed="true"] { border-color: var(--live); color: var(--live); font-weight: 600; }
-  .presets button:focus-visible, input[type="range"]:focus-visible { outline: 2px solid var(--live); outline-offset: 2px; }
+  .presets button[aria-pressed="true"] { border-color: var(--calm); color: var(--calm); font-weight: 600; }
+  .presets button:focus-visible, input[type="range"]:focus-visible { outline: 2px solid var(--calm); outline-offset: 2px; }
   select, .plain {
     width: 100%;
     padding: 6px 8px;
@@ -213,7 +219,7 @@
   .plain { margin-top: 8px; cursor: pointer; font-weight: 600; }
   select:disabled { color: var(--soft); }
   /* B-Mode: green for a lift, amber for a cut, red past 100 Hz, blue while Purist bypasses it. */
-  .beef { --acc: var(--live); }
+  .beef { --acc: var(--calm); } /* a boost is processing: blue */
   .beef.cut { --acc: var(--asked); }
   .beef.high { --acc: var(--alarm); }
   .beef.purist { --acc: var(--calm); }
@@ -228,7 +234,7 @@
   .beef-seg button:hover, .beef-seg button.hov { border-color: var(--soft); }
   .beef-seg button[aria-pressed="true"] {
     color: var(--acc); border-color: var(--acc);
-    box-shadow: 0 0 0 1px var(--acc), 0 0 12px color-mix(in srgb, var(--acc) 55%, transparent);
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--acc) 40%, transparent);
   }
   .beef-seg button[data-beef="off"][aria-pressed="true"] { color: var(--ink); border-color: var(--soft); background: var(--groove); box-shadow: none; }
   .beef-seg button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
@@ -236,12 +242,12 @@
   .beef-graph text { font-size: 12px; fill: var(--soft); }
   .beef-graph .hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; pointer-events: stroke; }
   .beef-graph .thumb { outline: none; transition: filter .2s; }
-  .beef-graph .thumb:hover, .beef-graph .thumb:focus-visible, .beef-graph .thumb.drag { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--acc) 70%, transparent)); }
+  .beef-graph .thumb:hover, .beef-graph .thumb:focus-visible, .beef-graph .thumb.drag { filter: drop-shadow(0 0 1.5px color-mix(in srgb, var(--acc) 40%, transparent)); }
   .beef-graph .thumb text { font-weight: 600; pointer-events: none; }
   .beef .line { font-size: 14px; font-weight: 600; color: var(--ink); }
   .beef .line.on { color: var(--acc); }
   .beef .line.bad { color: var(--alarm); }
-  select:focus-visible, .plain:focus-visible { outline: 2px solid var(--live); outline-offset: 2px; }
+  select:focus-visible, .plain:focus-visible { outline: 2px solid var(--calm); outline-offset: 2px; }
   [hidden] { display: none !important; }
   details > summary {
     display: flex;
@@ -257,7 +263,7 @@
   details > summary::after { content: "▸"; color: var(--soft); font-size: 11px; flex: none; }
   details[open] > summary::after { content: "▾"; }
   details[open] > summary { margin-bottom: 10px; }
-  details > summary:focus-visible { outline: 2px solid var(--live); outline-offset: 4px; border-radius: 4px; }
+  details > summary:focus-visible { outline: 2px solid var(--calm); outline-offset: 4px; border-radius: 4px; }
   /* one-line summary of a section, shown while it is collapsed */
   .peek {
     flex: 1;
@@ -279,7 +285,7 @@
   section + section { margin-top: 11px; padding-top: 11px; }
   body:not(.with-help) .help { display: none; }
   .check { display: flex; align-items: center; gap: 8px; margin-top: 6px; cursor: pointer; }
-  .check input { accent-color: var(--live); margin: 0; }
+  .check input { accent-color: var(--calm); margin: 0; }
   .check.sep { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--groove); }
   .custom h2 { opacity: 0.75; }
   /* A setting: label and value on one line, its slider the full width under them */
@@ -296,11 +302,11 @@
   .order li .name { flex: 1; }
   .order li button { border: 0; background: none; color: var(--soft); font: inherit; cursor: pointer; padding: 0 4px; }
   .order .fixed { color: var(--soft); cursor: default; border-style: dashed; }
-  .subhead { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--groove); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); }
+  .subhead { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--groove); font: 400 10.5px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--soft); }
   .access { margin:0 0 4px; }
   .access p { margin:0 0 10px; }
-  .access button { width:100%; padding:10px; border:0; border-radius:10px; background:var(--live); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
-  .access button:focus-visible { outline:2px solid var(--live); outline-offset:3px; }
+  .access button { width:100%; padding:10px; border:0; border-radius:10px; background:var(--calm); color:#000; font:inherit; font-weight:600; cursor:pointer; }
+  .access button:focus-visible { outline:2px solid var(--calm); outline-offset:3px; }
   /* A site the user hasn't turned on yet: only the Turn on button shows. */
   body.locked > :not(#access):not(script) { display:none; }
   /* ---- Lyte look: Lyte's switch, colours and rounded corners, in BAE's colours ---- */
@@ -321,45 +327,48 @@
   /* Menu: each section is a rounded tile instead of a row between rules. */
   section + section { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--groove); border-top: 1px solid var(--groove); border-radius: 12px; }
   section.purist + section { margin-top: 12px; }
-  /* The signal path: a wire down the left from Source through Volume and Tone's
-     effects to Output, through a bubble for each. An effect's bubble is its on/off
-     button and glows blue while it is on; under Purist, Source, Volume and Output
-     all glow (Tone is hidden). The wire is measured to run from the first bubble's
-     centre to the last's (drawWire in popup.js). */
-  .path { position: relative; margin-top: 12px; padding-left: 30px; --wire: 12px; }
+  /* The signal path: a wire from Source through Volume and Tone's effects to
+     Output, through a round button inside each card, by its name. An effect's
+     button turns it on and off and glows blue while it runs; under Purist (Tone
+     hidden) Source, Volume and Output glow green. The wire runs behind the cards
+     and buttons, measured from the first button's centre to the last's (drawWire). */
+  .path { position: relative; margin-top: 12px; --wire: 21px; }
   .path::before { content: ""; position: absolute; left: calc(var(--wire) - 1px); width: 2px; background: var(--groove);
     top: var(--wire-top, 20px); height: var(--wire-height, 0); }
-  .path > section { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--groove); border-radius: 12px; }
+  .path > section { margin-top: 8px; padding: 10px 12px 10px 40px; border: 1px solid var(--groove); border-radius: 16px; }
   .path > section:first-child { margin-top: 0; }
   .path + section { margin-top: 12px; }
   /* Tone's effects are cards of their own on the wire; Tone itself is just a label. */
   .path > section[data-group="tone"] { border: 0; padding: 4px 0 0; }
-  .path > section[data-group="tone"] > details > summary { padding: 0 12px; }
-  .path .item { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--groove); border-radius: 12px; }
+  .path > section[data-group="tone"] > details > summary { padding: 0 12px 0 40px; }
+  .path .item { margin-top: 8px; padding: 10px 12px 10px 40px; border: 1px solid var(--groove); border-radius: 16px; }
   .path .item .switch.lead { margin-top: 0; gap: 8px; position: static; }
   .path .item .switch.lead .track { display: none; }
   .path .item .menu { margin-left: 0; padding-left: 0; border-left: 0; }
   .path .stage, .path .item { position: relative; }
   .bubble { display: none; }
-  /* Each bubble sits on the wire: 16 px round, centred on it, 20 px down its card
-     (a card's box starts 1 px in from the path's 30 px gutter). */
+  /* The button: 16 px round, 12 px in from its card's edge and 12 px down, so its
+     centre is on the wire (21 px in) and 21 px below the card's top. */
   .path .stage::before, .path .item .bubble {
     content: ""; display: block; position: absolute; box-sizing: border-box; width: 16px; height: 16px; border-radius: 50%;
-    left: calc(var(--wire) - 8px - 31px); top: 12px;
+    left: 12px; top: 12px; z-index: 1;
     border: 2px solid var(--groove); background: var(--paper); transition: background-color .2s, box-shadow .2s, border-color .2s;
   }
   .path .item .bubble { cursor: pointer; }
   .path .item .switch.lead:hover .bubble { border-color: var(--calm); }
   .path .item .switch.lead:focus-visible { outline: none; }
   .path .item .switch.lead:focus-visible .bubble { outline: 2px solid var(--calm); outline-offset: 2px; }
-  .path .item .switch.lead[aria-checked="true"] .bubble, body.is-purist .path .stage::before {
-    background: var(--calm); border-color: var(--calm);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--calm) 25%, transparent), 0 0 10px color-mix(in srgb, var(--calm) 60%, transparent);
+  .path .item .switch.lead[aria-checked="true"] .bubble {
+    background: var(--calm); border-color: var(--calm); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--calm) 40%, transparent);
+  }
+  body.is-purist .path .stage::before {
+    background: var(--live); border-color: var(--live); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--live) 40%, transparent);
   }
   .path .switch.lead[aria-checked="false"] > span:last-child { color: var(--soft); }
   /* Rounder controls, to match. */
-  select, .plain { border-radius: 8px; }
-  .presets button { border-radius: 8px; }
+  select { border-radius: 10px; }
+  .plain { border-radius: 999px; border-width: 1.5px; }
+  .presets button { border-radius: 999px; }
   .bar { border-radius: 4px; }
 </style>
 </head>
