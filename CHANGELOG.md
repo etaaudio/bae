@@ -35,7 +35,8 @@ Harmonics: four real triodes from a 300B to a 12AU7, tape, vinyl, or your own.
   while the site's turn-down applies and green when it is bypassed (Bypass attenuation or Purist).
   Only the round button switches an effect; clicking its name folds or unfolds its card.
   Each stretch of the wire, seen only between cards, glows in the colour of the card it leaves,
-  and a lit card glows too: blue processing, green bypassed or Purist.
+  and a lit card glows too: blue processing, green bypassed or Purist. An effect that is off passes
+  the signal through: its stretch of wire and a hollow ring on its button keep the incoming colour.
 - **A new layout.** Experimental is now **Tone**: B-Mode, Harmonics and Crossfeed, in the
   order the sound meets them, each with a switch on its left that opens its settings when on.
   Switched off, an effect keeps its settings for next time. Padded bits is now **Gain**, in

@@ -1415,16 +1415,23 @@ function drawWire() {
     signalPath.prepend(wire);
     wires.push(wire);
   }
-  stages.forEach(stage => {
-    const colour = bubbleColour(stage);
-    stage.classList.toggle('lit', !!colour);
-    stage.style.setProperty('--lit', colour || 'var(--groove)');
+  // The signal's colour flows down the path: a lit stage sets it (blue processed,
+  // green untouched); a stage that is off passes it through, its button ringed in
+  // it but left hollow, so the wire keeps the colour of what is actually arriving.
+  let signal = '';
+  const after = stages.map(stage => {
+    const own = bubbleColour(stage);
+    stage.classList.toggle('lit', !!own);
+    stage.classList.toggle('through', !own && !!signal);
+    stage.style.setProperty('--lit', own || signal || 'var(--groove)');
+    if (own) signal = own;
+    return signal;
   });
   wires.forEach((wire, i) => {
     const shown = i < stages.length - 1;
     wire.hidden = !shown;
     if (!shown) return;
-    const colour = bubbleColour(stages[i]);
+    const colour = after[i];
     wire.style.top = centres[i] + 'px';
     wire.style.height = (centres[i + 1] - centres[i]) + 'px';
     wire.style.background = colour || '';
