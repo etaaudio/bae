@@ -207,8 +207,6 @@ function showPickers() {
   pickers.videoCodec.disabled = lytePicks.video !== 'auto';
   const picks = ['audioCodec', 'videoCodec'].filter(k => applied(k) !== 'auto').map(k => codecLabel(k === 'audioCodec' ? 'audio' : 'video', applied(k)));
   el('peek-pick').textContent = picks.length ? picks.join(' · ') : 'Auto';
-  const lyte = ['audio', 'video'].filter(k => lytePicks[k] !== 'auto').map(k => codecLabel(k, lytePicks[k]) + ' ' + k);
-  say('siteNote', lyte.length ? 'Lyte picked ' + lyte.join(' and ') + " here, and Lyte's pick wins." : '');
 }
 
 for (const [key, select] of Object.entries(pickers)) {

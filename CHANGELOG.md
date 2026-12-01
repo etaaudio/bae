@@ -8,8 +8,8 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
 
 ### Changed
 - **Codec notes match the website.** Under the readout: "Your current browser settings." The
-  per-site line ("For youtube.com. Other sites stay on Auto.") is gone; Lyte's pick, when it has
-  made one, is still named, and forced-codec warnings still show.
+  per-site line ("For youtube.com. Other sites stay on Auto.") is gone, and so is the line naming
+  Lyte's codec pick: the menu Lyte has set is greyed out on its pick. Forced-codec warnings still show.
 
 ## 4.3.1 (2026-12-01)
 

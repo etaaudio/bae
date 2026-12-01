@@ -22,7 +22,7 @@ One folder runs in Safari, Chrome and Firefox.
   <img src="screenshots/bass.png" width="49%" alt="B-Mode: the bass shelf drawn as a graph, with the 20 Hz preset lit in blue">
   <img src="screenshots/bass-cut.png" width="49%" alt="B-Mode: a custom 6 dB bass cut at 60 Hz, shown in amber">
   <img src="screenshots/codec-per-site.png" width="49%" alt="Codec choice: Opus and AV1 picked, under the readout 'Your current browser settings.'">
-  <img src="screenshots/with-lyte.png" width="49%" alt="With Lyte installed too: Purist shared, and Lyte's AV1 pick winning over BAE's">
+  <img src="screenshots/with-lyte.png" width="49%" alt="With Lyte installed too: Purist shared, and the video codec menu greyed out on Lyte's AV1 pick">
 </p>
 
 ## What it does
