@@ -4,6 +4,16 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 4.1.3 (2026-12-01)
+
+No more "Could not load action icon" errors in Chrome.
+
+### Fixed
+- **Toolbar icon errors.** The popup painted the toolbar icon itself, and closing it mid-paint left
+  Chrome listing "Could not load action icon" errors; the background now paints it.
+- **ResizeObserver warning.** The signal path's wire redraws on the next frame, which ends the
+  "ResizeObserver loop completed with undelivered notifications" message.
+
 ## 4.1.2 (2026-12-01)
 
 Safari plays YouTube through Rebuild by itself when an effect is on.
