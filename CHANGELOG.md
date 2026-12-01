@@ -6,7 +6,7 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
 
 ## 4.1 (2026-12-01)
 
-Harmonics: four real triodes from a 300B to a 12AU7, tape, vinyl, or your own.
+Harmonics: four real triodes from a 300B to a 12AU7, tape, vinyl, or your own. Crossfeed you can see, with Mono and Resistor modes.
 
 ### Added
 - **Harmonics.** Tone > Harmonics adds the harmonics music picks up on its way through real
@@ -23,8 +23,21 @@ Harmonics: four real triodes from a 300B to a 12AU7, tape, vinyl, or your own.
   ("At full level: 2nd harmonic -40 dB, 3rd -58 dB, odd vs even -18 dB"). It is a step in
   Customize > Sound path, after B-Mode by default; pair it with a 300B impulse response under
   Convolution for the tone too.
+- **Crossfeed, drawn.** The Crossfeed card shows where the sound sits: the recording's instruments
+  as dots on a stage that opens out of your head as crossfeed grows. The delay sets its width (a real
+  head delays sound by at most 630 µs; the Delay slider turns amber past that), the amount how far it
+  leaves your head. Presets are now buttons (Light, Medium, Strong, Mono, Resistor, Custom), and
+  moving any slider switches to Custom from where you were.
+- **Mono crossfeed.** Both ears get the same mix of left and right, after Anatoly Likhnitsky's
+  "Stereo or Mono".
+- **Resistor crossfeed.** A resistor between the left and right wires, driven from the source's output
+  impedance: Resistor 1 Ω to 1 MΩ (1 MΩ to start), Source 0.1 Ω to 1 kΩ. The card draws the circuit
+  and the level each resistor value lets through; 1 MΩ from 1 Ω is -120 dB.
 
 ### Changed
+- **Cards stay open.** Switching an effect off no longer folds its card.
+- **Clip guard's note holds still.** It reads "On. Holding peaks back: -1.2 dB" with only the number
+  changing, instead of swapping sentences and moving the panel up and down.
 - **Purist plays through Tap.** Turning Purist on sets Audio path to Tap and locks it there, since
   Stream capture and Rebuild handle the sound themselves. A tab on another path reloads once to switch.
 - **Audio path moved to Output.** It was alone under Customize > Experimental; it now sits under

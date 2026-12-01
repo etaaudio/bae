@@ -110,6 +110,22 @@
   .menu { margin: 8px 0 6px 21px; padding-left: 14px; border-left: 2px solid var(--groove); }
   /* Tube: the harmonics it adds, live with the model, drive and mix */
   .tube-graph { display: block; width: 100%; margin: 12px 0 0; }
+  .feed-seg { margin: 12px 0 0; flex-wrap: wrap; --acc: var(--calm); }
+  .feed-seg button { border-radius: 999px; }
+  .feed-stage { display: block; width: 100%; margin: 10px 0 0; }
+  .feed-stage text { font-size: 10px; fill: var(--soft); }
+  .feed-stage .big { font-size: 13px; fill: var(--ink); font-weight: 600; }
+  .feed-stage .far { fill: var(--asked); }
+  .knob.delay input[type="range"] { -webkit-appearance: none; appearance: none; height: 12px; border-radius: 4px; background: linear-gradient(90deg, color-mix(in srgb, var(--calm) 35%, transparent) 0 88.3%, color-mix(in srgb, var(--asked) 40%, transparent) 88.3% 100%); }
+  .knob.delay input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 4px; height: 18px; border-radius: 2px; background: var(--calm); border: 0; }
+  .knob.delay.far input[type="range"]::-webkit-slider-thumb { background: var(--asked); }
+  .knob.delay input[type="range"]::-moz-range-thumb { width: 4px; height: 18px; border-radius: 2px; background: var(--calm); border: 0; }
+  .knob.delay.far output { color: var(--asked); }
+  .ticks { position: relative; height: 14px; font-size: 10px; color: var(--soft); }
+  .ticks span { position: absolute; transform: translateX(-50%); }
+  .ticks span:first-child { transform: none; }
+  .ticks span:last-child { transform: translateX(-100%); }
+  .ticks .far { color: var(--asked); }
   .tube-graph text { font-size: 11px; fill: var(--soft); }
   .tube-graph .val { fill: var(--ink); font-weight: 600; }
   .tube-graph .even { fill: var(--calm); }
@@ -513,21 +529,27 @@
       <span class="bubble" aria-hidden="true"></span><span class="track" aria-hidden="true"></span><span>Crossfeed <small class="sub" id="sub-feed"></small></span>
     </button>
     <div class="menu" id="menu-feed">
-    <label class="pick"><span>Amount</span>
-      <select id="crossfeed">
-        <option value="light">Light</option>
-        <option value="medium">Medium</option>
-        <option value="strong">Strong</option>
-        <option value="custom">Custom</option>
-      </select>
-    </label>
-    <div class="knobs" id="feedKnobs" hidden>
+    <div class="beef-seg feed-seg" role="group" aria-label="Crossfeed">
+      <button type="button" data-feed="light" aria-pressed="false">Light</button>
+      <button type="button" data-feed="medium" aria-pressed="false">Medium</button>
+      <button type="button" data-feed="strong" aria-pressed="false">Strong</button>
+      <button type="button" data-feed="mono" aria-pressed="false">Mono</button>
+      <button type="button" data-feed="resistor" aria-pressed="false">Resistor</button>
+      <button type="button" data-feed="custom" aria-pressed="false">Custom</button>
+    </div>
+    <svg class="feed-stage" id="feedStage" viewBox="0 0 300 150" role="img" aria-label="Where the sound sits"></svg>
+    <div class="knobs" id="feedKnobs">
       <label class="knob"><span>Amount</span><input type="range" data-set="feedDb" min="1" max="15" step="0.5" data-unit=" dB" data-minus><output></output></label>
       <label class="knob"><span>Cutoff</span><input type="range" data-set="feedHz" min="300" max="2000" step="10" data-unit=" Hz"><output></output></label>
-      <label class="knob"><span>Delay</span><input type="range" data-set="feedUs" min="100" max="700" step="10" data-unit=" µs"><output></output></label>
+      <label class="knob delay"><span>Delay</span><input type="range" data-set="feedUs" min="100" max="700" step="10" data-unit=" µs"><output></output></label>
+      <div class="ticks"><span style="left:0">100</span><span style="left:30%">280</span><span class="far" style="left:88.3%">630</span><span style="left:100%">700</span></div>
+    </div>
+    <div class="knobs" id="resKnobs" hidden>
+      <label class="knob"><span>Resistor</span><input type="range" data-set="feedRes" min="0" max="6" step="1" data-ohms><output></output></label>
+      <label class="knob"><span>Source</span><input type="range" data-set="feedSrc" min="-1" max="3" step="1" data-ohms><output></output></label>
     </div>
     <p class="line" id="feedNote"></p>
-    <p class="line help">Crossfeed mixes a little of each channel into the other, low-passed and slightly delayed, so headphones sound less split down the middle. It is for headphones only. Custom sets the three by hand: how far below the direct sound the crossfed sound sits, where its low-pass starts, and how late it arrives.</p>
+    <p class="line help">Crossfeed mixes a little of each channel into the other, low-passed and slightly delayed, so headphones sound less split down the middle. It is for headphones only. Custom sets the three by hand: how far below the direct sound the crossfed sound sits, where its low-pass starts, and how late it arrives; moving any of them switches to Custom. A real head delays sound by at most 630 µs, so past that (amber) the sound spreads wider than any head could hear it. Mono gives both ears the same mix of left and right, after Anatoly Likhnitsky's &ldquo;Stereo or Mono&rdquo;. Resistor is a resistor between the left and right wires, driven from the source's output impedance: the other channel gets source / (resistor + source), with no filter or delay.</p>
     </div>
     </div>
     </div>

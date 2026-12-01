@@ -949,7 +949,7 @@
   // for, and once set up it lasts until the page reloads. Padded bits is never
   // saved: every page load starts at 0 dB. Crossfeed is an ordinary setting.
   const PAD_MAX_DB = 20;
-  const FEED_CHOICES = ['light', 'medium', 'strong', 'custom'];
+  const FEED_CHOICES = ['light', 'medium', 'strong', 'custom', 'mono', 'resistor'];
   // How far below the direct sound the crossfed sound sits at low frequencies.
   const FEED_DB = { light: 9.5, medium: 6, strong: 4.5 };
   const FEED_CUTOFF_HZ = 700;
@@ -974,9 +974,15 @@
   const readFeedCustom = () => ({
     db: clampNum(readText('yta-feeddb'), 1, 15, 6),
     hz: clampNum(readText('yta-feedhz'), 300, 2000, FEED_CUTOFF_HZ),
-    us: clampNum(readText('yta-feedus'), 100, 700, FEED_DELAY_S * 1e6)
+    us: clampNum(readText('yta-feedus'), 100, 700, FEED_DELAY_S * 1e6),
+    res: clampNum(readText('yta-feedres'), 0, 6, 6), // Resistor: log10 of the ohms between left and right
+    src: clampNum(readText('yta-feedsrc'), -1, 3, 0) //   and of the source's output impedance
   });
-  const feedDbOf = feed => (feed === 'custom' ? settings.feedCustom.db : FEED_DB[feed]);
+  // Mono: both channels the same, (L+R)/2. Resistor: what a resistor between the
+  // left and right wires lets through, src/(res+src), with no filter or delay.
+  const feedDbOf = feed => (feed === 'custom' ? settings.feedCustom.db : feed === 'mono' ? 0
+    : feed === 'resistor' ? 20 * Math.log10(1 + Math.pow(10, settings.feedCustom.res - settings.feedCustom.src)) : FEED_DB[feed]);
+  const feedFlat = feed => feed === 'mono' || feed === 'resistor';
 
   // Convolution: the user's own impulse response (a WAV), run on the sound.
   //   mix      how much of the filtered sound is heard, the rest is the original
@@ -1196,7 +1202,7 @@
     }
     const filter = engine.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = hz;
+    filter.frequency.value = Math.min(hz, engine.sampleRate / 2);
     filter.Q.value = 0.5;
     return filter;
   }
@@ -1434,8 +1440,8 @@
     for (const node of chain.direct) glide(node.gain, 1 / (1 + amount));
     for (const node of chain.cross) glide(node.gain, amount / (1 + amount));
     const custom = feed === 'custom' ? settings.feedCustom : null;
-    const hz = custom ? custom.hz : FEED_CUTOFF_HZ;
-    for (const delay of chain.delays) delay.delayTime.value = custom ? custom.us / 1e6 : FEED_DELAY_S;
+    const hz = custom ? custom.hz : feedFlat(feed) ? Infinity : FEED_CUTOFF_HZ; // Infinity: no low-pass
+    for (const delay of chain.delays) delay.delayTime.value = custom ? custom.us / 1e6 : feedFlat(feed) ? 0 : FEED_DELAY_S;
     if (chain.feedHz !== hz) { // a filter's cutoff is fixed when it is made, so new ones replace the old
       chain.filters.forEach((old, side) => {
         try { chain.split.disconnect(old, side); } catch (_) { /* already apart */ }

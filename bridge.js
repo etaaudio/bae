@@ -37,7 +37,7 @@
     trueVolume: false, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
     speed: 1, pitchCorrection: true, unity: false, unityAt: 0, crossfeed: 'off', beef: 'off', beefDb: '12', guardMode: 'limiter', audioPath: 'tap',
     outputId: '', outputLabel: '',
-    feedDb: '6', feedHz: '700', feedUs: '280', order: 'beef,tube,feed,conv,pad,guard',
+    feedDb: '6', feedHz: '700', feedUs: '280', feedRes: '6', feedSrc: '0', order: 'beef,tube,feed,conv,pad,guard',
     convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
     tube: 'off', tubeDrive: '0', tubeMix: '100', tubeCustom: '-40,-58,-73,-86,-98', tubePhase: '1,1,1,1,1'
   };
@@ -74,10 +74,12 @@
   const CHOICES = [
     ['audioCodec', 'yta-audio', /^[a-z0-9.-]{1,16}$/], // any codec family id
     ['videoCodec', 'yta-video', /^[a-z0-9.-]{1,16}$/],
-    ['crossfeed', 'yta-xfeed', ['light', 'medium', 'strong', 'custom']],
+    ['crossfeed', 'yta-xfeed', ['light', 'medium', 'strong', 'custom', 'mono', 'resistor']],
     ['feedDb', 'yta-feeddb', /^\d{1,2}(\.5)?$/], // page.js keeps these to their ranges
     ['feedHz', 'yta-feedhz', /^\d{3,4}$/],
     ['feedUs', 'yta-feedus', /^\d{3}$/],
+    ['feedRes', 'yta-feedres', /^\d$/],
+    ['feedSrc', 'yta-feedsrc', /^-?\d$/],
     ['order', 'yta-order', /^[a-z]{3,5}(,[a-z]{3,5}){5}$/],
     ['tube', 'yta-tube', [...Object.keys(TUBE_CURVES), 'custom']],
     ['tubeDrive', 'yta-tubedrive', /^\d{1,2}(\.5)?$/], // page.js keeps these to their ranges
