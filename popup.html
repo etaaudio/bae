@@ -351,6 +351,7 @@
   .path .stage, .path .item { position: relative; z-index: 1; background: var(--paper); } /* the wire shows only between cards */
   .path > section[data-group="tone"] { background: none; z-index: auto; }
   /* A lit card glows in its signal's colour: blue processing, green bypassed or Purist. */
+  .path .item.through .bubble, .path .stage.through::before { border-color: var(--lit); } /* off, the signal passing through */
   .path .lit { border-color: var(--lit); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--lit) 40%, transparent);
     transition: border-color .2s, box-shadow .2s; }
   .bubble { display: none; }
