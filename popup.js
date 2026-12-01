@@ -1422,6 +1422,7 @@ async function siteAllowed(tab) {
   if (!TUBE_NAMES[settings.tube]) settings.tube = 'off'; // 4.0.6 test builds had two 300B choices
   if (TUBE_NAMES[settings.tube]) settings.tubeName = settings.tube;
   if (!TUBE_NAMES[settings.tubeName]) settings.tubeName = DEFAULTS.tubeName;
+  if (!(Number(settings.tubeDrive) <= 5)) settings.tubeDrive = '5'; // Drive used to go to +24 dB
   if (FEED_NAMES[settings.crossfeed]) settings.feedName = settings.crossfeed;
   if (!FEED_NAMES[settings.feedName]) settings.feedName = DEFAULTS.feedName;
   // The same one-time 3.6 change bridge.js makes: Bypass attenuation now plays at
