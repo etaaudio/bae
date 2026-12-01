@@ -149,8 +149,8 @@
   .fill { display: block; width: 0; height: 100%; background: var(--soft); transition: width 0.25s ease-out; }
   .level[data-level="asked"] .fill { background: var(--soft); }
   .level[data-level="real"] { color: var(--ink); font-weight: 600; }
-  .level[data-level="real"] .fill { background: var(--ink); }
-  body.is-purist .level[data-level="real"] .fill { background: var(--live); }
+  .level[data-level="real"] .fill { background: #3478f6; } /* follows the Set to 0 dB tile: blue, green at full level */
+  body.is-bypassed .level[data-level="real"] .fill { background: var(--live); }
   .meter.bad .level[data-level="real"] .fill { background: var(--alarm); }
   .value { text-align: right; font-variant-numeric: tabular-nums; }
   .line { min-height: 1.45em; margin: 8px 0 0; color: var(--soft); font-variant-numeric: tabular-nums; }
@@ -302,6 +302,16 @@
   .purist:has(.switch[aria-checked="true"]) .line, body.icon-blue .purist .line { color: var(--purist-ink); }
   /* The switch as in Lyte's logo: a white track, the knob in the card's colour. */
   body.icon-blue .purist .track, .purist .switch[aria-checked="true"] .track { background: var(--purist-ink); }
+  /* Set to 0 dB: a tile like the Purist card, blue while off, green at full level (on, or under Purist). */
+  .zero { display: block; width: 100%; margin-top: 10px; padding: 12px 14px; border-radius: 12px; text-align: left; font: inherit; font-size: 14px;
+    color: #fff; cursor: pointer; border: 1px solid #3478f6; background: #3478f6;
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, #3478f6 45%, transparent), 0 0 16px color-mix(in srgb, #3478f6 35%, transparent);
+    transition: background-color .25s, border-color .25s, box-shadow .25s; }
+  .zero small { display: block; font-size: 12px; margin-top: 2px; opacity: .9; }
+  .zero[aria-checked="true"], body.is-purist .zero { border-color: #1fae7a; background: #1fae7a;
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, #1fae7a 50%, transparent), 0 0 18px color-mix(in srgb, #1fae7a 40%, transparent); }
+  .zero:disabled { cursor: default; opacity: 1; }
+  .zero:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   /* Each section is a rounded tile. */
   section + section { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--groove); border-radius: 12px; }
   section.purist + section { margin-top: 12px; }
@@ -345,9 +355,12 @@
   .path .item .switch.lead:hover .bubble { border-color: var(--calm); }
   .path .item .switch.lead:focus-visible { outline: none; }
   .path .item .switch.lead:focus-visible .bubble { outline: 2px solid var(--calm); outline-offset: 2px; }
-  .path .item .switch.lead[aria-checked="true"] .bubble {
-    background: var(--calm); border-color: var(--calm); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--calm) 40%, transparent);
+  .path .item .switch.lead[aria-checked="true"] .bubble { /* the card's own colour: blue, amber for Harmonics */
+    background: var(--lit, var(--calm)); border-color: var(--lit, var(--calm)); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--lit, var(--calm)) 40%, transparent);
   }
+  /* Harmonics, switched on, glows brighter than the other cards, in the old Valve's amber. */
+  .path #item-tube.lit { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--asked) 75%, transparent), 0 0 18px color-mix(in srgb, var(--asked) 55%, transparent); }
+  .path #item-tube .switch.lead[aria-checked="true"] .bubble { box-shadow: 0 0 0 2px color-mix(in srgb, var(--asked) 60%, transparent), 0 0 10px color-mix(in srgb, var(--asked) 70%, transparent); }
   /* A lit stage's bubble fills with its colour (set by drawWire): Source and Volume blue
      while BAE is at work, Volume green when bypassed, all three green under Purist. */
   .path .stage.lit::before {
@@ -415,14 +428,12 @@
       <span>Gain</span><output id="padNow">0 dB</output>
       <input type="range" id="pad" min="-20" max="20" step="0.5" value="0" aria-label="Gain, to bring the level to 0 dB">
     </div>
-    <button class="plain" type="button" id="padZero">Set to 0 dB</button>
-    <button class="switch main" type="button" role="switch" aria-checked="true" data-key="trueVolume">
-      <span>Bypass attenuation <small class="sub">Full level: the site's normalization and volume slider are ignored</small></span>
-      <span class="track" aria-hidden="true"></span>
+    <button class="zero" type="button" role="switch" aria-checked="false" data-key="trueVolume">
+      <span id="zeroTitle">Set to 0 dB</span><small id="zeroSub">Off: the site's turn-down applies</small>
     </button>
     <p class="line" id="padWarn" hidden>Pushes the level past 0 dB, up to +20 dB. With peak guard off it will clip. Either way it can damage speakers, headphones and hearing. Raise it slowly.</p>
     <p class="line" id="padNote"></p>
-    <p class="line help">Gain turns the level up or down by up to 20 dB; Set to 0 dB brings the reading to full level in one step. Past 0 dB it can clip. Not saved: it returns to 0 dB when the page reloads.</p>
+    <p class="line help">Gain turns the level up or down by up to 20 dB. Set to 0 dB holds the tab at full level: the site's loudness turn-down and the player's volume slider are made up for, every video, with nothing processed. Past 0 dB it can clip. Not saved: it returns to 0 dB when the page reloads.</p>
     <p class="line" id="verdict">Checking...</p>
     </details>
   </section>
@@ -482,7 +493,7 @@
     </div>
     <svg class="tube-graph" id="tubeGraph" viewBox="0 0 300 152" role="img" aria-label="Harmonics added at full level"></svg>
     <p class="line" id="tubeNote"></p>
-    <p class="line help">Harmonics adds the harmonics real equipment puts on music. The 300B comes from a Western Electric test certificate; the 845, 6SN7 and 12AU7 are modelled from their datasheets. Tape is mostly 3rd harmonic, Vinyl mostly 2nd. Custom starts from the model you had: a bar up adds up to 10 dB to that harmonic, a bar down adds as much with its phase flipped. Drive pushes harder into the curve without changing the level: gently, the levels shown; past full level, odd harmonics rise. Mix blends it with the original. Saturator: Soft rounds peaks off, Hard cuts them flat, Asymmetric bends one side sooner (adding 2nd and 4th), Gentle never hits an edge. Drive goes to +24 dB; High-pass (60 to 1,200 Hz, 150 to start) keeps the bass out of it and adds it back clean.</p>
+    <p class="line help">Harmonics adds the harmonics real equipment puts on music. The 300B is modelled from Western Electric's 1939 data sheet, the 845, 6SN7 and 12AU7 from theirs. Tape is mostly 3rd harmonic, Vinyl mostly 2nd. Custom starts from the model you had: a bar up adds up to 10 dB to that harmonic, a bar down adds as much with its phase flipped. Drive pushes harder into the curve without changing the level: gently, the levels shown; past full level, odd harmonics rise. Mix blends it with the original. Saturator: Soft rounds peaks off, Hard cuts them flat, Asymmetric bends one side sooner (adding 2nd and 4th), Gentle never hits an edge. Drive goes to +24 dB; High-pass (60 to 1,200 Hz, 150 to start) keeps the bass out of it and adds it back clean.</p>
     </div>
     </div>
     <div class="item" id="item-feed">

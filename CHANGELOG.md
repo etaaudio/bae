@@ -4,6 +4,26 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 4.3.1 (2026-12-01)
+
+The 300B, modelled from Western Electric's own data sheet, Set to 0 dB as one tile, Harmonics in amber, and a simpler Harmonics note.
+
+### Changed
+- **Harmonics glows amber.** Switched on, its card and button glow the old Valve's amber, brighter than
+  the other cards, so the harmonics stage stands out; the signal path's wire stays blue into and out of it.
+- **Set to 0 dB replaces Bypass attenuation.** One tile in Volume, drawn like the Purist card: blue while
+  off, green while it holds the tab at full level (the site's turn-down and the player's volume slider made
+  up for, every video, nothing processed). Under Purist, from BAE or Lyte, it shows green and locked. The
+  Playing now bar follows it: blue, green at full level. Gain locks while it's on.
+- **300B from its 1939 data sheet.** Harmonics' 300B now comes from Western Electric's original data
+  sheet (V.T. Cat. 674) instead of one tube's test certificate: a triode model fitted to all six 300 V
+  rows of the sheet's table (plate current, 2nd and 3rd harmonic at each load), followed along its
+  3400-ohm row (300 V, -61 V, 60 mA, 5.6 W). At a full swing it gives a 2.5% 2nd and 0.57% 3rd
+  harmonic, against the sheet's 3.2% and 0.63%.
+- **One line under Harmonics.** It now reads "Total harmonic 11%, mostly the 3rd." The bars above it
+  already show each harmonic.
+
+
 ## 4.3 (2026-12-01)
 
 A saturator in Harmonics, and Clip guard is now Peak guard.
