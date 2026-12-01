@@ -97,7 +97,7 @@
   .switch:disabled { opacity: 0.4; cursor: default; }
   .purist .switch { margin-top: 0; font-size: 14px; }
   /* B-Mode stays live under Purist: it shows itself bypassed, and changing it switches Purist off. */
-  .superseded summary, .superseded details > :not(summary):not(.beef) { opacity: 0.4; }
+  .superseded summary > :not(.alert), .superseded details > :not(summary):not(.beef) { opacity: 0.4; }
   .superseded details > :not(summary):not(.beef) { pointer-events: none; }
   input[type="range"]:disabled, .presets button:disabled, .off { opacity: 0.4; }
   .presets button:disabled { cursor: default; }
@@ -143,6 +143,11 @@
   .line { min-height: 1.45em; margin: 8px 0 0; color: var(--soft); font-variant-numeric: tabular-nums; }
   .line.good { color: var(--live); }
   .line.bad { color: var(--alarm); }
+  /* Volume's warning: a yellow or red mark by the heading, its advice on hover */
+  .alert { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--asked); color: var(--paper);
+    font: 700 11px/16px system-ui, sans-serif; text-align: center; cursor: help; }
+  .alert::before { content: "!"; }
+  .alert.bad { background: var(--alarm); }
   .line:empty { display: none; }
   /* Figures that change every second sit in a grid, each in its own fixed
      place with fixed-width digits, so nothing around them moves. */
@@ -310,7 +315,6 @@
       <span>Purist <small class="sub">0 dB, nothing processed</small></span>
       <span class="track" aria-hidden="true"></span>
     </button>
-    <p class="line warn" id="puristNote" hidden>⚠ Full level. Set the volume on your amp or DAC.</p>
     <p class="line" id="lyteNote" hidden>Shared with Lyte: switching it here or in Lyte switches both.</p>
     <p class="line help">Plays at full digital level with speed, pitch, attenuation and padded bits all switched off, whatever they are set to. Codec choice, output and the on-player display still work.</p>
   </section>
@@ -336,7 +340,7 @@
 
   <section data-group="attenuation">
     <details>
-      <summary><h2>Volume</h2><span class="peek" id="peek-attenuation"></span></summary>
+      <summary><h2>Volume</h2><span class="alert" id="volAlert" role="img" hidden></span><span class="peek" id="peek-attenuation"></span></summary>
     <p class="big" id="db">…</p>
     <div class="meter" id="meter">
       <div class="level" data-level="user">
@@ -350,7 +354,6 @@
       </div>
     </div>
     <dl class="stats" id="stages"></dl>
-    <p class="line warn" id="bypassNote" hidden>⚠ Full level. Set the volume on your amp or DAC.</p>
     <p class="line" id="verdict">Checking...</p>
     <button class="switch main" type="button" role="switch" aria-checked="true" data-key="trueVolume">
       <span>Bypass attenuation <small class="sub">Full level: the site's normalization and volume slider are ignored</small></span>
