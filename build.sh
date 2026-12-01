@@ -4,7 +4,7 @@
 # Each browser gets only the manifest keys it uses, so none of them warns about the others'.
 set -eu
 cd "$(dirname "$0")"
-FILES="background.js bridge.js page.js popup.html popup.js icons LICENSE PRIVACY.md README.md"
+FILES="background.js bridge.js cors.json page.js popup.html popup.js icons LICENSE PRIVACY.md README.md"
 V=$(jq -r .version manifest.json) # in every name under dist, so a build says what it is
 rm -rf dist && mkdir dist
 
@@ -29,5 +29,7 @@ if xcrun --find safari-web-extension-converter >/dev/null 2>&1; then
   codesign -d --entitlements - "$app/Contents/PlugIns/BAE Extension.appex" | grep -q app-sandbox
   rm "dist/bae-$V-safari.zip"
   ditto -c -k --keepParent "$app" "dist/bae-$V-safari.zip"
+  # so Safari never picks up this build copy instead of the installed one
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$app" 2>/dev/null || true
 fi
 ls -l dist/*.zip
