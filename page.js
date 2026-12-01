@@ -1011,7 +1011,7 @@
   document.dispatchEvent(new Event('yta-tube-query'));
   const readTube = () => ({
     curve: /^[a-z0-9]{2,8}$/.test(readText('yta-tube')) ? readText('yta-tube') : 'auto', // any tube in tube.js
-    drive: clampNum(readText('yta-tubedrive'), 0, 24, 0),
+    drive: clampNum(readText('yta-tubedrive'), 0, 5, 0), // past +5 dB it stops sounding like a tube and starts sounding broken
     mix: clampNum(readText('yta-tubemix'), 0, 100, 100) / 100
   });
   // The order the sound passes through the stages, any the user likes.

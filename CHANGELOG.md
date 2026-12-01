@@ -18,7 +18,7 @@ Tube character: the harmonics of four real triodes, from a 300B to a 12AU7.
   rounds them off and odd harmonics rise. The popup says what it adds at the drive set ("At
   full level: 2nd harmonic -40 dB, 3rd -58 dB, odd vs even -18 dB") and draws the 2nd to 6th
   harmonics as bars that move as you change the tube, drive or mix. Mix blends it with the
-  original. It is a new step in Customize > Sound path, before convolution by default; pair it
+  original. Drive goes up to +5 dB. It is a new step in Customize > Sound path, before convolution by default; pair it
   with a 300B impulse response for the tone too.
 
 ### Changed
