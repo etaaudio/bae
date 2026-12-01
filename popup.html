@@ -258,6 +258,16 @@
   .check input { accent-color: var(--live); margin: 0; }
   .check.sep { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--groove); }
   .custom h2 { opacity: 0.75; }
+  .knob { display: grid; grid-template-columns: 84px minmax(0, 1fr) 58px; align-items: center; gap: 8px; margin-top: 8px; }
+  .knob output { text-align: right; font-variant-numeric: tabular-nums; color: var(--soft); }
+  .knob select { grid-column: span 2; }
+  .knobs[hidden] { display: none; }
+  .order { list-style: none; margin: 8px 0 0; padding: 0; }
+  .order li { display: flex; align-items: center; gap: 6px; margin-top: 4px; padding: 5px 8px; border: 1px solid var(--groove); border-radius: 6px; cursor: grab; }
+  .order li.dragging { opacity: .4; }
+  .order li .name { flex: 1; }
+  .order li button { border: 0; background: none; color: var(--soft); font: inherit; cursor: pointer; padding: 0 4px; }
+  .order .fixed { color: var(--soft); cursor: default; border-style: dashed; }
   .subhead { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--groove); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); }
   .access { margin:0 0 4px; }
   .access p { margin:0 0 10px; }
@@ -377,10 +387,42 @@
         <option value="light">Light</option>
         <option value="medium">Medium</option>
         <option value="strong">Strong</option>
+        <option value="custom">Custom</option>
       </select>
     </label>
+    <div class="knobs" id="feedKnobs" hidden>
+      <label class="knob"><span>Amount</span><input type="range" data-set="feedDb" min="1" max="15" step="0.5" data-unit=" dB" data-minus><output></output></label>
+      <label class="knob"><span>Cutoff</span><input type="range" data-set="feedHz" min="300" max="2000" step="10" data-unit=" Hz"><output></output></label>
+      <label class="knob"><span>Delay</span><input type="range" data-set="feedUs" min="100" max="700" step="10" data-unit=" µs"><output></output></label>
+    </div>
     <p class="line" id="feedNote"></p>
-    <p class="line help">Crossfeed mixes a little of each channel into the other, low-passed and slightly delayed, so headphones sound less split down the middle. It is for headphones only.</p>
+    <p class="line help">Crossfeed mixes a little of each channel into the other, low-passed and slightly delayed, so headphones sound less split down the middle. It is for headphones only. Custom sets the three by hand: how far below the direct sound the crossfed sound sits, where its low-pass starts, and how late it arrives.</p>
+    <button class="switch" type="button" role="switch" aria-checked="false" data-key="convOn">
+      <span>Convolution</span>
+      <span class="track" aria-hidden="true"></span>
+    </button>
+    <button class="plain" type="button" id="irLoad">Load an impulse response (.wav)</button>
+    <p class="line" id="irFacts"></p>
+    <div class="knobs" id="convKnobs">
+      <label class="knob"><span>Mix</span><input type="range" data-set="convMix" min="0" max="100" step="1" data-unit="%"><output></output></label>
+      <label class="knob"><span>Output trim</span><input type="range" data-set="convTrim" min="-24" max="12" step="0.5" data-unit=" dB"><output></output></label>
+      <label class="knob"><span>Wet delay</span><input type="range" data-set="convDelay" min="0" max="50" step="1" data-unit=" ms"><output></output></label>
+      <label class="knob"><span>IR length</span><input type="range" data-set="convLength" min="10" max="100" step="1" data-unit="%"><output></output></label>
+      <label class="knob"><span>Channels</span>
+        <select data-set="convChannels">
+          <option value="file">As in the file</option>
+          <option value="left">Left channel to both</option>
+          <option value="right">Right channel to both</option>
+          <option value="swap">Swap left and right</option>
+        </select>
+      </label>
+      <button class="switch" type="button" role="switch" aria-checked="true" data-key="convNorm">
+        <span>Level match</span>
+        <span class="track" aria-hidden="true"></span>
+      </button>
+    </div>
+    <p class="line" id="convNote"></p>
+    <p class="line help">Convolution runs your own impulse response on the sound: headphone or speaker correction (AutoEQ and similar export these), a room, or a reverb. Mono or stereo WAV, up to 10 seconds; it stays in BAE and is never uploaded. Mix blends it with the original. Level match lets the browser scale the response so it doesn't jump the volume. IR length cuts the tail, faded, to save processing. Where it sits among the other effects is set under Customize, Sound path.</p>
     <div class="beef" id="beefBox">
       <div class="beef-head"><span id="beefLabel">B-Mode</span>
         <div class="beef-seg" role="group" aria-labelledby="beefLabel">
@@ -445,6 +487,11 @@
       <label class="check"><input type="checkbox" data-show="output" checked> Output</label>
       <label class="check"><input type="checkbox" data-show="experimental" checked> Experimental</label>
       <label class="check sep"><input type="checkbox" id="showHelp"> Show help text</label>
+      <h3 class="subhead">Sound path</h3>
+      <p class="line help">The order the sound passes through BAE's effects, top to bottom. Drag a row, or use its arrows.</p>
+      <ol class="order" id="order"></ol>
+      <p class="line warn" id="orderWarn" hidden></p>
+      <button class="plain" type="button" id="orderReset">Reset order</button>
       <h3 class="subhead">On-player display</h3>
       <p class="line help">Choose what the small readout on the video shows. With all four off, nothing is drawn on the player.</p>
       <button class="switch" type="button" role="switch" aria-checked="true" data-key="showCodec">

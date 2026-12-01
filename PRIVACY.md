@@ -10,7 +10,7 @@ BAE (B-audio Enhancer) and Lyte are browser extensions published by ETA Audio LL
 
 ## What they store
 
-Your own settings (in BAE: codec choice, Purist and normalization options, playback speed, pitch correction, crossfeed, B-Mode, clip guard, output device and display options; in Lyte: Purist and codec choice) are saved in your browser's local extension storage so they persist between sessions. They stay on your device. Removing the extension removes them.
+Your own settings (in BAE: codec choice, Purist and normalization options, playback speed, pitch correction, crossfeed, B-Mode, clip guard, convolution and the impulse-response file you load for it, effect order, output device and display options; in Lyte: Purist and codec choice) are saved in your browser's local extension storage so they persist between sessions. They stay on your device. Removing the extension removes them.
 
 ## Network requests
 

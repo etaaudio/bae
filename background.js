@@ -7,7 +7,7 @@
 // background.js: keeps the toolbar icon's colour in step with the settings.
 //   green    Purist is on: nothing is processed
 //   blue     something is changing the sound: the attenuation bypass,
-//            crossfeed or B-Mode (padded bits is per tab; the popup paints that)
+//            crossfeed, B-Mode or convolution (padded bits is per tab; the popup paints that)
 //   default  none of the above
 // It does nothing else, and wakes only when a setting changes.
 (() => {
@@ -16,16 +16,17 @@
   const action = api && (api.action || api.browserAction);
   if (!action || typeof action.setIcon !== 'function') return;
 
-  const WATCHED = { unity: false, trueVolume: false, crossfeed: 'off', beef: 'off', beefDb: '12' };
+  const WATCHED = { unity: false, trueVolume: false, crossfeed: 'off', beef: 'off', beefDb: '12', convOn: false, irName: '' };
   const paths = name => (name === 'default'
     ? { 16: 'icons/icon-16.png', 32: 'icons/icon-32.png', 48: 'icons/icon-48.png' }
     : { 16: 'icons/state-' + name + '-16.png', 32: 'icons/state-' + name + '-32.png', 48: 'icons/state-' + name + '-48.png' });
 
   function stateOf(settings) {
     if (settings.unity) return 'green';
-    const feed = ['light', 'medium', 'strong'].includes(settings.crossfeed);
+    const feed = ['light', 'medium', 'strong', 'custom'].includes(settings.crossfeed);
     const beef = Number(settings.beef) >= 5 && Number(settings.beef) <= 500 && Number(settings.beefDb) !== 0;
-    return settings.trueVolume || feed || beef ? 'blue' : 'default';
+    const conv = settings.convOn && !!settings.irName;
+    return settings.trueVolume || feed || beef || conv ? 'blue' : 'default';
   }
 
   function refresh() {
