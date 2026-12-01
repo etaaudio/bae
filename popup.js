@@ -1264,7 +1264,7 @@ function showOrder() {
 el('orderReset').addEventListener('click', () => saveOrder(STAGES.slice()));
 
 // The response is picked in ir.html; keep this popup's copy of its name (and
-// the switch it turns on) current, so a save from here doesn't undo it.
+// the switch, which Remove turns off) current, so a save from here doesn't undo it.
 api.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local' || !(changes.irName || changes.irInfo)) return;
   for (const key of ['irName', 'irInfo', 'convOn']) if (changes[key]) settings[key] = changes[key].newValue === undefined ? DEFAULTS[key] : changes[key].newValue;
