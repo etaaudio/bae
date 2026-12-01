@@ -4,6 +4,20 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 4.1.1 (2026-12-01)
+
+Purist lets go of the audio engine, and Crossfeed's drawing stays put when switched off.
+
+### Fixed
+- **Purist reloads the tab when it has to.** Once BAE's audio engine holds a video's sound, only a
+  reload lets go of it, so turning Purist on now reloads the tab once (when it is in view) if the
+  engine was attached or Audio path wasn't Tap. No new permissions.
+
+### Changed
+- **Crossfeed off keeps its shape.** Switched off, the Crossfeed drawing keeps the picked setting's
+  stage in grey, and its button turns grey, instead of shrinking to two small boxes, so switching on
+  and off only changes the colour.
+
 ## 4.1 (2026-12-01)
 
 Harmonics: four real triodes from a 300B to a 12AU7, tape, vinyl, or your own. Crossfeed you can see, with Mono and Resistor modes.
