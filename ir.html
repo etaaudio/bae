@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BAE: impulse response</title>
+<style>
+  :root { color-scheme: light dark; --soft: #596070; --live: #087a5a; --alarm: #c2372d; }
+  @media (prefers-color-scheme: dark) { :root { --soft: #a0a7b4; --live: #46cfa0; --alarm: #ff766a; } }
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 18px; }
+  h1 { font-size: 16px; margin: 0 0 6px; }
+  p { margin: 8px 0; color: var(--soft); }
+  p.good { color: var(--live); } p.bad { color: var(--alarm); }
+  button { font: inherit; margin-top: 6px; }
+</style>
+</head>
+<body>
+  <h1>Impulse response for convolution</h1>
+  <p>A mono or stereo WAV, up to 10 seconds. It stays in BAE and is never uploaded.</p>
+  <input type="file" id="file" accept=".wav,audio/wav,audio/x-wav,audio/*">
+  <p id="current"></p>
+  <button type="button" id="remove" hidden>Remove it</button>
+  <p id="note"></p>
+  <script src="ir.js"></script>
+</body>
+</html>

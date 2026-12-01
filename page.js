@@ -710,6 +710,9 @@
     settings.output = readText('yta-output');
     settings.pad = readPad();
     settings.crossfeed = readFeed();
+    settings.feedCustom = readFeedCustom();
+    settings.conv = readConv();
+    settings.order = readOrder();
     settings.beef = readBeef();
     settings.beefDb = readBeefDb();
     settings.guard = readGuard();
@@ -754,6 +757,10 @@
       status.padApplied = Math.round(appliedPad(media) * 10) / 10;
       status.beefRoom = beefRoomDb();
       status.crossfeed = settings.crossfeed;
+      status.convOn = effConv();
+      status.convReady = !!(padded.has(media) && padded.get(media).convolver);
+      status.irLoaded = !!irBytes;
+      status.order = settings.order.join(',');
       status.beef = settings.beef;
       status.beefDb = settings.beefDb;
       status.guard = effGuard() && padded.has(media) && padded.get(media).guarded;
@@ -777,7 +784,7 @@
         status.stages = {
           pad: appliedPad(media),
           beef: effBeef() === 'off' ? 0 : -beefRoomDb(),
-          feed: feed === 'off' ? 0 : -20 * Math.log10(1 + Math.pow(10, -FEED_DB[feed] / 20)),
+          feed: feed === 'off' ? 0 : -20 * Math.log10(1 + Math.pow(10, -feedDbOf(feed) / 20)),
           guard: -guardDb(media)
         };
       }
@@ -937,7 +944,7 @@
   // for, and once set up it lasts until the page reloads. Padded bits is never
   // saved: every page load starts at 0 dB. Crossfeed is an ordinary setting.
   const PAD_MAX_DB = 20;
-  const FEED_CHOICES = ['light', 'medium', 'strong'];
+  const FEED_CHOICES = ['light', 'medium', 'strong', 'custom'];
   // How far below the direct sound the crossfed sound sits at low frequencies.
   const FEED_DB = { light: 9.5, medium: 6, strong: 4.5 };
   const FEED_CUTOFF_HZ = 700;
@@ -953,6 +960,89 @@
     const db = parseFloat(el ? el.getAttribute('data-yta-pad') : '');
     return Number.isFinite(db) ? Math.min(PAD_MAX_DB, Math.max(0, db)) : 0;
   }
+  // A number published as text, kept to lo..hi; missing or junk gives fallback.
+  const clampNum = (text, lo, hi, fallback) => {
+    const n = Number(text);
+    return text !== '' && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fallback;
+  };
+  // Custom crossfeed: the amount, cutoff and delay the presets fix, set by hand.
+  const readFeedCustom = () => ({
+    db: clampNum(readText('yta-feeddb'), 1, 15, 6),
+    hz: clampNum(readText('yta-feedhz'), 300, 2000, FEED_CUTOFF_HZ),
+    us: clampNum(readText('yta-feedus'), 100, 700, FEED_DELAY_S * 1e6)
+  });
+  const feedDbOf = feed => (feed === 'custom' ? settings.feedCustom.db : FEED_DB[feed]);
+
+  // Convolution: the user's own impulse response (a WAV), run on the sound.
+  //   mix      how much of the filtered sound is heard, the rest is the original
+  //   trim     the filtered sound's level, in dB
+  //   delay    the filtered sound held back, in seconds (reverbs)
+  //   length   how much of the response to use; the cut is faded
+  //   channels as in the file ('auto'), one side to both, or the sides swapped
+  //   norm     the browser's own level matching for the response
+  const readConv = () => ({
+    on: readText('yta-conv') === '1',
+    mix: clampNum(readText('yta-convmix'), 0, 100, 100) / 100,
+    trim: clampNum(readText('yta-convtrim'), -24, 12, 0),
+    delay: clampNum(readText('yta-convdelay'), 0, 50, 0) / 1000,
+    length: clampNum(readText('yta-convlen'), 10, 100, 100) / 100,
+    channels: readChoice('yta-convch', ['left', 'right', 'swap']),
+    norm: readText('yta-convnorm') !== '0'
+  });
+  // The order the sound passes through the stages, any the user likes.
+  const STAGES = ['beef', 'feed', 'conv', 'pad', 'guard'];
+  const readOrder = () => {
+    const list = readText('yta-order').split(',');
+    return list.length === STAGES.length && STAGES.every(stage => list.includes(stage)) ? list : STAGES.slice();
+  };
+  settings.feedCustom = readFeedCustom();
+  settings.conv = readConv();
+  settings.order = readOrder();
+
+  // The impulse response arrives from bridge.js as base64 WAV bytes, and is
+  // decoded by the engine once there is one (which also matches its rate).
+  let irBytes = null;   // the WAV as sent
+  let irDecoded = null; // its AudioBuffer, at the engine's rate
+  let irDecoding = false;
+  let irStamp = 0;      // bumps with each new response, so chains rebuild
+  document.addEventListener('yta-ir', event => {
+    const b64 = typeof event.detail === 'string' ? event.detail : '';
+    try { irBytes = b64 ? Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer : null; } catch (_) { irBytes = null; }
+    irDecoded = null;
+    irStamp++;
+    retuneAll();
+  });
+  document.dispatchEvent(new Event('yta-ir-query')); // in case bridge.js sent it before this was listening
+  function needIr() {
+    if (!irBytes || irDecoded || irDecoding || !engine) return;
+    irDecoding = true;
+    const stamp = irStamp;
+    Promise.resolve(engine.decodeAudioData(irBytes.slice(0)))
+      .then(buffer => { if (stamp === irStamp) irDecoded = buffer; }, error => noteError('impulse response', error))
+      .then(() => { irDecoding = false; retuneAll(); });
+  }
+  // The response as the settings want it: channels picked, length cut and faded.
+  function shapedIr() {
+    const src = irDecoded;
+    const conv = settings.conv;
+    const length = Math.max(1, Math.round(src.length * conv.length));
+    const pick = ch => src.getChannelData(Math.min(ch, src.numberOfChannels - 1));
+    const two = src.numberOfChannels > 1;
+    const chans = conv.channels === 'left' ? [pick(0)] : conv.channels === 'right' ? [pick(1)]
+      : conv.channels === 'swap' && two ? [pick(1), pick(0)] : Array.from({ length: Math.min(2, src.numberOfChannels) }, (_, i) => pick(i));
+    const out = engine.createBuffer(chans.length, length, src.sampleRate);
+    const fade = length < src.length ? Math.min(length, Math.round(src.sampleRate * 0.005)) : 0; // 5 ms
+    chans.forEach((data, i) => {
+      const d = out.getChannelData(i);
+      d.set(data.subarray(0, length));
+      for (let k = 0; k < fade; k++) d[length - 1 - k] *= k / fade;
+    });
+    return out;
+  }
+  function retuneAll() {
+    for (const media of everyMedia()) if (!media.muted) applyPad(media);
+  }
+
   settings.pad = 0;
   settings.crossfeed = readChoice('yta-xfeed', FEED_CHOICES);
   if (settings.crossfeed === 'auto') settings.crossfeed = 'off';
@@ -1000,11 +1090,12 @@
   const effFeed = () => (settings.unity ? 'off' : settings.crossfeed);
   // 0 dB is a flat shelf: the same as off.
   const effBeef = () => (settings.unity || !settings.beefDb ? 'off' : settings.beef);
-  const wantsEngine = () => effPad() > 0 || effFeed() !== 'off' || effBeef() !== 'off';
+  const effConv = () => !settings.unity && settings.conv.on && !!irBytes;
+  const wantsEngine = () => effPad() > 0 || effFeed() !== 'off' || effBeef() !== 'off' || effConv();
   // How far past full scale the current settings could push a full-level
   // signal, in dB. A B-Mode lift peaks BEEF_OVER_DB past what it gives back; a cut can't overshoot.
   const beefLifts = () => effBeef() !== 'off' && settings.beefDb > 0;
-  const overshootDb = () => effPad() + (beefLifts() ? BEEF_OVER_DB : 0);
+  const overshootDb = () => effPad() + (beefLifts() ? BEEF_OVER_DB : 0) + (effConv() ? Math.max(0, settings.conv.trim) : 0);
   const effGuard = () => settings.guard === 'limiter' && overshootDb() > 0;
 
   // The cap works from how much room there is. A video's sound reaches the
@@ -1058,14 +1149,14 @@
   }
 
   // A one-pole low-pass for the crossfed sound, as in the classic circuits.
-  function lowpass() {
+  function lowpass(hz = FEED_CUTOFF_HZ) {
     if (typeof engine.createIIRFilter === 'function') {
-      const a = Math.exp(-2 * Math.PI * FEED_CUTOFF_HZ / engine.sampleRate);
+      const a = Math.exp(-2 * Math.PI * hz / engine.sampleRate);
       return engine.createIIRFilter([1 - a], [1, -a]);
     }
     const filter = engine.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = FEED_CUTOFF_HZ;
+    filter.frequency.value = hz;
     filter.Q.value = 0.5;
     return filter;
   }
@@ -1172,21 +1263,28 @@
     try { if (node && typeof node.disconnect === 'function') node.disconnect(); } catch (_) { /* already apart */ }
   }
 
-  // The route has two forks, each with a plain path and a processed path side
-  // by side, and a pair of gains that fade between them:
+  // The route is five stages, each with its own way in and way out, joined in
+  // whatever order the user picked (settings.order; see wire below):
   //
-  //   source -> pre -+-> flat ----------+-> split L/R -> (direct + crossfed) -> merge -> gain -+-> thru -----------+-> output
-  //                  +-> shelf -> out --+                                                      +-> limiter -> trim -+
+  //   beef   pre -+-> flat ----------+-> beefOut
+  //               +-> shelf -> out --+
+  //   feed   feedIn -> split L/R -> (direct + crossfed) -> merge -> feedOut
+  //   conv   convIn -+-> dry ----------------------------------+-> convOut
+  //                  +-> delay -> convolver -> wet -> convTrim -+
+  //   pad    gain
+  //   guard  guardIn -+-> thru -----------+-> guardOut
+  //                   +-> limiter -> trim -+
   //
   // B-Mode fades from `flat` to the shelf; clip guard fades from `thru` to the
-  // limiter. Nothing is ever unplugged while it is carrying sound.
+  // limiter; convolution fades from dry to wet.
   function buildChain(media) {
     const source = openSource(media);
     const split = engine.createChannelSplitter(2);
     const merge = engine.createChannelMerger(2);
     const gain = engine.createGain();
-    const chain = { gain, direct: [], cross: [], split, pre: null, flat: null, shelf: null, shelfOut: null,
-      beef: 'off', thru: null, limiter: null, trim: null, guarded: false, media };
+    const chain = { gain, direct: [], cross: [], filters: [], delays: [], feedHz: FEED_CUTOFF_HZ, split, pre: null, flat: null, shelf: null, shelfOut: null,
+      beef: 'off', thru: null, limiter: null, trim: null, guarded: false, media, source, head: null, order: '',
+      convolver: null, convKey: '' };
     for (const side of [0, 1]) {
       const direct = engine.createGain();
       split.connect(direct, side);
@@ -1201,16 +1299,45 @@
       cross.connect(merge, 0, 1 - side); // into the opposite channel
       chain.direct.push(direct);
       chain.cross.push(cross);
+      chain.filters.push(filter);
+      chain.delays.push(delay);
     }
-    merge.connect(gain);
-    chain.pre = engine.createGain();
-    source.connect(chain.pre);
-    chain.flat = engine.createGain();
+    const node = () => engine.createGain();
+    // beef
+    chain.pre = node();
+    chain.flat = node();
+    chain.beefOut = node();
     chain.pre.connect(chain.flat);
-    chain.flat.connect(split);
-    chain.thru = engine.createGain();
-    gain.connect(chain.thru);
-    chain.thru.connect(engine.destination);
+    chain.flat.connect(chain.beefOut);
+    // feed
+    chain.feedIn = node();
+    chain.feedOut = node();
+    chain.feedIn.connect(split);
+    merge.connect(chain.feedOut);
+    // conv
+    chain.convIn = node();
+    chain.convDry = node();
+    chain.convWet = node();
+    chain.convWet.gain.value = 0;
+    chain.convTrim = node();
+    chain.convDelay = engine.createDelay(0.05);
+    chain.convOut = node();
+    chain.convIn.connect(chain.convDry);
+    chain.convDry.connect(chain.convOut);
+    chain.convIn.connect(chain.convDelay);
+    chain.convWet.connect(chain.convTrim);
+    chain.convTrim.connect(chain.convOut);
+    // guard
+    chain.guardIn = node();
+    chain.thru = node();
+    chain.guardOut = node();
+    chain.guardIn.connect(chain.thru);
+    chain.thru.connect(chain.guardOut);
+    chain.stages = {
+      beef: [chain.pre, chain.beefOut], feed: [chain.feedIn, chain.feedOut], conv: [chain.convIn, chain.convOut],
+      pad: [gain, gain], guard: [chain.guardIn, chain.guardOut]
+    };
+    wire(chain);
     // An ear on the incoming sound, used only to find out whether any arrives
     // (see listen below). It leads to the output through a closed gain so the
     // engine keeps it running without it being heard.
@@ -1227,13 +1354,73 @@
     return chain;
   }
 
+  // Join the stages in the order picked: source, each stage, output. Only the
+  // links between stages change; a stage's insides stay as they are.
+  // ponytail: rewires at once, so a reorder can click; fade the output around it if that bothers anyone
+  function wire(chain) {
+    const order = settings.order.join(',');
+    if (chain.order === order) return;
+    if (chain.head) { try { chain.source.disconnect(chain.head); } catch (_) { /* already apart */ } }
+    for (const stage of STAGES) cut(chain.stages[stage][1]);
+    let from = chain.source;
+    for (const stage of settings.order) {
+      from.connect(chain.stages[stage][0]);
+      from = chain.stages[stage][1];
+    }
+    from.connect(engine.destination);
+    chain.head = chain.stages[settings.order[0]][0];
+    chain.order = order;
+  }
+
   function tune(chain) {
+    wire(chain);
     glide(chain.gain.gain, Math.pow(10, appliedPad(chain.media) / 20)); // dB -> multiplier
     const feed = effFeed();
     // Scaled so the two paths never add up to more than full level.
-    const amount = feed === 'off' ? 0 : Math.pow(10, -FEED_DB[feed] / 20);
+    const amount = feed === 'off' ? 0 : Math.pow(10, -feedDbOf(feed) / 20);
     for (const node of chain.direct) glide(node.gain, 1 / (1 + amount));
     for (const node of chain.cross) glide(node.gain, amount / (1 + amount));
+    const custom = feed === 'custom' ? settings.feedCustom : null;
+    const hz = custom ? custom.hz : FEED_CUTOFF_HZ;
+    for (const delay of chain.delays) delay.delayTime.value = custom ? custom.us / 1e6 : FEED_DELAY_S;
+    if (chain.feedHz !== hz) { // a filter's cutoff is fixed when it is made, so new ones replace the old
+      chain.filters.forEach((old, side) => {
+        try { chain.split.disconnect(old, side); } catch (_) { /* already apart */ }
+        cut(old);
+        const fresh = lowpass(hz);
+        chain.split.connect(fresh, side);
+        fresh.connect(chain.delays[side]);
+        chain.filters[side] = fresh;
+      });
+      chain.feedHz = hz;
+    }
+
+    // Convolution: a convolver is made for the response as the settings shape
+    // it, and remade when those change. Off, it is taken out to save the work.
+    const conv = settings.conv;
+    if (effConv() && !irDecoded) needIr();
+    const convOn = effConv() && !!irDecoded;
+    const key = convOn ? [irStamp, conv.channels, conv.length, conv.norm].join('/') : '';
+    if (chain.convKey !== key) {
+      if (chain.convolver) cut(chain.convolver);
+      chain.convolver = null;
+      if (convOn) {
+        try {
+          const convolver = engine.createConvolver();
+          convolver.normalize = conv.norm; // must be set before the buffer
+          convolver.buffer = shapedIr();
+          chain.convDelay.connect(convolver);
+          convolver.connect(chain.convWet);
+          chain.convolver = convolver;
+        } catch (error) { noteError('convolution', error); }
+      }
+      chain.convKey = key;
+    }
+    const wet = chain.convolver ? conv.mix : 0;
+    glide(chain.convDry.gain, 1 - wet);
+    glide(chain.convWet.gain, wet);
+    glide(chain.convTrim.gain, Math.pow(10, conv.trim / 20));
+    chain.convDelay.delayTime.value = conv.delay;
 
     const beef = effBeef();
     const shape = beef === 'off' ? 'off' : beef + '/' + settings.beefDb; // a new amount needs a new shelf too
@@ -1257,7 +1444,7 @@
         chain.shelfOut.gain.value = 0; // joins the route silent, then fades in
         chain.pre.connect(chain.shelf);
         chain.shelf.connect(chain.shelfOut);
-        chain.shelfOut.connect(chain.split);
+        chain.shelfOut.connect(chain.beefOut);
         glide(chain.shelfOut.gain, 1);
       }
       glide(chain.flat.gain, beef === 'off' ? 1 : 0);
@@ -1280,9 +1467,9 @@
       chain.limiter.release.value = 0.1;
       chain.trim = engine.createGain();
       chain.trim.gain.value = 0; // joins the route silent, then fades in
-      chain.gain.connect(chain.limiter);
+      chain.guardIn.connect(chain.limiter);
       chain.limiter.connect(chain.trim);
-      chain.trim.connect(engine.destination);
+      chain.trim.connect(chain.guardOut);
     }
     if (chain.limiter) {
       let level = 0;
