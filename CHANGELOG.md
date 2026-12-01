@@ -6,20 +6,33 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
 
 ## 4.0.5 (2026-11-30)
 
+Shape the sound your way: run your own impulse response, put BAE's effects in any order,
+and set crossfeed by hand. All three live under Experimental and Customize.
+
 ### Added
-- **Convolution.** Load your own impulse response (a mono or stereo WAV, up to 10 seconds):
-  headphone or speaker correction such as an AutoEQ export, a room, or a reverb. Every setting
-  is yours: mix, output trim, wet delay, IR length (the tail is cut and faded), channels (as in
-  the file, one side to both, or swapped) and level match. The file stays in BAE and is never
-  uploaded; it's picked in a small window of its own, because some browsers close a toolbar
+- **Convolution with your own impulse response.** Load a mono or stereo WAV of up to
+  10 seconds (Experimental > Load an impulse response): headphone or speaker correction such
+  as an AutoEQ export, a room, or a reverb. You set the mix with the original sound, output
+  trim (-24 to +12 dB), wet delay (0-50 ms), IR length (the tail is cut and faded, to save
+  processing), channels (as in the file, left or right to both, or swapped) and level match.
+  BAE refuses files it can't use and says why (too long, too many channels, not audio).
+- **Effects in any order.** Customize > Sound path lists B-Mode, crossfeed, convolution,
+  padded bits and clip guard. Drag them, or use the arrows, into the order you want; it
+  applies at once. If clip guard isn't last, the popup names the effects after it that can clip.
+- **Custom crossfeed.** Next to Light, Medium and Strong, Custom sets the amount (1-15 dB
+  below the direct sound), the low-pass cutoff (300-2000 Hz) and the delay (100-700 µs).
+
+### Good to know
+- BAE ships no impulse responses; you bring your own. The file is stored in BAE on your
+  device and never uploaded. To make room for larger files, BAE now asks for unlimited
+  local storage, which browsers grant without a prompt.
+- The file is picked in a small window of its own, because some browsers close a toolbar
   popup when a file picker opens.
-- **Sound path: effects in any order.** Customize > Sound path lists B-Mode, crossfeed,
-  convolution, padded bits and clip guard; drag them (or use the arrows) into any order. With
-  clip guard anywhere but last, the popup warns which effects after it can clip.
-- **Custom crossfeed.** Alongside Light, Medium and Strong, Custom sets the amount (dB below
-  the direct sound), the low-pass cutoff (Hz) and the delay (µs) by hand.
+- Moving an effect while music plays can make a brief click as the sound is rewired.
+- As with BAE's other experimental effects, Safari passes only silence to the audio engine
+  on YouTube and Spotify, so convolution can't act there.
 
-
+## 4.0.4 (2026-11-30)
 
 ### Fixed
 - **Two copies no longer break each other.** With two copies of BAE on (a store copy and a
