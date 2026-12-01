@@ -868,6 +868,27 @@
     if (patchable && managing()) takeOver(media);
   }
 
+  // Bandcamp streams from bcbits.com, which doesn't allow cross-origin reads,
+  // so the audio engine would hear only silence. cors.json adds the header
+  // (once the user allows Bandcamp, which asks for bcbits.com too), and the
+  // element is asked to load cross-origin. If that load fails (the header
+  // isn't there), it loads again the ordinary way: playing beats effects.
+  const srcProp = Object.getOwnPropertyDescriptor(mediaProto, 'src');
+  if (srcProp && srcProp.set && srcProp.configurable) {
+    Object.defineProperty(mediaProto, 'src', { ...srcProp, set(value) {
+      if (this.crossOrigin === null && /^https:\/\/[^/]+\.bcbits\.com\//.test(String(value))) {
+        this.crossOrigin = 'anonymous';
+        this.addEventListener('error', () => {
+          if (this.crossOrigin !== 'anonymous' || srcProp.get.call(this) !== String(value)) return;
+          this.removeAttribute('crossorigin');
+          srcProp.set.call(this, value);
+          this.play().catch(() => {});
+        }, { once: true });
+      }
+      srcProp.set.call(this, value);
+    } });
+  }
+
   wrap(mediaProto, 'play', original => function () {
     try { register(this); } catch (_) { /* not a media element */ }
     return original.apply(this, arguments);

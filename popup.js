@@ -1115,6 +1115,7 @@ async function siteAllowed(tab) {
   if (!tab || !/^https?:/.test(tab.url || '')) return true; // nothing to ask for here
   const url = new URL(tab.url);
   const origins = [url.origin + '/*'];
+  if (/(^|\.)bandcamp\.com$/.test(url.hostname)) origins.push('https://*.bcbits.com/*'); // where its audio streams from (cors.json)
   try { if (await api.permissions.contains({ origins })) return true; } catch (_) { return true; }
   el('host').textContent = url.hostname;
   el('access').hidden = false;

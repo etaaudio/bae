@@ -4,7 +4,7 @@
 # Each browser gets only the manifest keys it uses, so none of them warns about the others'.
 set -eu
 cd "$(dirname "$0")"
-FILES="background.js bridge.js page.js popup.html popup.js icons LICENSE PRIVACY.md README.md"
+FILES="background.js bridge.js cors.json page.js popup.html popup.js icons LICENSE PRIVACY.md README.md"
 V=$(jq -r .version manifest.json) # in every name under dist, so a build says what it is
 rm -rf dist && mkdir dist
 
