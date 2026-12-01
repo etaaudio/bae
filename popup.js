@@ -1402,11 +1402,13 @@ function showItems() {
   for (const [key, item] of Object.entries(ITEMS)) {
     const on = item.on();
     document.querySelector('[data-item="' + key + '"]').setAttribute('aria-checked', String(on));
+    el('item-' + key).classList.toggle('on', on); // its bubble on the path glows
     el('sub-' + key).textContent = on ? item.sub() : '';
     el(item.menu).hidden = !on;
   }
   if (!el('menu-tube').hidden) drawTubeGraph();
   el('menu-conv').hidden = !settings.convOn;
+  el('item-conv').classList.toggle('on', !!settings.convOn);
   el('sub-conv').textContent = settings.convOn ? settings.irName : '';
   // Tone lists its effects in sound path order (set in Customize). Convolution
   // lives in Customize until it is switched on, then takes its place in Tone.
