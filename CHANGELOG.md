@@ -16,7 +16,8 @@ Tube character: the harmonics of seven real triodes, from a 300B to a 12AU7.
   and takes the same gain back out after, so the level stays put while the character changes:
   gently driven it adds mostly 2nd harmonic; once peaks swing the grid past 0 V, grid current
   rounds them off and odd harmonics rise. The popup says what it adds at the drive set ("At
-  full level: 2nd harmonic -40 dB, 3rd -58 dB, odd vs even -18 dB"). Mix blends it with the
+  full level: 2nd harmonic -40 dB, 3rd -58 dB, odd vs even -18 dB") and draws the 2nd to 6th
+  harmonics as bars that move as you change the tube, drive or mix. Mix blends it with the
   original. It is a new step in Customize > Sound path, before convolution by default; pair it
   with a 300B impulse response for the tone too.
 
@@ -28,6 +29,7 @@ Tube character: the harmonics of seven real triodes, from a 300B to a 12AU7.
   Audio path (under Experimental) moved into **Customize**; Speed can be brought back into the
   main panel from there. Sound path now starts B-Mode, Tube, Crossfeed, Convolution, Gain,
   Clip guard. The readout on the video says Gain instead of Padded.
+  The panel is wider (380 px), and every slider gets a full-width row of its own.
 - **The codec is a line, not a section.** No heading: just what is playing (Opus · 48 kHz) and
   your pick (Auto, or the codec you chose). Click it for the details and the codec choices.
 - **Attenuation is now Volume**, with 0 dB, full level, as the goal: the reading turns green
