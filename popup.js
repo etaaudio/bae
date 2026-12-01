@@ -1204,7 +1204,7 @@ function showConvStatus(status) {
 // Tube: a measured 300B curve (tube.js). The note says what it adds: the 2nd
 // and 3rd harmonic of a full-level tone at the drive and mix set, and the odd
 // harmonics against the even ones, worked out from the same curve page.js uses.
-const TUBE_NAMES = { '300b': '300B', 45: '45', '2a3': '2A3', 845: '845', '10y': '10Y', '6sn7': '6SN7', '12au7': '12AU7' };
+const TUBE_NAMES = { '300b': '300B', 845: '845', '6sn7': '6SN7', '12au7': '12AU7' };
 function tubeHarmonics() { // [H2..H6] in dB below the tone
   const points = TUBE_CURVES[settings.tubeName];
   const mix = Number(settings.tubeMix) / 100;

@@ -61,9 +61,9 @@ async function latency() {
   // to twice its bias, and the 3rd climbs past the 2nd (set by the modelled shoulders in tube.js).
   r = await harmonics('300b', 0, 6);
   check('300b 0 dBFS, drive +6, 3rd gains on 2nd (dB)', (r.h[1] - r.h[0]) - atFull, 36, 3);
-  // Datasheet tubes: the output tubes give their sheets' 5% 2nd harmonic (-26 dB) with the grid swung
-  // to 0 V; the preamp triodes what bae_tubes.py printed. Quiet passages keep their level.
-  for (const [name, h2] of [['45', -26], ['2a3', -26], ['845', -26], ['10y', -26], ['6sn7', -28.2], ['12au7', -29.5]]) {
+  // Datasheet tubes: the 845 gives its sheet's 5% 2nd harmonic (-26 dB) with the grid swung to 0 V;
+  // the preamp triodes what bae_tubes.py printed. Quiet passages keep their level.
+  for (const [name, h2] of [['845', -26], ['6sn7', -28.2], ['12au7', -29.5]]) {
     r = await harmonics(name, 0, 0);
     check(name + ' 0 dBFS H2', r.h[0], h2, 1);
     r = await harmonics(name, -12, 0);
