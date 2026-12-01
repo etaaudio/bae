@@ -64,6 +64,7 @@ function showSwitches() {
   // Purist: nothing is processed, so Tone is out of sight altogether.
   document.querySelector('section[data-group="tone"]').hidden = purist || layout.hidden.includes('tone');
   document.body.classList.toggle('is-purist', purist); // the path's bubbles glow for Source, Volume and Output
+  document.body.classList.toggle('is-bypassed', purist || !!settings.trueVolume); // Volume's bubble goes green
 }
 
 function say(id, text, tone) {
