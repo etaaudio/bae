@@ -12,7 +12,7 @@ const DEFAULTS = {
   outputId: '', outputLabel: '',
   feedDb: '6', feedHz: '700', feedUs: '280', feedRes: '6', feedSrc: '0', order: 'beef,tube,feed,conv,pad,guard',
   convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
-  tube: 'off', tubeDrive: '0', tubeMix: '100',
+  tube: 'off', tubeDrive: '0', tubeMix: '100', tubeHp: '0',
   tubeName: '300b', feedName: 'medium', tubeCustom: '-40,-58,-73,-86,-98', tubePhase: '1,1,1,1,1', tubeBase: '300b', // Custom: levels, phases, base model; tube/crossfeed picks kept while off
   irName: '', irInfo: '' // irData is stored apart: it can be megabytes
 };
@@ -271,7 +271,7 @@ function showDb(main, detail) {
 // Signed dB; within 0.05 dB of zero reads 0 dB.
 const signedDb = db => (Math.abs(db) < 0.05 ? '0 dB' : (db > 0 ? '+' : MINUS) + Math.abs(db).toFixed(1) + ' dB');
 
-// Level leaving the browser: volume, then gain, B-Mode headroom, clip guard.
+// Level leaving the browser: volume, then gain, B-Mode headroom, peak guard.
 // Crossfeed leaves centred sound alone, so panned sound gets its own row.
 function showTrueLevel(status) {
   const s = status && status.stages;
@@ -288,7 +288,7 @@ function showTrueLevel(status) {
   const rows = [['Volume', signedDb(volume)]];
   if (s.pad) rows.push(['Gain', signedDb(s.pad)]);
   if (s.beef) rows.push(['B-Mode headroom', signedDb(s.beef)]);
-  if (s.guard <= -0.05) rows.push(['Clip guard, now', signedDb(s.guard)]);
+  if (s.guard <= -0.05) rows.push(['Peak guard, now', signedDb(s.guard)]);
   if (s.feed) rows.push(['Crossfeed, panned sound', signedDb(s.feed)]);
   showStats('stages', rows.length > 1 ? rows : []);
 }
@@ -920,7 +920,7 @@ function showEngineStatus(status) {
     // None of the per-control notes can be true here.
     for (const id of ['padNote', 'feedNote', 'tubeNote', 'beefNote', 'guardNote']) say(id, '');
     say('engineNote', 'No effect in this browser. It plays the video itself and passes no audio to extensions ' +
-      '(a known Safari limitation with streamed video), so gain, tube, crossfeed, B-Mode and clip guard cannot ' +
+      '(a known Safari limitation with streamed video), so gain, tube, crossfeed, B-Mode and peak guard cannot ' +
       'change the sound on this audio path. Try Audio path: Rebuild below, then reload the tab.', 'bad');
     return;
   }
@@ -949,12 +949,12 @@ function showPadStatus(status) {
   } else if (padDb > 0 && !status.padOn) {
     say('padNote', CLICK_TO_START, 'bad');
   } else if (padDb > 0 && status.guard && status.guardDb >= 0.5) {
-    // Gain and clip guard pull against each other: say so, or the slider seems dead.
-    say('padNote', '+' + padDb + ' dB asked for; clip guard is taking ' + status.guardDb.toFixed(1) +
-      ' dB back, as this video is already near full level. Turn clip guard off for all of it.', 'bad');
+    // Gain and peak guard pull against each other: say so, or the slider seems dead.
+    say('padNote', '+' + padDb + ' dB asked for; peak guard is taking ' + status.guardDb.toFixed(1) +
+      ' dB back, as this video is already near full level. Turn peak guard off for all of it.', 'bad');
   } else if (padDb > 0 && status.guardMode === 'cap' && typeof status.padApplied === 'number' && status.padApplied < padDb - 0.05) {
     say('padNote', '+' + status.padApplied.toFixed(1) + ' of +' + padDb + ' dB applied: all the room under full level. ' +
-      'Lower the video\'s volume for more, or change Clip guard.');
+      'Lower the video\'s volume for more, or change Peak guard.');
   } else if (padDb > 0 && status.guardMode === 'cap') {
     say('padNote', 'Playing +' + padDb + ' dB, all of it under full level.');
   } else {
@@ -1142,7 +1142,7 @@ for (const button of switches) {
 
 // data-set sliders/menus save as they move.
 const knobs = Array.from(document.querySelectorAll('[data-set]'));
-const knobText = input => input.hasAttribute('data-ohms') ? OHMS[input.value] : (input.hasAttribute('data-minus') ? MINUS : '') +
+const knobText = input => input.hasAttribute('data-ohms') ? OHMS[input.value] : input.hasAttribute('data-off') && Number(input.value) === 0 ? 'Off' : (input.hasAttribute('data-minus') ? MINUS : '') +
   String(input.value).replace('-', MINUS) + (input.dataset.unit || '');
 function showKnobs() {
   for (const input of knobs) {
@@ -1189,9 +1189,21 @@ function showConvStatus(status) {
 
 // Harmonics note: H2/H3 of a full-level tone at the set drive and mix,
 // odd vs even, from page.js's curve.
-const TUBE_NAMES = { '300b': '300B', 845: '845', '6sn7': '6SN7', '12au7': '12AU7', tape: 'Tape', vinyl: 'Vinyl', custom: 'Custom' };
+const TUBE_NAMES = { '300b': '300B', 845: '845', '6sn7': '6SN7', '12au7': '12AU7', tape: 'Tape', vinyl: 'Vinyl', custom: 'Custom',
+  soft: 'Soft saturator', hard: 'Hard saturator', asym: 'Asymmetric saturator', gentle: 'Gentle saturator' };
+// Saturators draw their curve at the drive (harmonics.js), so drive runs further and is in the curve, not ahead of it.
+const isSat = name => !!SATURATORS[name];
+function showSatControls() {
+  const sat = isSat(settings.tubeName), drive = document.querySelector('[data-set="tubeDrive"]');
+  drive.max = sat ? 24 : 5;
+  if (!sat && Number(settings.tubeDrive) > 5) settings.tubeDrive = '5';
+  drive.value = settings.tubeDrive;
+  drive.nextElementSibling.textContent = knobText(drive);
+  el('tubeHpKnob').hidden = !sat;
+}
 let customCurve = { key: '', points: null };
 function curveFor(name) {
+  if (isSat(name)) return saturatorCurve(name, Number(settings.tubeDrive), TUBE_SPAN);
   if (name !== 'custom') return TUBE_CURVES[name];
   const levels = parseHarmonics(settings.tubeCustom) || parseHarmonics(DEFAULTS.tubeCustom);
   const phases = parsePhases(settings.tubePhase);
@@ -1227,7 +1239,7 @@ const customBase = () => customModel().levels;
 function tubeHarmonics(name = settings.tubeName, driveDb = Number(settings.tubeDrive), mixPct = Number(settings.tubeMix)) { // [H2..H6] in dB below the tone
   const points = curveFor(name);
   const mix = mixPct / 100;
-  const drive = Math.pow(10, driveDb / 20);
+  const drive = isSat(name) ? 1 : Math.pow(10, driveDb / 20);
   const last = points.length - 1;
   const shape = x => { // as the WaveShaperNode does: linear between points, held past the ends
     const at = Math.min(last, Math.max(0, (x / TUBE_SPAN + 1) / 2 * last));
@@ -1349,7 +1361,7 @@ function showTubeStatus(status) {
     const dbText = db => signedDbText(Math.round(db));
     const drive = Number(settings.tubeDrive);
     say('tubeNote', 'At full level: 2nd harmonic ' + dbText(h[0]) + ', 3rd ' + dbText(h[1]) + ', odd vs even ' + dbText(oddDb) +
-      (drive ? '. Peaks above ' + MINUS + drive + ' dB swing the grid past 0 V.' : '.'), 'good');
+      (drive && !isSat(settings.tubeName) ? '. Peaks above ' + MINUS + drive + ' dB swing the grid past 0 V.' : '.'), 'good');
   }
 }
 
@@ -1481,12 +1493,13 @@ tubePick.addEventListener('change', () => {
   }
   settings.tubeName = tubePick.value;
   if (TUBE_NAMES[settings.tube]) settings.tube = settings.tubeName;
+  showSatControls();
   drawTubeGraph();
   saveTone();
 });
 
-// Clip guard not last is allowed, with a warning: what follows can clip.
-const STAGE_NAMES = { beef: 'B-Mode', tube: 'Harmonics', feed: 'Crossfeed', conv: 'Convolution', pad: 'Gain', guard: 'Clip guard' };
+// Peak guard not last is allowed, with a warning: what follows can clip.
+const STAGE_NAMES = { beef: 'B-Mode', tube: 'Harmonics', feed: 'Crossfeed', conv: 'Convolution', pad: 'Gain', guard: 'Peak guard' };
 const STAGES = Object.keys(STAGE_NAMES);
 const orderList = () => {
   const list = String(settings.order).split(',');
@@ -1533,7 +1546,7 @@ function showOrder() {
   box.append(fixed('Output'));
   const after = list.slice(list.indexOf('guard') + 1).map(stage => STAGE_NAMES[stage]);
   el('orderWarn').hidden = !after.length;
-  el('orderWarn').textContent = after.length ? '⚠ Clip guard isn\'t last: ' + after.join(', ') + ' can push the sound past full level and clip.' : '';
+  el('orderWarn').textContent = after.length ? '⚠ Peak guard isn\'t last: ' + after.join(', ') + ' can push the sound past full level and clip.' : '';
 }
 el('orderReset').addEventListener('click', () => saveOrder(STAGES.slice()));
 
@@ -1575,7 +1588,7 @@ async function siteAllowed(tab) {
   if (!TUBE_NAMES[settings.tube]) settings.tube = 'off'; // 4.1 test builds had two 300B choices
   if (TUBE_NAMES[settings.tube]) settings.tubeName = settings.tube;
   if (!TUBE_NAMES[settings.tubeName]) settings.tubeName = DEFAULTS.tubeName;
-  if (!(Number(settings.tubeDrive) <= 5)) settings.tubeDrive = '5'; // Drive used to go to +24 dB
+  if (!(Number(settings.tubeDrive) <= (isSat(settings.tubeName) ? 24 : 5))) settings.tubeDrive = '5'; // tubes stop at +5 dB; saturators go to +24
   if (FEED_NAMES[settings.crossfeed]) settings.feedName = settings.crossfeed;
   if (!FEED_NAMES[settings.feedName]) settings.feedName = DEFAULTS.feedName;
   // Same one-time 3.6 change as bridge.js: Bypass attenuation is now full
@@ -1587,6 +1600,7 @@ async function siteAllowed(tab) {
   showSwitches();
   showPickers();
   showFeed();
+  showSatControls();
   showBeef();
   showPath();
   showGuard();
