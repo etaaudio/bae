@@ -109,19 +109,19 @@
   .feed-stage { display: block; width: 100%; margin: 10px 0 0; }
   .feed-stage text { font-size: 10px; fill: var(--soft); }
   .feed-stage .big { font-size: 13px; fill: var(--ink); font-weight: 600; }
-  .feed-stage .far { fill: var(--asked); }
+  .feed-stage .far { fill: var(--alarm); } /* past a real head: a warning, red like B-Mode past 100 Hz */
   .feed-stage .off { fill: var(--soft); }
   #item-feed:not(.on) .feed-seg { --acc: var(--soft); }
-  .knob.delay input[type="range"] { -webkit-appearance: none; appearance: none; height: 12px; border-radius: 4px; background: linear-gradient(90deg, color-mix(in srgb, var(--calm) 35%, transparent) 0 88.3%, color-mix(in srgb, var(--asked) 40%, transparent) 88.3% 100%); }
+  .knob.delay input[type="range"] { -webkit-appearance: none; appearance: none; height: 12px; border-radius: 4px; background: linear-gradient(90deg, color-mix(in srgb, var(--calm) 35%, transparent) 0 88.3%, color-mix(in srgb, var(--alarm) 40%, transparent) 88.3% 100%); }
   .knob.delay input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 4px; height: 18px; border-radius: 2px; background: var(--calm); border: 0; }
-  .knob.delay.far input[type="range"]::-webkit-slider-thumb { background: var(--asked); }
+  .knob.delay.far input[type="range"]::-webkit-slider-thumb { background: var(--alarm); }
   .knob.delay input[type="range"]::-moz-range-thumb { width: 4px; height: 18px; border-radius: 2px; background: var(--calm); border: 0; }
-  .knob.delay.far output { color: var(--asked); }
+  .knob.delay.far output { color: var(--alarm); }
   .ticks { position: relative; height: 14px; font-size: 10px; color: var(--soft); }
   .ticks span { position: absolute; transform: translateX(-50%); }
   .ticks span:first-child { transform: none; }
   .ticks span:last-child { transform: translateX(-100%); }
-  .ticks .far { color: var(--asked); }
+  .ticks .far { color: var(--alarm); }
   .tube-graph text { font-size: 11px; fill: var(--soft); }
   .tube-graph .val { fill: var(--ink); font-weight: 600; }
   .tube-graph .even { fill: var(--calm); }

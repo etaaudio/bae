@@ -167,12 +167,9 @@ function fillPicker(select, kind, choices, chosen) {
   select.value = chosen;
 }
 
-const SOURCE = {
-  stream: 'Read from the stream itself.',
-  hls: 'Read from the stream\'s playlist and header.',
-  file: 'Read from the audio file.',
-  hidden: 'This player streams out of the extension\'s sight: the bit rate is measured, the codec is a best guess.'
-};
+// Under the readout, as on bestaudioenhancer.com; players BAE can't see into keep their caveat.
+const SOURCE_NOTE = 'Your current browser settings.';
+const HIDDEN_NOTE = 'This player streams out of the extension\'s sight: the bit rate is measured, the codec is a best guess.';
 
 // "FLAC · 24-bit · 96 kHz · 2116 kbps"
 const audioLine = s => [s.audioName && s.audioName + (s.likely ? ' (likely)' : ''), s.audioBits ? s.audioBits + '-bit' : '',
@@ -206,8 +203,7 @@ function showPickers() {
   const picks = ['audioCodec', 'videoCodec'].filter(k => applied(k) !== 'auto').map(k => codecLabel(k === 'audioCodec' ? 'audio' : 'video', applied(k)));
   el('peek-pick').textContent = picks.length ? picks.join(' · ') : 'Auto';
   const lyte = ['audio', 'video'].filter(k => lytePicks[k] !== 'auto').map(k => codecLabel(k, lytePicks[k]) + ' ' + k);
-  say('siteNote', (host ? 'For ' + host + '. Other sites stay on Auto.' : '') +
-    (lyte.length ? ' Lyte picked ' + lyte.join(' and ') + " here, and Lyte's pick wins." : ''));
+  say('siteNote', lyte.length ? 'Lyte picked ' + lyte.join(' and ') + " here, and Lyte's pick wins." : '');
 }
 
 for (const [key, select] of Object.entries(pickers)) {
@@ -240,7 +236,7 @@ function showCodec(status) {
     return;
   }
   const notes = [forcedNote('audio', applied('audioCodec'), status), forcedNote('video', applied('videoCodec'), status)].filter(Boolean);
-  say('codec', notes.length ? notes.join(' ') : SOURCE[status.how] || '', notes.length ? 'bad' : '');
+  say('codec', notes.length ? notes.join(' ') : status.how === 'hidden' ? HIDDEN_NOTE : SOURCE_NOTE, notes.length ? 'bad' : '');
 }
 
 /* ----------------------------- attenuation ----------------------------- */
@@ -604,7 +600,7 @@ function drawFeedStage() {
     const p = dir > 0 ? -1 + i / 12 : 1 - i / 12;
     return (i || dir < 0 ? 'L' : 'M') + (cx + p * hw(t)).toFixed(1) + ' ' + yAt(base, p, t).toFixed(1);
   }).join('');
-  const blue = on ? 'var(--calm)' : 'var(--soft)', line = far && on ? 'var(--asked)' : blue;
+  const blue = on ? 'var(--calm)' : 'var(--soft)', line = far && on ? 'var(--alarm)' : blue;
   let svg = '';
   if (e > 0.02) svg += `<path d="${edge(FRONT + 7, 0, 1)}${edge(back, 1, -1)}Z" style="fill:${blue};fill-opacity:${0.1 * e};stroke:${blue};stroke-opacity:${0.35 * e}" stroke-dasharray="3 3"/>`;
   const sx = half * (1 - m) * (0.3 + 0.7 * e), sp = sx / Math.max(1, hw(0));
