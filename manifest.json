@@ -51,6 +51,7 @@
         "https://open.spotify.com/*"
       ],
       "js": [
+        "tube.js",
         "bridge.js"
       ],
       "run_at": "document_start",

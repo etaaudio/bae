@@ -37,8 +37,9 @@
     trueVolume: false, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
     speed: 1, pitchCorrection: true, unity: false, unityAt: 0, crossfeed: 'off', beef: 'off', beefDb: '12', guardMode: 'limiter', audioPath: 'tap',
     outputId: '', outputLabel: '',
-    feedDb: '6', feedHz: '700', feedUs: '280', order: 'beef,feed,conv,pad,guard',
-    convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true
+    feedDb: '6', feedHz: '700', feedUs: '280', order: 'beef,feed,tube,conv,pad,guard',
+    convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
+    tube: 'off', tubeDrive: '0', tubeMix: '100'
   };
   // setting -> attribute / localStorage name read by page.js
   const NAMES = {
@@ -77,7 +78,10 @@
     ['feedDb', 'yta-feeddb', /^\d{1,2}(\.5)?$/], // page.js keeps these to their ranges
     ['feedHz', 'yta-feedhz', /^\d{3,4}$/],
     ['feedUs', 'yta-feedus', /^\d{3}$/],
-    ['order', 'yta-order', /^[a-z]{3,5}(,[a-z]{3,5}){4}$/],
+    ['order', 'yta-order', /^[a-z]{3,5}(,[a-z]{3,5}){5}$/],
+    ['tube', 'yta-tube', ['300b-amp', 'we-300b']],
+    ['tubeDrive', 'yta-tubedrive', /^\d{1,2}$/], // page.js keeps these to their ranges
+    ['tubeMix', 'yta-tubemix', /^\d{1,3}$/],
     ['convMix', 'yta-convmix', /^\d{1,3}$/],
     ['convTrim', 'yta-convtrim', /^-?\d{1,2}(\.5)?$/],
     ['convDelay', 'yta-convdelay', /^\d{1,2}$/],
@@ -211,6 +215,11 @@
   const loadIr = () => api.storage.local.get({ irData: '' }).then(got => sendIr(got.irData), () => {});
   document.addEventListener('yta-ir-query', loadIr);
   loadIr();
+
+  // The Tube stage's curves (tube.js, loaded just before this file), for page.js.
+  const sendCurves = () => document.dispatchEvent(new CustomEvent('yta-tube-curves', { detail: JSON.stringify(TUBE_CURVES) }));
+  document.addEventListener('yta-tube-query', sendCurves);
+  sendCurves();
 
   // page.js asks for the start of a Bandcamp file it can't read itself
   // (Safari); the background script fetches it. Only bcbits.com, checked there too.

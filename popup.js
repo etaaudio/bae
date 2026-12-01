@@ -10,8 +10,9 @@ const DEFAULTS = {
   trueVolume: false, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
   speed: 1, pitchCorrection: true, unity: false, unityAt: 0, crossfeed: 'off', beef: 'off', beefDb: '12', beefHz: '20', guardMode: 'limiter', audioPath: 'tap',
   outputId: '', outputLabel: '',
-  feedDb: '6', feedHz: '700', feedUs: '280', order: 'beef,feed,conv,pad,guard',
+  feedDb: '6', feedHz: '700', feedUs: '280', order: 'beef,feed,tube,conv,pad,guard',
   convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
+  tube: 'off', tubeDrive: '0', tubeMix: '100',
   irName: '', irInfo: '' // the response itself (irData) is stored apart: it can be megabytes
 };
 const settings = { ...DEFAULTS };
@@ -876,10 +877,10 @@ function showPathStatus(status) {
 
 // Plain facts about the audio engine, for when something here has no effect.
 function showEngineStatus(status) {
-  const wanted = padDb > 0 || !!FEED_NAMES[settings.crossfeed] || !!beefHz(settings.beef);
+  const wanted = padDb > 0 || !!FEED_NAMES[settings.crossfeed] || !!beefHz(settings.beef) || !!TUBE_NAMES[settings.tube];
   if (status.padDeaf) {
     // Replace the per-control notes: none of them can be true here.
-    for (const id of ['padNote', 'feedNote', 'beefNote', 'guardNote']) say(id, '');
+    for (const id of ['padNote', 'feedNote', 'tubeNote', 'beefNote', 'guardNote']) say(id, '');
     say('engineNote', 'No effect in this browser. It plays the video itself and passes no audio to extensions ' +
       '(a known Safari limitation with streamed video), so padded bits, crossfeed, B-Mode and clip guard cannot ' +
       'change the sound on this audio path. Try Audio path: Rebuild below, then reload the tab.', 'bad');
@@ -1010,7 +1011,7 @@ const iconPaths = name => (name === 'default'
   : { 16: 'icons/state-' + name + '-16.png', 32: 'icons/state-' + name + '-32.png', 48: 'icons/state-' + name + '-48.png' });
 function iconState(pad) {
   if (settings.unity) return 'green';
-  return settings.trueVolume || FEED_NAMES[settings.crossfeed] || beefHz(settings.beef) || pad > 0 || (settings.convOn && settings.irName) ? 'blue' : 'default';
+  return settings.trueVolume || FEED_NAMES[settings.crossfeed] || beefHz(settings.beef) || pad > 0 || (settings.convOn && settings.irName) || TUBE_NAMES[settings.tube] ? 'blue' : 'default';
 }
 let painted = '';
 let tabPainted = false;
@@ -1044,7 +1045,7 @@ function updatePeeks() {
   const chosen = outputSelect.options[outputSelect.selectedIndex];
   el('peek-output').textContent = chosen ? chosen.textContent : '';
   el('peek-experimental').textContent = settings.unity ? 'off · purist'
-    : [padDb > 0 ? '+' + padDb + ' dB' : '', FEED_NAMES[settings.crossfeed] ? 'crossfeed' : '',
+    : [padDb > 0 ? '+' + padDb + ' dB' : '', FEED_NAMES[settings.crossfeed] ? 'crossfeed' : '', TUBE_NAMES[settings.tube] || '',
       beefHz(settings.beef) ? 'B-Mode ' + beefName(settings.beef) : '',
       speed !== 1 ? times(speed) + (settings.pitchCorrection ? '' : ' pitch free') : ''].filter(Boolean).join(' · ');
 }
@@ -1097,6 +1098,7 @@ function render(reply) {
   showFeedStatus(status);
   showBeefStatus(status);
   showGuardStatus(status);
+  showTubeStatus(status);
   showConvStatus(status);
   showEngineStatus(status);
   showPathStatus(status);
@@ -1164,9 +1166,52 @@ function showConvStatus(status) {
   else say('convNote', 'Convolution is on.', 'good');
 }
 
+// Tube: a measured 300B curve (tube.js). The note says what it adds: the 2nd
+// and 3rd harmonic of a full-level tone at the drive and mix set, worked out
+// from the same curve page.js uses, and where peaks start to clip.
+const TUBE_NAMES = { '300b-amp': '300B amp', 'we-300b': 'WE 300B' };
+function tubeHarmonics() {
+  const points = TUBE_CURVES[settings.tube];
+  const mix = Number(settings.tubeMix) / 100;
+  const drive = Math.pow(10, Number(settings.tubeDrive) / 20);
+  const last = points.length - 1;
+  const shape = x => { // as the WaveShaperNode does: linear between points, held past the ends
+    const at = Math.min(last, Math.max(0, (x + 1) / 2 * last));
+    const i = Math.min(last - 1, Math.floor(at));
+    const y = points[i] + (points[i + 1] - points[i]) * (at - i);
+    return mix * y + (1 - mix) * Math.min(1, Math.max(-1, x));
+  };
+  const N = 1024;
+  const bins = [0, 0, 0];
+  for (let k = 1; k <= 3; k++) {
+    let re = 0, im = 0;
+    for (let n = 0; n < N; n++) {
+      const y = shape(drive * Math.sin(2 * Math.PI * n / N));
+      re += y * Math.cos(2 * Math.PI * k * n / N);
+      im += y * Math.sin(2 * Math.PI * k * n / N);
+    }
+    bins[k - 1] = Math.hypot(re, im);
+  }
+  return [bins[1], bins[2]].map(b => 20 * Math.log10(Math.max(b, 1e-12) / bins[0]));
+}
+function showTubeStatus(status) {
+  const on = !!TUBE_NAMES[settings.tube];
+  el('tubeKnobs').hidden = !on;
+  if (!on) say('tubeNote', '');
+  else if (settings.unity) say('tubeNote', 'Purist is on: tube is off.');
+  else if (status.padCan === false) say('tubeNote', 'This browser has no audio engine to do this with.');
+  else if (!status.padOn) say('tubeNote', 'Click the video once to start it. Browsers hold new audio processing until you touch the page.', 'bad');
+  else if (!status.tubeReady) say('tubeNote', status.padError && /tube/.test(status.padError) ? "Couldn't start the tube: " + status.padError : 'Getting the tube ready...');
+  else {
+    const [h2, h3] = tubeHarmonics().map(db => MINUS + Math.round(-db) + ' dB');
+    const drive = Number(settings.tubeDrive);
+    say('tubeNote', 'At full level: 2nd harmonic ' + h2 + ', 3rd ' + h3 + (drive ? '. Peaks above ' + MINUS + drive + ' dB clip.' : '.'), 'good');
+  }
+}
+
 // Sound path: the order BAE's effects run in, any the user likes. Clip guard
 // anywhere but last is allowed, with a warning: what follows it can clip.
-const STAGE_NAMES = { beef: 'B-Mode', feed: 'Crossfeed', conv: 'Convolution', pad: 'Padded bits', guard: 'Clip guard' };
+const STAGE_NAMES = { beef: 'B-Mode', feed: 'Crossfeed', tube: 'Tube', conv: 'Convolution', pad: 'Padded bits', guard: 'Clip guard' };
 const STAGES = Object.keys(STAGE_NAMES);
 const orderList = () => {
   const list = String(settings.order).split(',');
