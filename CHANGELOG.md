@@ -9,8 +9,8 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
 The 300B, modelled from Western Electric's own data sheet, Set to 0 dB as one tile, Harmonics in amber, and a simpler Harmonics note.
 
 ### Changed
-- **Harmonics glows amber.** Switched on, its card, button and wire take the old Valve's amber instead
-  of blue, so the harmonics stage stands out on the signal path.
+- **Harmonics glows amber.** Switched on, its card and button glow the old Valve's amber, brighter than
+  the other cards, so the harmonics stage stands out; the signal path's wire stays blue into and out of it.
 - **Set to 0 dB replaces Bypass attenuation.** One tile in Volume, drawn like the Purist card: blue while
   off, green while it holds the tab at full level (the site's turn-down and the player's volume slider made
   up for, every video, nothing processed). Under Purist, from BAE or Lyte, it shows green and locked. The
