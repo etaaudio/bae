@@ -4,6 +4,14 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 4.3.1 (2026-12-01)
+
+A simpler Harmonics note.
+
+### Changed
+- **One line under Harmonics.** It now reads "Total harmonic 11%, mostly the 3rd." The bars above it
+  already show each harmonic.
+
 ## 4.3 (2026-12-01)
 
 A saturator in Harmonics, and Clip guard is now Peak guard.
