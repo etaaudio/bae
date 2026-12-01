@@ -33,7 +33,7 @@ Harmonics: four real triodes from a 300B to a 12AU7, tape, vinyl, or your own.
   path order, and Convolution joins it there while switched on. Purist hides Tone altogether.
   The panel reads as a signal path: a line from the source codec through Volume and Tone's
   effects to Output (the device picker), with a bubble for each that glows blue while that
-  effect is on. Under Purist only Source, Volume and Output are left, all glowing. Speed, Convolution, Sound path, Clip
+  effect is on. Each effect is a card of its own on the line, its on/off switch next to its name. Under Purist only Source, Volume and Output are left, all glowing. Speed, Convolution, Sound path, Clip
   guard (still the peak limiter by default) and Audio path (under Experimental) moved into
   **Customize**; Speed can be brought back into the
   main panel from there. Sound path now starts B-Mode, Harmonics, Crossfeed, Convolution, Gain,
