@@ -4,6 +4,15 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 4.0.4 (2026-11-30)
+
+### Fixed
+- **Effects work on Bandcamp.** Bandcamp's audio comes from bcbits.com, which doesn't allow
+  cross-origin reads, so the effects heard only silence. Turning BAE on for a Bandcamp site
+  now also asks for bcbits.com, and BAE adds the missing header to those audio streams only.
+  A Bandcamp site you turned on before 4.0.4 asks once more. Without that permission the
+  music still plays, unprocessed.
+
 ## 4.0.3 (2026-11-30)
 
 ### Fixed
