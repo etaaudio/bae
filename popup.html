@@ -333,10 +333,13 @@
      hidden) Source, Volume and Output glow green. The wire runs behind the cards
      and buttons, measured from the first button's centre to the last's (drawWire). */
   .path { position: relative; margin-top: 12px; --wire: 21px; }
-  .path::before { content: ""; position: absolute; left: calc(var(--wire) - 1px); width: 2px; background: var(--groove);
-    top: var(--wire-top, 20px); height: var(--wire-height, 0); }
+  /* The wire, in stretches from one button to the next: each takes the colour of the
+     button it leaves (grey from one that is off), so the sound's path lights up. */
+  .path .wire { position: absolute; left: calc(var(--wire) - 1px); width: 2px; background: var(--groove); pointer-events: none;
+    transition: background-color .2s, box-shadow .2s; }
+  .path .wire.lit { box-shadow: 0 0 0 1.5px color-mix(in srgb, currentColor 40%, transparent); }
   .path > section { margin-top: 8px; padding: 10px 12px 10px 40px; border: 1px solid var(--groove); border-radius: 16px; }
-  .path > section:first-child { margin-top: 0; }
+  .path > section:first-of-type { margin-top: 0; }
   .path + section { margin-top: 12px; }
   /* Tone's effects are cards of their own on the wire; Tone itself is just a label. */
   .path > section[data-group="tone"] { border: 0; padding: 4px 0 0; }

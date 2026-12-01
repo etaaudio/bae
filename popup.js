@@ -65,6 +65,7 @@ function showSwitches() {
   document.querySelector('section[data-group="tone"]').hidden = purist || layout.hidden.includes('tone');
   document.body.classList.toggle('is-purist', purist); // the path's bubbles glow for Source, Volume and Output
   document.body.classList.toggle('is-bypassed', purist || !!settings.trueVolume); // Volume's bubble goes green
+  drawWire();
 }
 
 function say(id, text, tone) {
@@ -1393,16 +1394,38 @@ function showTubeStatus(status) {
 /* ------------------------- the signal path's wire ------------------------- */
 
 // The wire runs from the first bubble on the path to the last, through the centre
-// of each (21 px down every card: see the bubble's CSS). Stages folded away or
-// hidden (Tone under Purist) drop out. Redrawn whenever the path changes size.
+// of each (21 px down every card: see the bubble's CSS), in stretches that take the
+// colour of the bubble they leave. Stages hidden (Tone under Purist) drop out.
+// Redrawn whenever the path changes size and whenever a setting changes.
 const signalPath = document.querySelector('.path');
+function bubbleColour(stage) { // a CSS colour, or '' for a bubble that isn't lit
+  const purist = !!settings.unity;
+  if (stage.classList.contains('item')) return stage.classList.contains('on') ? 'var(--calm)' : '';
+  if (stage.dataset.group === 'attenuation') return purist || settings.trueVolume ? 'var(--live)' : 'var(--calm)';
+  return purist ? 'var(--live)' : '';
+}
 function drawWire() {
   const top = signalPath.getBoundingClientRect().top;
-  const centres = Array.from(signalPath.querySelectorAll('.stage, .item'))
-    .filter(stage => stage.offsetParent)
-    .map(stage => stage.getBoundingClientRect().top - top + 21);
-  signalPath.style.setProperty('--wire-top', (centres[0] || 0) + 'px');
-  signalPath.style.setProperty('--wire-height', (centres.length > 1 ? centres[centres.length - 1] - centres[0] : 0) + 'px');
+  const stages = Array.from(signalPath.querySelectorAll('.stage, .item')).filter(stage => stage.offsetParent);
+  const centres = stages.map(stage => stage.getBoundingClientRect().top - top + 21);
+  const wires = Array.from(signalPath.querySelectorAll(':scope > .wire'));
+  while (wires.length < stages.length - 1) {
+    const wire = document.createElement('i');
+    wire.className = 'wire';
+    signalPath.prepend(wire);
+    wires.push(wire);
+  }
+  wires.forEach((wire, i) => {
+    const shown = i < stages.length - 1;
+    wire.hidden = !shown;
+    if (!shown) return;
+    const colour = bubbleColour(stages[i]);
+    wire.style.top = centres[i] + 'px';
+    wire.style.height = (centres[i + 1] - centres[i]) + 'px';
+    wire.style.background = colour || '';
+    wire.style.color = colour || '';
+    wire.classList.toggle('lit', !!colour);
+  });
 }
 if (typeof ResizeObserver === 'function') new ResizeObserver(drawWire).observe(signalPath);
 

@@ -34,6 +34,8 @@ Harmonics: four real triodes from a 300B to a 12AU7, tape, vinyl, or your own.
   through them; under Purist, Source, Volume and Output glow green. Volume's own button is blue
   while the site's turn-down applies and green when it is bypassed (Bypass attenuation or Purist).
   Only the round button switches an effect; clicking its name folds or unfolds its card.
+  Each stretch of the wire glows in the colour of the button it leaves, so the lit path shows
+  where the sound is being worked on.
 - **A new layout.** Experimental is now **Tone**: B-Mode, Harmonics and Crossfeed, in the
   order the sound meets them, each with a switch on its left that opens its settings when on.
   Switched off, an effect keeps its settings for next time. Padded bits is now **Gain**, in
