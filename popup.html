@@ -141,7 +141,7 @@
     transition: transform 0.15s;
   }
   .switch[aria-checked="true"] .track { background: var(--calm); }
-  .purist .switch[aria-checked="true"] .track { background: var(--live); }
+  .purist .switch[aria-checked="true"] .track { background: var(--purist-ink); }
   .switch[aria-checked="true"] .track::after { transform: translateX(16px); }
   .meter { display: grid; gap: 7px; margin-top: 10px; }
   .level {
@@ -322,8 +322,15 @@
   :root { --card: var(--paper); }
   .purist { padding: 12px 14px; border: 1px solid var(--groove); border-radius: 12px; background: var(--card);
     transition: background-color .25s ease, border-color .25s ease; }
-  .purist:has(.switch[aria-checked="true"]) { --card: color-mix(in srgb, var(--live) 12%, var(--paper)); border-color: var(--live); }
-  .purist:has(.switch[aria-checked="true"]) .switch.main > span:first-child { color: var(--live); }
+  /* The card follows the toolbar icon: solid green with dark text under Purist,
+     solid blue while BAE is changing the sound, plain otherwise. */
+  :root { --purist-fill: #34c78c; --purist-ink: #0b2a1e; }
+  body.icon-blue .purist { --purist-fill: #4096ff; --purist-ink: #06203f; }
+  .purist:has(.switch[aria-checked="true"]), body.icon-blue .purist { --card: var(--purist-fill); border-color: var(--purist-fill); color: var(--purist-ink); }
+  .purist:has(.switch[aria-checked="true"]) .switch.main > span:first-child, body.icon-blue .purist .switch.main > span:first-child,
+  .purist:has(.switch[aria-checked="true"]) .sub, body.icon-blue .purist .sub,
+  .purist:has(.switch[aria-checked="true"]) .line, body.icon-blue .purist .line { color: var(--purist-ink); }
+  body.icon-blue .purist .track { background: color-mix(in srgb, var(--purist-ink) 35%, var(--purist-fill)); }
   /* Menu: each section is a rounded tile instead of a row between rules. */
   section + section { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--groove); border-top: 1px solid var(--groove); border-radius: 12px; }
   section.purist + section { margin-top: 12px; }
