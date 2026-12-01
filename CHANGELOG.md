@@ -25,10 +25,11 @@ Harmonics: four real triodes from a 300B to a 12AU7, tape, vinyl, or your own.
   Convolution for the tone too.
 
 ### Changed
-- **A new layout.** Experimental is now **Tone**: B-Mode, Harmonics, Crossfeed and Gain, in the
+- **A new layout.** Experimental is now **Tone**: B-Mode, Harmonics and Crossfeed, in the
   order the sound meets them, each with a switch on its left that opens its settings when on.
-  Switched off, an effect keeps its settings for next time. Padded bits is now **Gain**, with
-  Clip guard (still the peak limiter by default) under it. Speed, Convolution, Sound path and
+  Switched off, an effect keeps its settings for next time. Padded bits is now **Gain**, in
+  Volume: it goes either way, from -20 to +20 dB, and Set to 0 dB brings the reading to full
+  level in one step. Clip guard (still the peak limiter by default) sits under it. Speed, Convolution, Sound path and
   Audio path (under Experimental) moved into **Customize**; Speed can be brought back into the
   main panel from there. Sound path now starts B-Mode, Harmonics, Crossfeed, Convolution, Gain,
   Clip guard. The readout on the video says Gain instead of Padded.
