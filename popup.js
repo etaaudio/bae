@@ -1458,13 +1458,14 @@ function showItems() {
   // Tone lists its effects in sound path order (set in Customize). Convolution
   // lives in Customize until it is switched on, then takes its place in Tone.
   el('convAway').hidden = !settings.convOn;
-  if (!settings.convOn) el('convHome').append(el('item-conv'));
-  for (const stage of orderList()) {
-    const item = el('item-' + stage);
-    if (item && (stage !== 'conv' || settings.convOn)) el('toneItems').append(item);
-  }
+  // Moved only when out of place: moving a card closes a dropdown open in it.
+  if (!settings.convOn && el('item-conv').parentNode !== el('convHome')) el('convHome').append(el('item-conv'));
+  const tone = el('toneItems');
+  const want = orderList().map(stage => el('item-' + stage)).filter(item => item && (item.id !== 'item-conv' || settings.convOn));
+  const have = [...tone.children].filter(child => child.classList.contains('item'));
+  if (want.some((item, i) => have[i] !== item)) for (const item of want) tone.append(item);
   drawWire();
-  tubePick.value = settings.tubeName;
+  if (tubePick.value !== settings.tubeName) tubePick.value = settings.tubeName;
 }
 // A card opens when its effect is switched on and closes when it is switched off;
 // in between, clicking its name folds or unfolds it without touching the effect.

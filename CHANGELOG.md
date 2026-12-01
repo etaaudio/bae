@@ -76,6 +76,8 @@ Harmonics: four real triodes from a 300B to a 12AU7, tape, vinyl, or your own.
   on YouTube and Spotify, so Harmonics can't act there.
 
 ### Fixed
+- **Dropdowns in Tone stay open.** The popup moved every Tone card back into place once a second,
+  which closed any dropdown open in it, so Harmonics' Model list collapsed before you could pick.
 - **Output device.** Choosing a device under Output now moves BAE's own sound there too. Before,
   only the video was switched, so with any effect on the sound stayed on the system output.
 
