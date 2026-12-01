@@ -10,6 +10,7 @@ One folder runs in Safari, Chrome and Firefox.
 <p>
   <img src="screenshots/signal-path.png" width="49%" alt="The signal path: source, volume, B-Mode and Harmonics glowing blue on one wire to the output">
   <img src="screenshots/purist.png" width="49%" alt="Purist on: the card and the whole path turn green, full digital level, nothing processed">
+  <img src="screenshots/purist-panel.png" width="49%" alt="Purist folds the panel away: the full signal path on the left, and on the right only source, volume and output, all green">
   <img src="screenshots/harmonics.png" width="49%" alt="Harmonics: a 300B's 2nd to 6th harmonics drawn as bars, with drive and mix">
   <img src="screenshots/harmonics-custom.png" width="49%" alt="Custom harmonics: bars moved up to 10 dB from the 845, two of them flipped in phase">
   <img src="screenshots/true-level.png" width="49%" alt="Volume: the true output level, gain making up YouTube's 2.2 dB turn-down to reach 0 dB">
