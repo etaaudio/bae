@@ -19,23 +19,27 @@
     --asked: #b96f0c;
     --alarm: #c2372d;
     --calm: #2f6fd0;
+    /* The colour rule, as on bestaudioenhancer.com: green only for Purist (nothing
+       processed), blue for BAE processing, amber for a B-Mode cut and the tube, red
+       for warnings. Glows are faint: a 1.5 px halo at 40%. */
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --paper: #1b1d22;
-      --ink: #eef0f4;
-      --soft: #a0a7b4;
-      --groove: #3a3f49;
-      --live: #46cfa0;
-      --asked: #f0a63c;
-      --alarm: #ff766a;
-      --calm: #6aa8ff;
+      --paper: #0d0d0c;  /* the site's stone */
+      --ink: #f6eddd;    /* cream */
+      --soft: #9d9686;   /* muted */
+      --groove: #2f2d29; /* line */
+      --live: #45d0a0;   /* green: Purist, nothing processed */
+      --asked: #f2ab3f;  /* amber: a B-Mode cut, the tube */
+      --alarm: #ff766a;  /* red: warnings */
+      --calm: #6aa8ff;   /* blue: BAE processing the sound */
     }
   }
   * { box-sizing: border-box; }
   html { overflow: hidden; } /* else body's overflow passes to the window, and the panel can't scroll itself */
   body {
-    width: 310px;
+    width: 380px;
     /* The panel scrolls itself. Safari sizes its popover to the panel as first drawn and
        won't scroll it when a section opens and the panel grows; Chrome caps popups at
        600 px anyway, so the same cap works everywhere. */
@@ -46,7 +50,8 @@
     padding: 14px 16px;
     background: var(--paper);
     color: var(--ink);
-    font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
   }
   section + section {
     margin-top: 14px;
@@ -55,9 +60,8 @@
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
+    font: 400 10.5px var(--mono);
+    letter-spacing: 0.16em;
     text-transform: uppercase;
     color: var(--soft);
   }
@@ -74,6 +78,7 @@
     letter-spacing: -0.01em;
     font-variant-numeric: tabular-nums;
   }
+  body.is-purist .big.goal { color: var(--live); } /* 0 dB under Purist: full level, nothing processed */
   .big small { font-size: 13px; font-weight: 400; color: var(--soft); letter-spacing: 0; }
   .switch {
     -webkit-appearance: none;
@@ -96,11 +101,40 @@
   .switch:disabled { opacity: 0.4; cursor: default; }
   .purist .switch { margin-top: 0; font-size: 14px; }
   /* B-Mode stays live under Purist: it shows itself bypassed, and changing it switches Purist off. */
-  .superseded summary, .superseded details > :not(summary):not(.beef) { opacity: 0.4; }
-  .superseded details > :not(summary):not(.beef) { pointer-events: none; }
+  .superseded summary > :not(.alert), .superseded details > :not(summary):not(.keep) { opacity: 0.4; }
+  .superseded details > :not(summary):not(.keep) { pointer-events: none; }
+  /* An effect: its switch on the left, its settings opening under it while it is on */
+  .switch.lead { justify-content: flex-start; }
+  .switch.lead .sub { display: inline; margin-left: 4px; }
+  .item + .item { margin-top: 2px; }
+  .menu { margin: 8px 0 6px 21px; padding-left: 14px; border-left: 2px solid var(--groove); }
+  /* Tube: the harmonics it adds, live with the model, drive and mix */
+  .tube-graph { display: block; width: 100%; margin: 12px 0 0; }
+  .feed-seg { margin: 12px 0 0; flex-wrap: wrap; --acc: var(--calm); }
+  .feed-seg button { border-radius: 999px; }
+  .feed-stage { display: block; width: 100%; margin: 10px 0 0; }
+  .feed-stage text { font-size: 10px; fill: var(--soft); }
+  .feed-stage .big { font-size: 13px; fill: var(--ink); font-weight: 600; }
+  .feed-stage .far { fill: var(--asked); }
+  .knob.delay input[type="range"] { -webkit-appearance: none; appearance: none; height: 12px; border-radius: 4px; background: linear-gradient(90deg, color-mix(in srgb, var(--calm) 35%, transparent) 0 88.3%, color-mix(in srgb, var(--asked) 40%, transparent) 88.3% 100%); }
+  .knob.delay input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 4px; height: 18px; border-radius: 2px; background: var(--calm); border: 0; }
+  .knob.delay.far input[type="range"]::-webkit-slider-thumb { background: var(--asked); }
+  .knob.delay input[type="range"]::-moz-range-thumb { width: 4px; height: 18px; border-radius: 2px; background: var(--calm); border: 0; }
+  .knob.delay.far output { color: var(--asked); }
+  .ticks { position: relative; height: 14px; font-size: 10px; color: var(--soft); }
+  .ticks span { position: absolute; transform: translateX(-50%); }
+  .ticks span:first-child { transform: none; }
+  .ticks span:last-child { transform: translateX(-100%); }
+  .ticks .far { color: var(--asked); }
+  .tube-graph text { font-size: 11px; fill: var(--soft); }
+  .tube-graph .val { fill: var(--ink); font-weight: 600; }
+  .tube-graph .even { fill: var(--calm); }
+  .tube-graph .odd { fill: var(--asked); }
+  .tube-graph .grid { stroke: var(--groove); stroke-width: 1; }
+  .tube-graph.custom { cursor: ns-resize; touch-action: none; }
   input[type="range"]:disabled, .presets button:disabled, .off { opacity: 0.4; }
   .presets button:disabled { cursor: default; }
-  .switch:focus-visible { outline: 2px solid var(--live); outline-offset: 4px; border-radius: 4px; }
+  .switch:focus-visible { outline: 2px solid var(--calm); outline-offset: 4px; border-radius: 4px; }
   .track {
     flex: none;
     position: relative;
@@ -122,7 +156,8 @@
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
     transition: transform 0.15s;
   }
-  .switch[aria-checked="true"] .track { background: var(--live); }
+  .switch[aria-checked="true"] .track { background: var(--calm); }
+  .purist .switch[aria-checked="true"] .track { background: var(--purist-ink); }
   .switch[aria-checked="true"] .track::after { transform: translateX(16px); }
   .meter { display: grid; gap: 7px; margin-top: 10px; }
   .level {
@@ -134,14 +169,21 @@
   }
   .bar { display: block; height: 8px; border-radius: 2px; background: var(--groove); overflow: hidden; }
   .fill { display: block; width: 0; height: 100%; background: var(--soft); transition: width 0.25s ease-out; }
-  .level[data-level="asked"] .fill { background: var(--asked); }
+  .level[data-level="asked"] .fill { background: var(--soft); }
   .level[data-level="real"] { color: var(--ink); font-weight: 600; }
-  .level[data-level="real"] .fill { background: var(--live); }
+  .level[data-level="real"] .fill { background: var(--ink); }
+  body.is-purist .level[data-level="real"] .fill { background: var(--live); }
   .meter.bad .level[data-level="real"] .fill { background: var(--alarm); }
   .value { text-align: right; font-variant-numeric: tabular-nums; }
   .line { min-height: 1.45em; margin: 8px 0 0; color: var(--soft); font-variant-numeric: tabular-nums; }
-  .line.good { color: var(--live); }
+  .line.good { color: var(--calm); }
   .line.bad { color: var(--alarm); }
+  /* Volume's warning: a yellow or red mark by the heading, its advice on hover */
+  .alert { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--soft); color: var(--paper);
+    font: 700 11px/16px system-ui, sans-serif; text-align: center; cursor: help; }
+  .alert::before { content: "!"; }
+  .alert.bad { background: var(--alarm); }
+  #verdict.bad { color: var(--soft); } /* Volume's line stays calm, never red */
   .line:empty { display: none; }
   /* Figures that change every second sit in a grid, each in its own fixed
      place with fixed-width digits, so nothing around them moves. */
@@ -149,23 +191,23 @@
   .stats:empty { display: none; }
   .stats dt { margin: 0; white-space: nowrap; }
   .stats dd { margin: 0; text-align: right; white-space: nowrap; }
-  .line.warn { color: var(--asked); font-weight: 600; }
+  .line.warn { color: var(--alarm); font-weight: 600; }
   .speed { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
   .hint { color: var(--soft); font-size: 12px; }
   .sub { display: block; color: var(--soft); font-size: 11px; font-weight: 400; }
   .tag {
     margin-left: 6px;
     padding: 1px 6px;
-    border: 1px solid var(--live);
+    border: 1px solid var(--calm);
     border-radius: 999px;
-    color: var(--live);
+    color: var(--calm);
     font-size: 10px;
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     vertical-align: 1px;
   }
-  input[type="range"] { width: 100%; margin: 8px 0 0; accent-color: var(--live); }
+  input[type="range"] { width: 100%; margin: 8px 0 0; accent-color: var(--calm); }
   .presets { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin-top: 8px; }
   .presets button {
     -webkit-appearance: none;
@@ -180,8 +222,8 @@
     font-variant-numeric: tabular-nums;
     cursor: pointer;
   }
-  .presets button[aria-pressed="true"] { border-color: var(--live); color: var(--live); font-weight: 600; }
-  .presets button:focus-visible, input[type="range"]:focus-visible { outline: 2px solid var(--live); outline-offset: 2px; }
+  .presets button[aria-pressed="true"] { border-color: var(--calm); color: var(--calm); font-weight: 600; }
+  .presets button:focus-visible, input[type="range"]:focus-visible { outline: 2px solid var(--calm); outline-offset: 2px; }
   select, .plain {
     width: 100%;
     padding: 6px 8px;
@@ -194,7 +236,7 @@
   .plain { margin-top: 8px; cursor: pointer; font-weight: 600; }
   select:disabled { color: var(--soft); }
   /* B-Mode: green for a lift, amber for a cut, red past 100 Hz, blue while Purist bypasses it. */
-  .beef { --acc: var(--live); }
+  .beef { --acc: var(--calm); } /* a boost is processing: blue */
   .beef.cut { --acc: var(--asked); }
   .beef.high { --acc: var(--alarm); }
   .beef.purist { --acc: var(--calm); }
@@ -209,7 +251,7 @@
   .beef-seg button:hover, .beef-seg button.hov { border-color: var(--soft); }
   .beef-seg button[aria-pressed="true"] {
     color: var(--acc); border-color: var(--acc);
-    box-shadow: 0 0 0 1px var(--acc), 0 0 12px color-mix(in srgb, var(--acc) 55%, transparent);
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--acc) 40%, transparent);
   }
   .beef-seg button[data-beef="off"][aria-pressed="true"] { color: var(--ink); border-color: var(--soft); background: var(--groove); box-shadow: none; }
   .beef-seg button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
@@ -217,12 +259,12 @@
   .beef-graph text { font-size: 12px; fill: var(--soft); }
   .beef-graph .hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; pointer-events: stroke; }
   .beef-graph .thumb { outline: none; transition: filter .2s; }
-  .beef-graph .thumb:hover, .beef-graph .thumb:focus-visible, .beef-graph .thumb.drag { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--acc) 70%, transparent)); }
+  .beef-graph .thumb:hover, .beef-graph .thumb:focus-visible, .beef-graph .thumb.drag { filter: drop-shadow(0 0 1.5px color-mix(in srgb, var(--acc) 40%, transparent)); }
   .beef-graph .thumb text { font-weight: 600; pointer-events: none; }
   .beef .line { font-size: 14px; font-weight: 600; color: var(--ink); }
   .beef .line.on { color: var(--acc); }
   .beef .line.bad { color: var(--alarm); }
-  select:focus-visible, .plain:focus-visible { outline: 2px solid var(--live); outline-offset: 2px; }
+  select:focus-visible, .plain:focus-visible { outline: 2px solid var(--calm); outline-offset: 2px; }
   [hidden] { display: none !important; }
   details > summary {
     display: flex;
@@ -238,7 +280,7 @@
   details > summary::after { content: "▸"; color: var(--soft); font-size: 11px; flex: none; }
   details[open] > summary::after { content: "▾"; }
   details[open] > summary { margin-bottom: 10px; }
-  details > summary:focus-visible { outline: 2px solid var(--live); outline-offset: 4px; border-radius: 4px; }
+  details > summary:focus-visible { outline: 2px solid var(--calm); outline-offset: 4px; border-radius: 4px; }
   /* one-line summary of a section, shown while it is collapsed */
   .peek {
     flex: 1;
@@ -252,15 +294,24 @@
     text-overflow: ellipsis;
   }
   details[open] > summary .peek { visibility: hidden; }
+  /* Codec: no heading, just what is playing and the pick (Auto); a click shows the choices */
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #peek-codec { text-align: left; }
+  details[open] > summary #peek-codec { visibility: visible; }
+  .pickd { flex: none; color: var(--soft); font-size: 12px; }
   section + section { margin-top: 11px; padding-top: 11px; }
   body:not(.with-help) .help { display: none; }
   .check { display: flex; align-items: center; gap: 8px; margin-top: 6px; cursor: pointer; }
-  .check input { accent-color: var(--live); margin: 0; }
+  .check input { accent-color: var(--calm); margin: 0; }
   .check.sep { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--groove); }
   .custom h2 { opacity: 0.75; }
-  .knob { display: grid; grid-template-columns: 84px minmax(0, 1fr) 58px; align-items: center; gap: 8px; margin-top: 8px; }
+  /* A setting: label and value on one line, its slider the full width under them */
+  .knob { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; margin-top: 10px; }
+  .knob input[type="range"] { grid-column: 1 / -1; grid-row: 2; margin: 6px 0 0; }
   .knob output { text-align: right; font-variant-numeric: tabular-nums; color: var(--soft); }
-  .knob select { grid-column: span 2; }
+  .knob select { min-width: 0; }
+  .knob.gain { margin-top: 14px; }
+  .knob.gain output { color: var(--ink); font-weight: 600; }
   .knobs[hidden] { display: none; }
   .order { list-style: none; margin: 8px 0 0; padding: 0; }
   .order li { display: flex; align-items: center; gap: 6px; margin-top: 4px; padding: 5px 8px; border: 1px solid var(--groove); border-radius: 6px; cursor: grab; }
@@ -268,11 +319,11 @@
   .order li .name { flex: 1; }
   .order li button { border: 0; background: none; color: var(--soft); font: inherit; cursor: pointer; padding: 0 4px; }
   .order .fixed { color: var(--soft); cursor: default; border-style: dashed; }
-  .subhead { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--groove); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); }
+  .subhead { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--groove); font: 400 10.5px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--soft); }
   .access { margin:0 0 4px; }
   .access p { margin:0 0 10px; }
-  .access button { width:100%; padding:10px; border:0; border-radius:10px; background:var(--live); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
-  .access button:focus-visible { outline:2px solid var(--live); outline-offset:3px; }
+  .access button { width:100%; padding:10px; border:0; border-radius:10px; background:var(--calm); color:#000; font:inherit; font-weight:600; cursor:pointer; }
+  .access button:focus-visible { outline:2px solid var(--calm); outline-offset:3px; }
   /* A site the user hasn't turned on yet: only the Turn on button shows. */
   body.locked > :not(#access):not(script) { display:none; }
   /* ---- Lyte look: Lyte's switch, colours and rounded corners, in BAE's colours ---- */
@@ -288,14 +339,73 @@
   :root { --card: var(--paper); }
   .purist { padding: 12px 14px; border: 1px solid var(--groove); border-radius: 12px; background: var(--card);
     transition: background-color .25s ease, border-color .25s ease; }
-  .purist:has(.switch[aria-checked="true"]) { --card: color-mix(in srgb, var(--live) 12%, var(--paper)); border-color: var(--live); }
-  .purist:has(.switch[aria-checked="true"]) .switch.main > span:first-child { color: var(--live); }
+  /* The card is Lyte's logo in its two modes: a solid tile, green (#1fae7a) under
+     Purist and blue (#3478f6) otherwise; white text, and a white switch with its
+     knob cut out in the tile's colour. */
+  :root { --purist-fill: #1fae7a; --purist-ink: #fff; }
+  body.icon-blue .purist { --purist-fill: #3478f6; }
+  .purist:has(.switch[aria-checked="true"]), body.icon-blue .purist { --card: var(--purist-fill); border-color: var(--purist-fill); color: var(--purist-ink); }
+  .purist:has(.switch[aria-checked="true"]) .switch.main > span:first-child, body.icon-blue .purist .switch.main > span:first-child,
+  .purist:has(.switch[aria-checked="true"]) .sub, body.icon-blue .purist .sub,
+  .purist:has(.switch[aria-checked="true"]) .line, body.icon-blue .purist .line { color: var(--purist-ink); }
+  /* The switch as in Lyte's logo: a white track, the knob in the card's colour. */
+  body.icon-blue .purist .track, .purist .switch[aria-checked="true"] .track { background: var(--purist-ink); }
   /* Menu: each section is a rounded tile instead of a row between rules. */
   section + section { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--groove); border-top: 1px solid var(--groove); border-radius: 12px; }
   section.purist + section { margin-top: 12px; }
+  /* The signal path: a wire from Source through Volume and Tone's effects to
+     Output, through a round button inside each card, by its name. An effect's
+     button turns it on and off and glows blue while it runs; under Purist (Tone
+     hidden) Source, Volume and Output glow green. The wire runs behind the cards
+     and buttons, measured from the first button's centre to the last's (drawWire). */
+  .path { position: relative; margin-top: 12px; --wire: 21px; }
+  /* The wire, in stretches from one button to the next: each takes the colour of the
+     button it leaves (grey from one that is off), so the sound's path lights up. */
+  .path .wire { position: absolute; left: calc(var(--wire) - 1px); width: 2px; background: var(--groove); pointer-events: none;
+    transition: background-color .2s, box-shadow .2s; }
+  .path .wire.lit { box-shadow: 0 0 0 1.5px color-mix(in srgb, currentColor 40%, transparent); }
+  .path > section { margin-top: 8px; padding: 10px 12px 10px 40px; border: 1px solid var(--groove); border-radius: 16px; }
+  .path > section:first-of-type { margin-top: 0; }
+  .path + section { margin-top: 12px; }
+  /* Tone's effects are cards of their own on the wire; Tone itself is just a label. */
+  .path > section[data-group="tone"] { border: 0; padding: 4px 0 0; }
+  .path > section[data-group="tone"] > details > summary { padding: 0 12px 0 40px; }
+  .path #engineNote { padding-left: 40px; } /* clear of the wire */
+  .path .item { margin-top: 8px; padding: 10px 12px 10px 40px; border: 1px solid var(--groove); border-radius: 16px; }
+  .path .item .switch.lead { margin-top: 0; gap: 8px; position: static; }
+  .path .item .switch.lead .track { display: none; }
+  .path .item .menu { margin-left: 0; padding-left: 0; border-left: 0; }
+  .path .stage, .path .item { position: relative; z-index: 1; background: var(--paper); } /* the wire shows only between cards */
+  .path > section[data-group="tone"] { background: none; z-index: auto; }
+  /* A lit card glows in its signal's colour: blue processing, green bypassed or Purist. */
+  .path .item.through .bubble, .path .stage.through::before { border-color: var(--lit); } /* off, the signal passing through */
+  .path .lit { border-color: var(--lit); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--lit) 40%, transparent);
+    transition: border-color .2s, box-shadow .2s; }
+  .bubble { display: none; }
+  /* The button: 16 px round, 12 px in from its card's edge and 12 px down, so its
+     centre is on the wire (21 px in) and 21 px below the card's top. */
+  .path .stage::before, .path .item .bubble {
+    content: ""; display: block; position: absolute; box-sizing: border-box; width: 16px; height: 16px; border-radius: 50%;
+    left: 12px; top: 12px; z-index: 1;
+    border: 2px solid var(--groove); background: var(--paper); transition: background-color .2s, box-shadow .2s, border-color .2s;
+  }
+  .path .item .bubble { cursor: pointer; }
+  .path .item .switch.lead:hover .bubble { border-color: var(--calm); }
+  .path .item .switch.lead:focus-visible { outline: none; }
+  .path .item .switch.lead:focus-visible .bubble { outline: 2px solid var(--calm); outline-offset: 2px; }
+  .path .item .switch.lead[aria-checked="true"] .bubble {
+    background: var(--calm); border-color: var(--calm); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--calm) 40%, transparent);
+  }
+  /* A lit stage's bubble fills with its colour (set by drawWire): Source and Volume blue
+     while BAE is at work, Volume green when bypassed, all three green under Purist. */
+  .path .stage.lit::before {
+    background: var(--lit); border-color: var(--lit); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--lit) 40%, transparent);
+  }
+  .path .switch.lead[aria-checked="false"] > span:last-child { color: var(--soft); }
   /* Rounder controls, to match. */
-  select, .plain { border-radius: 8px; }
-  .presets button { border-radius: 8px; }
+  select { border-radius: 10px; }
+  .plain { border-radius: 999px; border-width: 1.5px; }
+  .presets button { border-radius: 999px; }
   .bar { border-radius: 4px; }
 </style>
 </head>
@@ -309,14 +419,14 @@
       <span>Purist <small class="sub">0 dB, nothing processed</small></span>
       <span class="track" aria-hidden="true"></span>
     </button>
-    <p class="line warn" id="puristNote" hidden>⚠ Full level. Set the volume on your amp or DAC.</p>
     <p class="line" id="lyteNote" hidden>Shared with Lyte: switching it here or in Lyte switches both.</p>
-    <p class="line help">Plays at full digital level with speed, pitch, attenuation and padded bits all switched off, whatever they are set to. Codec choice, output and the on-player display still work.</p>
+    <p class="line help">Plays at full digital level with speed, pitch, attenuation, gain and every Tone effect switched off, whatever they are set to. Codec choice, output and the on-player display still work.</p>
   </section>
 
-  <section data-group="codec">
+  <div class="path">
+  <section data-group="codec" class="stage">
     <details>
-      <summary><h2>Codec</h2><span class="peek" id="peek-codec"></span></summary>
+      <summary><h2 class="sr">Codec</h2><span class="peek" id="peek-codec">Not playing</span><span class="pickd" id="peek-pick">Auto</span></summary>
     <dl class="facts">
       <div><dt>Audio</dt><dd id="audio">…</dd></div>
       <div><dt>Video</dt><dd id="video">…</dd></div>
@@ -333,9 +443,9 @@
   </section>
 
 
-  <section data-group="attenuation">
+  <section data-group="attenuation" class="stage">
     <details>
-      <summary><h2>Attenuation</h2><span class="peek" id="peek-attenuation"></span></summary>
+      <summary><h2>Volume</h2><span class="alert" id="volAlert" role="img" hidden></span><span class="peek" id="peek-attenuation"></span></summary>
     <p class="big" id="db">…</p>
     <div class="meter" id="meter">
       <div class="level" data-level="user">
@@ -349,58 +459,170 @@
       </div>
     </div>
     <dl class="stats" id="stages"></dl>
-    <p class="line warn" id="bypassNote" hidden>⚠ Full level. Set the volume on your amp or DAC.</p>
-    <p class="line" id="verdict">Checking...</p>
+    <div class="knob gain">
+      <span>Gain</span><output id="padNow">0 dB</output>
+      <input type="range" id="pad" min="-20" max="20" step="0.5" value="0" aria-label="Gain, to bring the level to 0 dB">
+    </div>
+    <button class="plain" type="button" id="padZero">Set to 0 dB</button>
     <button class="switch main" type="button" role="switch" aria-checked="true" data-key="trueVolume">
       <span>Bypass attenuation <small class="sub">Full level: the site's normalization and volume slider are ignored</small></span>
       <span class="track" aria-hidden="true"></span>
     </button>
-    </details>
-  </section>
-
-  <section data-group="output">
-    <details>
-      <summary><h2>Output</h2><span class="peek" id="peek-output"></span></summary>
-    <select id="output" aria-label="Audio output device" disabled>
-      <option value="">System default</option>
-    </select>
-    <button class="plain" type="button" id="unlock" hidden>Show my output devices</button>
-    <p class="line" id="outputNote"></p>
-    </details>
-  </section>
-
-  <section data-group="experimental">
-    <details>
-      <summary><h2>Experimental</h2><span class="peek" id="peek-experimental"></span></summary>
-    <div class="speed" id="padZone">
-      <p class="big" id="padNow">0 dB</p>
-      <span class="hint">padded bits</span>
-    </div>
-    <input type="range" id="pad" min="0" max="20" step="1" value="0" aria-label="Padded bits: gain above 0 dB">
-    <p class="line warn" id="bits" hidden>⚠ May crush your bits</p>
-    <p class="line warn">⚠ Pushes the level past 0 dB, up to +20 dB. With clip guard off it will clip. Either way it can damage speakers, headphones and hearing. Raise it slowly.</p>
+    <p class="line" id="padWarn" hidden>Pushes the level past 0 dB, up to +20 dB. With clip guard off it will clip. Either way it can damage speakers, headphones and hearing. Raise it slowly.</p>
     <p class="line" id="padNote"></p>
-    <p class="line help">Not saved: it returns to 0 dB whenever the page reloads.</p>
-    <label class="pick"><span>Crossfeed</span>
-      <select id="crossfeed">
-        <option value="off">Off</option>
-        <option value="light">Light</option>
-        <option value="medium">Medium</option>
-        <option value="strong">Strong</option>
-        <option value="custom">Custom</option>
+    <p class="line help">Gain turns the level up or down by up to 20 dB, so the reading above can sit at 0 dB, full level: Set to 0 dB does it in one step. Turned up, it makes up for a quiet recording or player; past 0 dB it can clip. Not saved: it returns to 0 dB whenever the page reloads.</p>
+    <p class="line" id="verdict">Checking...</p>
+    </details>
+  </section>
+
+  <section data-group="tone">
+    <details>
+      <summary><h2>Tone</h2><span class="peek" id="peek-tone"></span></summary>
+    <!-- Each effect: a switch on the left; switching it on opens its settings. -->
+    <div id="toneItems">
+    <div class="item keep" id="item-beef">
+    <button class="switch lead" type="button" role="switch" aria-checked="false" data-item="beef">
+      <span class="bubble" aria-hidden="true"></span><span class="track" aria-hidden="true"></span><span>B-Mode <small class="sub" id="sub-beef"></small></span>
+    </button>
+    <div class="menu beef" id="beefBox">
+      <div class="beef-seg" role="group" aria-label="B-Mode presets">
+        <button type="button" data-beef="10" aria-pressed="false">10 Hz</button>
+        <button type="button" data-beef="20" aria-pressed="false">20 Hz</button>
+        <button type="button" data-beef="40" aria-pressed="false">40 Hz</button>
+      </div>
+      <svg class="beef-graph" id="beefGraph" viewBox="0 0 302 200" role="group" aria-label="Predicted bass shelf. Click a curve to pick it, or drag the point or the lenses on the axes to set your own frequency and amount."></svg>
+      <p class="line" id="beefNote"></p>
+    <p class="line help">B-Mode lifts the low bass with a gentle shelf, reaching +12 dB at the chosen frequency. 10 Hz is the mildest, 40 Hz the heaviest. Drag the lenses on the axes, or the point, for your own shelf: any frequency from 5 to 500 Hz (red past 100 Hz, where it reaches beyond the bass into the mids), from a 12 dB lift to a 12 dB cut (amber). A lift turns the overall level down by the same amount to make room for it, so turn your amp up; a cut needs no room. Purist bypasses B-Mode (blue, drawn flat); changing B-Mode switches Purist off.</p>
+    </div>
+    </div>
+    <div class="item" id="item-tube">
+    <button class="switch lead" type="button" role="switch" aria-checked="false" data-item="tube">
+      <span class="bubble" aria-hidden="true"></span><span class="track" aria-hidden="true"></span><span>Harmonics <small class="sub" id="sub-tube"></small></span>
+    </button>
+    <div class="menu" id="menu-tube">
+    <label class="pick"><span>Model</span>
+      <select id="tubeName">
+        <optgroup label="Tubes">
+          <option value="300b">300B</option>
+          <option value="845">845</option>
+          <option value="6sn7">6SN7</option>
+          <option value="12au7">12AU7</option>
+        </optgroup>
+        <optgroup label="Other">
+          <option value="tape">Tape</option>
+          <option value="vinyl">Vinyl</option>
+          <option value="custom">Custom (drag the bars)</option>
+        </optgroup>
       </select>
     </label>
-    <div class="knobs" id="feedKnobs" hidden>
+    <div class="knobs">
+      <label class="knob"><span>Drive</span><input type="range" data-set="tubeDrive" min="0" max="5" step="0.5" data-unit=" dB"><output></output></label>
+      <label class="knob"><span>Mix</span><input type="range" data-set="tubeMix" min="0" max="100" step="1" data-unit="%"><output></output></label>
+    </div>
+    <svg class="tube-graph" id="tubeGraph" viewBox="0 0 300 152" role="img" aria-label="Harmonics added at full level"></svg>
+    <p class="line" id="tubeNote"></p>
+    <p class="line help">Harmonics adds the harmonics music picks up on its way through real equipment. Tubes: the 300B is a Western Electric 300B on its load line, from its test certificate; the 845 (a single-ended output tube), 6SN7 and 12AU7 (preamp stages) are modelled from their datasheets at their published operating points. Tape is tape saturation, mostly 3rd harmonic; Vinyl is stylus tracing, mostly 2nd. Custom starts from the model you had and lets you move its 2nd to 6th harmonics yourself: the centre line is that model as it is; a bar up to +10 adds that many dB to the harmonic, and a bar down to −10 adds as many with that harmonic's phase flipped. Drive pushes the sound harder into the curve and takes the same gain back out after, so the level stays put while the character changes: gently driven it is mostly the levels shown; pushed past full level, the peaks round off and odd harmonics rise. Mix blends it with the original.</p>
+    </div>
+    </div>
+    <div class="item" id="item-feed">
+    <button class="switch lead" type="button" role="switch" aria-checked="false" data-item="feed">
+      <span class="bubble" aria-hidden="true"></span><span class="track" aria-hidden="true"></span><span>Crossfeed <small class="sub" id="sub-feed"></small></span>
+    </button>
+    <div class="menu" id="menu-feed">
+    <div class="beef-seg feed-seg" role="group" aria-label="Crossfeed">
+      <button type="button" data-feed="light" aria-pressed="false">Light</button>
+      <button type="button" data-feed="medium" aria-pressed="false">Medium</button>
+      <button type="button" data-feed="strong" aria-pressed="false">Strong</button>
+      <button type="button" data-feed="mono" aria-pressed="false">Mono</button>
+      <button type="button" data-feed="resistor" aria-pressed="false">Resistor</button>
+      <button type="button" data-feed="custom" aria-pressed="false">Custom</button>
+    </div>
+    <svg class="feed-stage" id="feedStage" viewBox="0 0 300 150" role="img" aria-label="Where the sound sits"></svg>
+    <div class="knobs" id="feedKnobs">
       <label class="knob"><span>Amount</span><input type="range" data-set="feedDb" min="1" max="15" step="0.5" data-unit=" dB" data-minus><output></output></label>
       <label class="knob"><span>Cutoff</span><input type="range" data-set="feedHz" min="300" max="2000" step="10" data-unit=" Hz"><output></output></label>
-      <label class="knob"><span>Delay</span><input type="range" data-set="feedUs" min="100" max="700" step="10" data-unit=" µs"><output></output></label>
+      <label class="knob delay"><span>Delay</span><input type="range" data-set="feedUs" min="100" max="700" step="10" data-unit=" µs"><output></output></label>
+      <div class="ticks"><span style="left:0">100</span><span style="left:30%">280</span><span class="far" style="left:88.3%">630</span><span style="left:100%">700</span></div>
+    </div>
+    <div class="knobs" id="resKnobs" hidden>
+      <label class="knob"><span>Resistor</span><input type="range" data-set="feedRes" min="0" max="6" step="1" data-ohms><output></output></label>
+      <label class="knob"><span>Source</span><input type="range" data-set="feedSrc" min="-1" max="3" step="1" data-ohms><output></output></label>
     </div>
     <p class="line" id="feedNote"></p>
-    <p class="line help">Crossfeed mixes a little of each channel into the other, low-passed and slightly delayed, so headphones sound less split down the middle. It is for headphones only. Custom sets the three by hand: how far below the direct sound the crossfed sound sits, where its low-pass starts, and how late it arrives.</p>
-    <button class="switch" type="button" role="switch" aria-checked="false" data-key="convOn">
-      <span>Convolution</span>
+    <p class="line help">Crossfeed mixes a little of each channel into the other, low-passed and slightly delayed, so headphones sound less split down the middle. It is for headphones only. Custom sets the three by hand: how far below the direct sound the crossfed sound sits, where its low-pass starts, and how late it arrives; moving any of them switches to Custom. A real head delays sound by at most 630 µs, so past that (amber) the sound spreads wider than any head could hear it. Mono gives both ears the same mix of left and right, after Anatoly Likhnitsky's &ldquo;Stereo or Mono&rdquo;. Resistor is a resistor between the left and right wires, driven from the source's output impedance: the other channel gets source / (resistor + source), with no filter or delay.</p>
+    </div>
+    </div>
+    </div>
+    <p class="line" id="engineNote"></p>
+    </details>
+  </section>
+
+  <section data-group="output" class="stage">
+    <details>
+      <summary><h2>Output</h2><span class="peek" id="peek-output"></span></summary>
+    <label class="pick"><span>Device</span>
+      <select id="output" disabled>
+        <option value="">System default</option>
+      </select>
+    </label>
+    <button class="plain" type="button" id="unlock" hidden>Show my output devices</button>
+    <p class="line" id="outputNote"></p>
+    <label class="pick"><span>Audio path</span>
+      <select id="audioPath">
+        <option value="tap">Tap (standard)</option>
+        <option value="capture">Stream capture</option>
+        <option value="rebuild">Rebuild</option>
+      </select>
+    </label>
+    <dl class="stats" id="pathStats"></dl>
+    <p class="line" id="pathNote"></p>
+    <p class="line help">How BAE gets at the sound for its effects. Tap asks the browser to route it, which Safari doesn't do for YouTube or Spotify. Stream capture asks for a live copy instead. Rebuild reads YouTube's audio as it downloads, decodes it and plays it itself in step with the picture; it is the one to try in Safari. Rebuild reads AAC audio, so on that path BAE asks YouTube for AAC whatever the codec picker says. Reload the tab after changing this.</p>
+    </details>
+  </section>
+  </div>
+
+  <section data-group="speed" id="speedSection" hidden>
+    <details>
+      <summary><h2>Speed</h2><span class="peek" id="peek-speed"></span></summary>
+    <div id="speedMain"></div>
+    </details>
+  </section>
+
+  <section class="custom">
+    <details id="customize">
+      <summary><h2>Customize</h2><span class="peek" id="peek-customize"></span></summary>
+      <h3 class="subhead">Speed</h3>
+      <div id="speedCustom"><div id="speedBlock">
+    <div class="speed" id="speedZone">
+      <p class="big" id="speedNow">1×</p>
+    </div>
+    <input type="range" id="speed" min="0.25" max="3" step="0.05" value="1" aria-label="Playback speed">
+    <div class="presets" role="group" aria-label="Speed presets">
+      <button type="button" data-speed="0.5">0.5×</button>
+      <button type="button" data-speed="0.75">0.75×</button>
+      <button type="button" data-speed="1">1×</button>
+      <button type="button" data-speed="1.25">1.25×</button>
+      <button type="button" data-speed="1.5">1.5×</button>
+      <button type="button" data-speed="2">2×</button>
+    </div>
+    <p class="line" id="speedNote"></p>
+    <p class="line help">Without opening this: hold Option (Alt) and scroll over the video, or press Option + ↑ / ↓. Option + 0 resets to 1×.</p>
+    <button class="switch main" type="button" role="switch" aria-checked="true" data-key="pitchCorrection">
+      <span>Pitch correction</span>
       <span class="track" aria-hidden="true"></span>
     </button>
+      </div></div>
+      <button class="switch" type="button" role="switch" aria-checked="false" id="speedOut">
+        <span>Show speed in the main panel</span>
+        <span class="track" aria-hidden="true"></span>
+      </button>
+      <h3 class="subhead">Convolution</h3>
+      <div id="convHome">
+    <div class="item" id="item-conv">
+    <button class="switch lead" type="button" role="switch" aria-checked="false" data-key="convOn">
+      <span class="bubble" aria-hidden="true"></span><span class="track" aria-hidden="true"></span><span>Convolution <small class="sub" id="sub-conv"></small></span>
+    </button>
+    <div class="menu" id="menu-conv">
     <button class="plain" type="button" id="irLoad">Load an impulse response (.wav)</button>
     <p class="line" id="irFacts"></p>
     <div class="knobs" id="convKnobs">
@@ -423,18 +645,17 @@
     </div>
     <p class="line" id="convNote"></p>
     <p class="line help">Convolution runs your own impulse response on the sound: headphone or speaker correction (AutoEQ and similar export these), a room, or a reverb. Mono or stereo WAV, up to 10 seconds; it stays in BAE and is never uploaded. Mix blends it with the original. Level match lets the browser scale the response so it doesn't jump the volume. IR length cuts the tail, faded, to save processing. Where it sits among the other effects is set under Customize, Sound path.</p>
-    <div class="beef" id="beefBox">
-      <div class="beef-head"><span id="beefLabel">B-Mode</span>
-        <div class="beef-seg" role="group" aria-labelledby="beefLabel">
-          <button type="button" data-beef="off" aria-pressed="false">Off</button>
-          <button type="button" data-beef="10" aria-pressed="false">10 Hz</button>
-          <button type="button" data-beef="20" aria-pressed="false">20 Hz</button>
-          <button type="button" data-beef="40" aria-pressed="false">40 Hz</button>
-        </div>
-      </div>
-      <svg class="beef-graph" id="beefGraph" viewBox="0 0 302 200" role="group" aria-label="Predicted bass shelf. Click a curve to pick it, or drag the point or the lenses on the axes to set your own frequency and amount."></svg>
-      <p class="line" id="beefNote"></p>
     </div>
+    </div>
+      </div>
+      <p class="line" id="convAway" hidden>On: it is in Tone, in its place in the sound path.</p>
+      <h3 class="subhead">Sound path</h3>
+
+      <p class="line help">The order the sound passes through BAE's effects, top to bottom. Drag a row, or use its arrows.</p>
+      <ol class="order" id="order"></ol>
+      <p class="line warn" id="orderWarn" hidden></p>
+      <button class="plain" type="button" id="orderReset">Reset order</button>
+      <h3 class="subhead">Clip guard</h3>
     <label class="pick"><span>Clip guard</span>
       <select id="guardMode">
         <option value="limiter">Intelligent (peak limiter)</option>
@@ -443,55 +664,13 @@
       </select>
     </label>
     <p class="line" id="guardNote"></p>
-    <p class="line" id="engineNote"></p>
-    <p class="line help">Clip guard keeps padded bits and B-Mode from clipping, in one of two ways. Intelligent lets the full gain through and holds individual peaks down as they come, like a mastering limiter: the most loudness, at the cost of some squashing when it works hard. Gain limit does no processing at all: it simply never adds more gain than there is room for under 0 dB, which is however far the video's own volume is turned down. At full volume that is no room, so nothing is added; lower the video's volume slider to make room.</p>
-    <label class="pick"><span>Audio path</span>
-      <select id="audioPath">
-        <option value="tap">Tap (standard)</option>
-        <option value="capture">Stream capture</option>
-        <option value="rebuild">Rebuild</option>
-      </select>
-    </label>
-    <dl class="stats" id="pathStats"></dl>
-    <p class="line" id="pathNote"></p>
-    <p class="line help">How BAE gets at the sound for everything in this section. Tap asks the browser to route it, which Safari doesn't do for YouTube or Spotify. Stream capture asks for a live copy instead. Rebuild reads YouTube's audio as it downloads, decodes it and plays it itself in step with the picture; it is the one to try in Safari. Rebuild reads AAC audio, so on that path BAE asks YouTube for AAC whatever the codec picker says. Reload the tab after changing this.</p>
-    <p class="line help">B-Mode lifts the low bass with a gentle shelf, reaching +12 dB at the chosen frequency. 10 Hz is the mildest, 40 Hz the heaviest. Drag the lenses on the axes, or the point, for your own shelf: any frequency from 5 to 500 Hz (red past 100 Hz, where it reaches beyond the bass into the mids), from a 12 dB lift to a 12 dB cut (amber). A lift turns the overall level down by the same amount to make room for it, so turn your amp up; a cut needs no room. Purist bypasses B-Mode (blue, drawn flat); changing B-Mode switches Purist off.</p>
-    <h3 class="subhead">Speed</h3>
-    <div class="speed" id="speedZone">
-      <p class="big" id="speedNow">1×</p>
-    </div>
-    <input type="range" id="speed" min="0.25" max="3" step="0.05" value="1" aria-label="Playback speed">
-    <div class="presets" role="group" aria-label="Speed presets">
-      <button type="button" data-speed="0.5">0.5×</button>
-      <button type="button" data-speed="0.75">0.75×</button>
-      <button type="button" data-speed="1">1×</button>
-      <button type="button" data-speed="1.25">1.25×</button>
-      <button type="button" data-speed="1.5">1.5×</button>
-      <button type="button" data-speed="2">2×</button>
-    </div>
-    <p class="line" id="speedNote"></p>
-    <p class="line help">Without opening this: hold Option (Alt) and scroll over the video, or press Option + ↑ / ↓. Option + 0 resets to 1×.</p>
-    <button class="switch main" type="button" role="switch" aria-checked="true" data-key="pitchCorrection">
-      <span>Pitch correction</span>
-      <span class="track" aria-hidden="true"></span>
-    </button>
-    </details>
-  </section>
-
-  <section class="custom">
-    <details id="customize">
-      <summary><h2>Customize</h2><span class="peek" id="peek-customize"></span></summary>
+    <p class="line help">Clip guard keeps gain, B-Mode and tube from clipping, in one of two ways. Intelligent lets the full gain through and holds individual peaks down as they come, like a mastering limiter: the most loudness, at the cost of some squashing when it works hard. Gain limit does no processing at all: it simply never adds more gain than there is room for under 0 dB, which is however far the video's own volume is turned down. At full volume that is no room, so nothing is added; lower the video's volume slider to make room.</p>
+      <h3 class="subhead">Panel</h3>
       <p class="line">Untick anything you don't use and it disappears from this panel. Its settings keep working.</p>
-      <label class="check"><input type="checkbox" data-show="attenuation" checked> Attenuation</label>
+      <label class="check"><input type="checkbox" data-show="attenuation" checked> Volume</label>
       <label class="check"><input type="checkbox" data-show="codec" checked> Codec</label>
-      <label class="check"><input type="checkbox" data-show="output" checked> Output</label>
-      <label class="check"><input type="checkbox" data-show="experimental" checked> Experimental</label>
+      <label class="check"><input type="checkbox" data-show="tone" checked> Tone</label>
       <label class="check sep"><input type="checkbox" id="showHelp"> Show help text</label>
-      <h3 class="subhead">Sound path</h3>
-      <p class="line help">The order the sound passes through BAE's effects, top to bottom. Drag a row, or use its arrows.</p>
-      <ol class="order" id="order"></ol>
-      <p class="line warn" id="orderWarn" hidden></p>
-      <button class="plain" type="button" id="orderReset">Reset order</button>
       <h3 class="subhead">On-player display</h3>
       <p class="line help">Choose what the small readout on the video shows. With all four off, nothing is drawn on the player.</p>
       <button class="switch" type="button" role="switch" aria-checked="true" data-key="showCodec">
@@ -513,6 +692,8 @@
     </details>
   </section>
 
+  <script src="tube.js"></script>
+  <script src="harmonics.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

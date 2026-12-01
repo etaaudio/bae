@@ -10,8 +10,10 @@ const DEFAULTS = {
   trueVolume: false, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
   speed: 1, pitchCorrection: true, unity: false, unityAt: 0, crossfeed: 'off', beef: 'off', beefDb: '12', beefHz: '20', guardMode: 'limiter', audioPath: 'tap',
   outputId: '', outputLabel: '',
-  feedDb: '6', feedHz: '700', feedUs: '280', order: 'beef,feed,conv,pad,guard',
+  feedDb: '6', feedHz: '700', feedUs: '280', feedRes: '6', feedSrc: '0', order: 'beef,tube,feed,conv,pad,guard',
   convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
+  tube: 'off', tubeDrive: '0', tubeMix: '100',
+  tubeName: '300b', feedName: 'medium', tubeCustom: '-40,-58,-73,-86,-98', tubePhase: '1,1,1,1,1', tubeBase: '300b', // Custom: levels, phases, the model it started from // the tube and crossfeed picked, kept while they are switched off
   irName: '', irInfo: '' // the response itself (irData) is stored apart: it can be megabytes
 };
 const settings = { ...DEFAULTS };
@@ -48,22 +50,39 @@ function showSwitches() {
   // Purist supersedes everything that alters the sound: those sections are
   // dimmed and locked while it is on. Their own settings are kept for later.
   const purist = !!settings.unity;
-  el('puristNote').hidden = !purist;
-  el('bypassNote').hidden = purist || !settings.trueVolume;
-  for (const key of ['attenuation', 'experimental']) {
+  volumeAlert();
+  for (const key of ['attenuation', 'tone']) {
     const section = document.querySelector('section[data-group="' + key + '"]');
     section.classList.toggle('superseded', purist);
-    for (const control of section.querySelectorAll('button, input, select')) if (!control.closest('.beef')) control.disabled = purist;
+    for (const control of section.querySelectorAll('button, input, select')) if (!control.closest('.keep')) control.disabled = purist;
   }
   speedRange.disabled = !!settings.unity;
   el('speedZone').classList.toggle('off', !!settings.unity);
   for (const preset of presets) preset.disabled = !!settings.unity;
+  showItems();
   foldForPurist();
+  // Purist: nothing is processed, so Tone is out of sight altogether.
+  document.querySelector('section[data-group="tone"]').hidden = purist || layout.hidden.includes('tone');
+  document.body.classList.toggle('is-purist', purist); // the path's bubbles glow for Source, Volume and Output
+  document.body.classList.toggle('is-bypassed', purist || !!settings.trueVolume); // Volume's bubble goes green
+  drawWire();
 }
 
 function say(id, text, tone) {
   el(id).textContent = text;
   el(id).className = 'line' + (tone ? ' ' + tone : '');
+  if (id === 'verdict') volumeAlert();
+}
+
+// Volume's mark shows for one thing only: the level going above 0 dB, where it
+// can clip. Everything else is said calmly in the line under the meter.
+function volumeAlert() {
+  const over = typeof lastTotal === 'number' && lastTotal > 0.05 && !settings.unity;
+  const text = over ? 'Playing ' + Math.abs(lastTotal).toFixed(1) + ' dB above full level, where it can clip. Lower Gain, or press Set to 0 dB.' : '';
+  const mark = el('volAlert');
+  mark.hidden = !over;
+  mark.title = text;
+  mark.setAttribute('aria-label', text);
 }
 
 /* ------------------------------- codec ------------------------------- */
@@ -179,6 +198,8 @@ function showPickers() {
   fillPicker(pickers.videoCodec, 'video', lastChoices.video, applied('videoCodec'));
   pickers.audioCodec.disabled = lytePicks.audio !== 'auto';
   pickers.videoCodec.disabled = lytePicks.video !== 'auto';
+  const picks = ['audioCodec', 'videoCodec'].filter(k => applied(k) !== 'auto').map(k => codecLabel(k === 'audioCodec' ? 'audio' : 'video', applied(k)));
+  el('peek-pick').textContent = picks.length ? picks.join(' · ') : 'Auto';
   const lyte = ['audio', 'video'].filter(k => lytePicks[k] !== 'auto').map(k => codecLabel(k, lytePicks[k]) + ' ' + k);
   say('siteNote', (host ? 'For ' + host + '. Other sites stay on Auto.' : '') +
     (lyte.length ? ' Lyte picked ' + lyte.join(' and ') + " here, and Lyte's pick wins." : ''));
@@ -206,6 +227,7 @@ function showCodec(status) {
   const video = codec(status.video);
   showFact('audio', audio && { ...audio, name: audioLine({ ...status, audioName: audio.name }) });
   showFact('video', video);
+  el('peek-codec').textContent = audio ? [audio.name, status.audioRate ? status.audioRate / 1000 + ' kHz' : ''].filter(Boolean).join(' · ') : 'Not playing';
   if (status.choices) lastChoices = status.choices;
   showPickers();
   if (!audio && !video) {
@@ -233,19 +255,12 @@ function clearMeter() {
 function showDb(main, detail) {
   const box = el('db');
   box.textContent = main;
+  box.classList.toggle('goal', main === '0 dB');
   if (detail) {
     const small = document.createElement('small');
     small.textContent = ' ' + detail;
     box.append(small);
   }
-}
-
-// Shown whenever playback sits below full level: turning a digital signal
-// down throws away resolution.
-function showBitsWarning(status) {
-  const below = status && typeof status.real === 'number' && !status.muted &&
-    status.real > 0 && status.real < 0.995;
-  el('bits').hidden = !below;
 }
 
 // dB with a sign; anything within 0.05 dB of zero reads as 0 dB.
@@ -257,14 +272,17 @@ const signedDb = db => (Math.abs(db) < 0.05 ? '0 dB' : (db > 0 ? '+' : MINUS) + 
 function showTrueLevel(status) {
   const s = status && status.stages;
   const playing = status && typeof status.real === 'number' && status.real > 0 && !status.muted;
-  if (!playing) { showStats('stages', []); return; }
+  if (!playing) { lastTotal = null; showStats('stages', []); return; }
   const volume = 20 * Math.log10(status.real);
   const total = volume + (s ? s.pad + s.beef + s.guard : 0);
-  showDb(signedDb(total), Math.abs(total) < 0.05 ? 'full level' : total < 0 ? 'below full scale' : 'above full scale');
+  lastTotal = total;
+  volumeAlert();
+  el('padWarn').hidden = !(padDb > 0 && total > 0.05); // only while gain has actually taken it past full level
+  showDb(signedDb(total), Math.abs(total) < 0.05 ? 'full level' : total < 0 ? 'goal 0 dB' : 'above full level');
   level('real', Math.pow(10, total / 20)); // the green bar shows the same true level, as a share of full scale
   if (!s) { showStats('stages', []); return; }
   const rows = [['Volume', signedDb(volume)]];
-  if (s.pad) rows.push(['Padded bits', signedDb(s.pad)]);
+  if (s.pad) rows.push(['Gain', signedDb(s.pad)]);
   if (s.beef) rows.push(['B-Mode headroom', signedDb(s.beef)]);
   if (s.guard <= -0.05) rows.push(['Clip guard, now', signedDb(s.guard)]);
   if (s.feed) rows.push(['Crossfeed, panned sound', signedDb(s.feed)]);
@@ -277,7 +295,6 @@ function showAttenuation(status) {
 }
 
 function showAttenuationSteps(status) {
-  showBitsWarning(status);
   const unity = settings.unity && status.canPatch;
   const full = (settings.unity || settings.trueVolume) && status.canPatch; // both play at 100%
   const who = settings.unity ? 'Purist' : 'Bypassed';
@@ -484,19 +501,20 @@ unlockButton.addEventListener('click', async () => {
   showOutputs(await ask({ type: 'yta-output-unlock' }));
 });
 
-/* -------------------- experimental: padded bits (gain above 0 dB) -------------------- */
+/* -------------------------- tone: gain (above 0 dB) -------------------------- */
 
 const padRange = el('pad');
 let padDb = 0;
 
 function showPad() {
   padRange.value = String(padDb);
-  el('padNow').textContent = padDb > 0 ? '+' + padDb + ' dB' : '0 dB';
+  el('padNow').textContent = padDb ? (padDb > 0 ? '+' : MINUS) + Math.abs(padDb) + ' dB' : '0 dB';
+  if (!(padDb > 0)) el('padWarn').hidden = true;
 }
 
 async function setPad(value) {
   if (settings.unity) return; // Purist adds no gain
-  const db = Math.round(Math.min(20, Math.max(0, value)));
+  const db = Math.round(Math.min(20, Math.max(-20, value)) * 10) / 10;
   if (!isFinite(db) || db === padDb) return;
   padDb = db;
   showPad();
@@ -504,19 +522,121 @@ async function setPad(value) {
 }
 
 padRange.addEventListener('input', () => setPad(parseFloat(padRange.value)));
+// Set to 0 dB: the gain that brings the reading above to exactly full level.
+let lastTotal = null; // the level playing now, in dB (showTrueLevel)
+el('padZero').addEventListener('click', () => { if (lastTotal !== null) setPad(padDb - lastTotal); });
 
 // Crossfeed, for headphones.
-const feedSelect = el('crossfeed');
-const FEED_NAMES = { light: 'light', medium: 'medium', strong: 'strong', custom: 'custom' };
+const FEED_NAMES = { light: 'light', medium: 'medium', strong: 'strong', custom: 'custom', mono: 'mono', resistor: 'resistor' };
+const FEED_PRESETS = { light: '9.5', medium: '6', strong: '4.5' }; // dB below the direct sound, at 700 Hz and 280 µs (page.js)
+const FEED_HEAD_US = 630; // the most a real head delays sound between the ears
+const OHMS = { '-1': '0.1 Ω', 0: '1 Ω', 1: '10 Ω', 2: '100 Ω', 3: '1 kΩ', 4: '10 kΩ', 5: '100 kΩ', 6: '1 MΩ' };
+const feedButtons = Array.from(document.querySelectorAll('[data-feed]'));
 function showFeed() {
-  feedSelect.value = FEED_NAMES[settings.crossfeed] ? settings.crossfeed : 'off';
-  el('feedKnobs').hidden = settings.crossfeed !== 'custom';
+  const name = settings.feedName;
+  for (const button of feedButtons) button.setAttribute('aria-pressed', String(button.dataset.feed === name));
+  el('feedKnobs').hidden = name === 'mono' || name === 'resistor';
+  el('resKnobs').hidden = name !== 'resistor';
+  el('feedKnobs').querySelector('.delay').classList.toggle('far', Number(settings.feedUs) > FEED_HEAD_US);
+  drawFeedStage();
 }
-feedSelect.addEventListener('change', async () => {
-  settings.crossfeed = feedSelect.value;
-  try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
-  render(await ask({ type: 'yta-apply', settings }));
-});
+// A preset puts its values on the sliders, so moving one carries on from there as Custom.
+for (const button of feedButtons) {
+  button.addEventListener('click', async () => {
+    const name = button.dataset.feed;
+    settings.feedName = name;
+    if (FEED_PRESETS[name]) Object.assign(settings, { feedDb: FEED_PRESETS[name], feedHz: '700', feedUs: '280' });
+    if (FEED_NAMES[settings.crossfeed]) settings.crossfeed = name;
+    showKnobs();
+    showItems();
+    showFeed();
+    try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
+    render(await ask({ type: 'yta-apply', settings }));
+  });
+}
+
+// Where the sound sits: the recording's instruments as dots on a stage that
+// opens out of the head as crossfeed grows. The delay sets the width, by the
+// 630 µs head (sin of the angle); the amount how far the sound leaves the head.
+const FEED_DOTS = [[-0.95, 0.15], [-0.6, 0.55], [-0.3, 0.95], [0, 0.3], [0.05, 0.75], [0.35, 1], [0.65, 0.45], [0.9, 0.1],
+  [-0.15, 0.05], [0.5, 0.8], [-0.8, 0.85], [0.2, 0.5], [-0.45, 0.25], [0.8, 0.7], [-0.05, 0.55]];
+// Resistor: the circuit itself, and what each resistor value lets through.
+function drawResistor() {
+  const r = Number(settings.feedRes), o = Number(settings.feedSrc), db = -20 * Math.log10(1 + Math.pow(10, r - o));
+  const ink = 'var(--ink)', soft = 'var(--soft)', blue = 'var(--calm)', groove = 'var(--groove)';
+  let svg = `<text class="big" x="0" y="12">${db > -0.05 ? '0' : MINUS + Math.abs(db).toFixed(0)} dB</text><text x="0" y="25">each channel into the other</text>`;
+  const y1 = 46, y2 = 78, xl = 150, xr = 290, rx = 230;
+  svg += `<text x="${xl - 6}" y="${y1 + 3}" text-anchor="end">L</text><text x="${xl - 6}" y="${y2 + 3}" text-anchor="end">R</text>`;
+  for (const y of [y1, y2]) svg += `<line x1="${xl}" y1="${y}" x2="${xr}" y2="${y}" style="stroke:${ink};stroke-opacity:.6" stroke-width="1.5"/>` +
+    `<rect x="${xl}" y="${y - 5}" width="22" height="10" rx="2" style="fill:var(--paper);stroke:${soft}"/>`;
+  svg += `<text x="${xl + 11}" y="${y1 - 8}" text-anchor="middle" style="font-size:8px">${OHMS[o]}</text>`;
+  let zig = `M ${rx} ${y1} L ${rx} ${y1 + 6}`;
+  for (let i = 0; i < 6; i++) zig += ` L ${rx + (i % 2 ? -5 : 5)} ${(y1 + 9 + i * 3.3).toFixed(1)}`;
+  zig += ` L ${rx} ${y2 - 6} L ${rx} ${y2}`;
+  svg += `<path d="${zig}" style="fill:none;stroke:${blue}" stroke-width="${Math.max(0.6, 3 - r * 0.4)}"/>` +
+    `<text x="${rx + 10}" y="${(y1 + y2) / 2 + 3}" style="fill:${blue}">${OHMS[r]}</text>` +
+    `<circle cx="${rx}" cy="${y1}" r="2.5" style="fill:${blue}"/><circle cx="${rx}" cy="${y2}" r="2.5" style="fill:${blue}"/>` +
+    `<path d="M ${rx - 14} ${y1 + 4} Q ${rx - 22} ${(y1 + y2) / 2} ${rx - 14} ${y2 - 4} M ${rx - 18} ${y2 - 9} L ${rx - 14} ${y2 - 4} L ${rx - 10} ${y2 - 9}" ` +
+    `style="fill:none;stroke:${blue};stroke-opacity:${Math.max(0.08, Math.pow(10, db / 40)).toFixed(2)}" stroke-width="1.5"/>`;
+  // The level against the resistor, for this source: 1 Ω to 1 MΩ, 0 to -140 dB.
+  const gx0 = 26, gx1 = 296, gy0 = 104, gy1 = 176, X = v => gx0 + (v / 6) * (gx1 - gx0), Y = d => gy0 + Math.min(1, -d / 140) * (gy1 - gy0);
+  for (const d of [0, -40, -80, -120]) svg += `<line x1="${gx0}" x2="${gx1}" y1="${Y(d)}" y2="${Y(d)}" style="stroke:${groove}"/>` +
+    `<text x="${gx0 - 4}" y="${Y(d) + 3}" text-anchor="end" style="font-size:8px">${d ? MINUS + -d : 0}</text>`;
+  for (const v of [0, 2, 4, 6]) svg += `<text x="${X(v)}" y="${gy1 + 11}" text-anchor="${v === 6 ? 'end' : 'middle'}" style="font-size:8px">${OHMS[v]}</text>`;
+  svg += `<rect x="${gx0}" y="${Y(0)}" width="${gx1 - gx0}" height="${Y(-12) - Y(0)}" style="fill:${blue};fill-opacity:.12"/>` +
+    `<text x="${gx1 - 2}" y="${Y(-6) + 3}" text-anchor="end" style="font-size:8px;fill:${blue}">crossfeed range</text>`;
+  let curve = '';
+  for (let i = 0; i <= 60; i++) curve += (i ? 'L' : 'M') + X(i / 10).toFixed(1) + ' ' + Y(-20 * Math.log10(1 + Math.pow(10, i / 10 - o))).toFixed(1);
+  svg += `<path d="${curve}" style="fill:none;stroke:${blue}" stroke-width="2"/>` +
+    `<line x1="${X(r)}" x2="${X(r)}" y1="${gy0}" y2="${gy1}" style="stroke:${blue};stroke-opacity:.6" stroke-dasharray="2 3"/>` +
+    `<circle cx="${X(r)}" cy="${Y(db).toFixed(1)}" r="4.5" style="fill:${blue}"/>`;
+  return svg;
+}
+function drawFeedStage() {
+  const stageEl = el('feedStage');
+  if (settings.feedName === 'resistor') {
+    stageEl.setAttribute('viewBox', '0 0 300 190');
+    stageEl.innerHTML = drawResistor();
+    return;
+  }
+  stageEl.setAttribute('viewBox', '0 0 300 150');
+  const name = settings.feedName, on = !!FEED_NAMES[settings.crossfeed] && !settings.unity;
+  const mono = on && name === 'mono', resistor = name === 'resistor';
+  const db = name === 'mono' ? 0 : resistor ? 20 * Math.log10(1 + Math.pow(10, settings.feedRes - settings.feedSrc)) : Number(settings.feedDb);
+  const us = resistor ? 0 : Number(settings.feedUs), hz = Number(settings.feedHz);
+  const k = on ? Math.min(1, Math.pow(10, -db / 20) / 0.6) : 0, e = Math.pow(k, 0.7), m = mono ? 1 : 0;
+  const angle = resistor ? 6 : Math.asin(Math.min(1, us / FEED_HEAD_US)) * 180 / Math.PI;
+  const dull = resistor ? 0 : Math.min(1, 700 / hz), far = !resistor && !mono && us > FEED_HEAD_US;
+  const cx = 150, FRONT = 124, DEEP = 88, SQ = 18;
+  const sinA = Math.sin(Math.max(angle, 6) * Math.PI / 180);
+  const half = mono ? 16 : 132 * sinA, depth = mono ? DEEP : DEEP * e * (0.6 + 0.4 * dull);
+  const hw = t => Math.min(146, half * 1.12 * (1 + 0.25 * t)), back = FRONT - depth, bow = mono ? 0 : e * 40 * Math.pow(sinA, 1.3);
+  const yAt = (base, pan, t) => base - bow * (1 + 0.4 * t) * (1 - pan * pan);
+  const edge = (base, t, dir) => Array.from({ length: 25 }, (_, i) => {
+    const p = dir > 0 ? -1 + i / 12 : 1 - i / 12;
+    return (i || dir < 0 ? 'L' : 'M') + (cx + p * hw(t)).toFixed(1) + ' ' + yAt(base, p, t).toFixed(1);
+  }).join('');
+  const blue = 'var(--calm)', line = far ? 'var(--asked)' : blue;
+  let svg = '';
+  if (e > 0.02) svg += `<path d="${edge(FRONT + 7, 0, 1)}${edge(back, 1, -1)}Z" style="fill:${blue};fill-opacity:${0.1 * e};stroke:${blue};stroke-opacity:${0.35 * e}" stroke-dasharray="3 3"/>`;
+  const sx = half * (1 - m) * (0.3 + 0.7 * e), sp = sx / Math.max(1, hw(0));
+  for (const side of [-1, 1]) {
+    const x = cx + side * sx, y = yAt(FRONT, sp, 0) + (1 - e) * 14;
+    svg += `<rect x="${(x - SQ / 2).toFixed(1)}" y="${(y - SQ / 2).toFixed(1)}" width="${SQ}" height="${SQ}" rx="4" style="fill:none;stroke:${line};stroke-opacity:.85" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+    if (side > 0 && on && !mono && !resistor) svg += `<text x="${(x + SQ / 2 + 4).toFixed(1)}" y="${(y + 3).toFixed(1)}">${Math.round(angle)}°</text>`;
+  }
+  FEED_DOTS.forEach(([pan, d], i) => {
+    const p = pan * 0.92, xo = cx + p * hw(d), yo = yAt(FRONT - 2 - d * (depth - 8), p, d), xi = cx + pan * 20, yi = FRONT + 16 - d * 6;
+    svg += `<circle cx="${(xi + (xo - xi) * e).toFixed(1)}" cy="${(yi + (yo - yi) * e).toFixed(1)}" r="${((3 + (i % 3)) * (0.6 + 0.4 * e)).toFixed(1)}" style="fill:${blue};fill-opacity:${0.45 + (i % 4) * 0.12}"/>`;
+  });
+  {
+    const width = !on || e < 0.05 ? 'Between your ears' : mono ? 'Centre' : '±' + Math.round(angle) + '°';
+    const stage = !on || e < 0.05 ? 'inside your head' : mono ? 'one source, full depth' : e < 0.6 ? 'opening up' : 'wide and deep';
+    svg += `<text x="0" y="9">Width</text><text class="big${far ? ' far' : ''}" x="0" y="24">${width}</text>` +
+      `<text x="300" y="9" text-anchor="end">Stage</text><text class="big" x="300" y="24" text-anchor="end">${stage}</text>`;
+  }
+  el('feedStage').innerHTML = svg;
+}
 
 function showFeedStatus(status) {
   showFeed();
@@ -525,7 +645,7 @@ function showFeedStatus(status) {
   else if (settings.unity) say('feedNote', 'Purist is on: crossfeed is off.');
   else if (status.padCan === false) say('feedNote', 'This browser has no audio engine to do this with.');
   else if (!status.padOn) say('feedNote', 'Click the video once to start it. Browsers hold new audio processing until you touch the page.', 'bad');
-  else say('feedNote', 'Crossfeed is on, for headphones.', 'good');
+  else say('feedNote', 'Crossfeed is on', 'good');
 }
 
 // B-Mode: a bass shelf, drawn as a graph. Off, 10, 20 and 40 Hz are fixed presets
@@ -797,15 +917,16 @@ function showGuardStatus(status) {
     } else say('guardNote', 'All of the gain fits under 0 dB. Nothing is limited or processed.', 'good');
   }
   else if (!status.guard) say('guardNote', 'Standing by. Nothing here can clip at these settings.');
-  else if (status.guardDb >= 0.1) say('guardNote', 'Holding peaks back by ' + minus + status.guardDb.toFixed(1) + ' dB right now.', 'good');
-  else say('guardNote', 'On. Nothing is being held back right now.', 'good');
+  // One line that only changes its number, so the panel doesn't jump as peaks come and go.
+  else say('guardNote', 'On. Holding peaks back: ' + minus + (status.guardDb >= 0.1 ? status.guardDb : 0).toFixed(1) + ' dB', 'good');
 }
 
 // Audio path: which way the sound gets into the engine. Read by the page when it loads.
 const pathSelect = el('audioPath');
 const PATH_NAMES = { tap: 'Tap', capture: 'Stream capture', rebuild: 'Rebuild' };
 function showPath() {
-  pathSelect.value = PATH_NAMES[settings.audioPath] ? settings.audioPath : 'tap';
+  pathSelect.value = settings.unity || !PATH_NAMES[settings.audioPath] ? 'tap' : settings.audioPath;
+  pathSelect.disabled = !!settings.unity; // Purist plays through Tap only
 }
 pathSelect.addEventListener('change', async () => {
   settings.audioPath = pathSelect.value;
@@ -876,12 +997,12 @@ function showPathStatus(status) {
 
 // Plain facts about the audio engine, for when something here has no effect.
 function showEngineStatus(status) {
-  const wanted = padDb > 0 || !!FEED_NAMES[settings.crossfeed] || !!beefHz(settings.beef);
+  const wanted = padDb > 0 || !!FEED_NAMES[settings.crossfeed] || !!beefHz(settings.beef) || !!TUBE_NAMES[settings.tube];
   if (status.padDeaf) {
     // Replace the per-control notes: none of them can be true here.
-    for (const id of ['padNote', 'feedNote', 'beefNote', 'guardNote']) say(id, '');
+    for (const id of ['padNote', 'feedNote', 'tubeNote', 'beefNote', 'guardNote']) say(id, '');
     say('engineNote', 'No effect in this browser. It plays the video itself and passes no audio to extensions ' +
-      '(a known Safari limitation with streamed video), so padded bits, crossfeed, B-Mode and clip guard cannot ' +
+      '(a known Safari limitation with streamed video), so gain, tube, crossfeed, B-Mode and clip guard cannot ' +
       'change the sound on this audio path. Try Audio path: Rebuild below, then reload the tab.', 'bad');
     return;
   }
@@ -922,8 +1043,8 @@ function showPadStatus(status) {
       'full level at this volume. Lower the video\'s volume slider to make more, or change Clip guard below.');
   } else if (padDb > 0 && status.guardMode === 'cap') {
     say('padNote', 'Playing +' + padDb + ' dB, all of it under full level.');
-  } else if (padDb > 0) {
-    say('padNote', 'Playing ' + padDb + ' dB over full level.');
+  } else if (padDb !== 0) {
+    say('padNote', ''); // the reading above says where the level is
   } else if (status.padOn) {
     say('padNote', 'Back at 0 dB. Reload the tab to return to the untouched audio path.');
   } else {
@@ -936,11 +1057,16 @@ function showPadStatus(status) {
 // Every section folds away to one line. Which are open, which are hidden
 // altogether, and whether help text shows are remembered between openings.
 const LAYOUT_KEY = 'mg-layout-2';
-const layout = { open: ['attenuation', 'codec'], hidden: [], help: false };
+const layout = { open: ['attenuation'], hidden: [], help: false };
 try {
   const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null');
   if (saved && Array.isArray(saved.open) && Array.isArray(saved.hidden)) Object.assign(layout, saved);
 } catch (_) { /* first run, or storage unavailable */ }
+// Codec always opens folded to its one line (codec and rate); a click shows the choices.
+layout.open = layout.open.filter(key => key !== 'codec');
+layout.folded = layout.folded && typeof layout.folded === 'object' ? layout.folded : {}; // cards folded by hand
+// Experimental became Tone (4.1).
+for (const list of [layout.open, layout.hidden]) list.forEach((key, i) => { if (key === 'experimental') list[i] = 'tone'; });
 const saveLayout = () => {
   try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (_) { /* not remembered */ }
 };
@@ -951,20 +1077,30 @@ function applyLayout() {
   el('showHelp').checked = !!layout.help;
   for (const section of groups) {
     const key = section.dataset.group;
-    section.hidden = layout.hidden.includes(key);
+    section.hidden = layout.hidden.includes(key) || (key === 'tone' && !!settings.unity); // Purist hides Tone
     const box = document.querySelector('[data-show="' + key + '"]');
     if (box) box.checked = !section.hidden;
   }
   const count = layout.hidden.length;
   el('peek-customize').textContent = count ? count + ' hidden' : '';
+  // Speed lives in Customize unless the user brings it out into the main panel.
+  const out = !!layout.speedOut;
+  el(out ? 'speedMain' : 'speedCustom').append(el('speedBlock'));
+  el('speedSection').hidden = !out;
+  el('speedOut').setAttribute('aria-checked', String(out));
 }
+el('speedOut').addEventListener('click', () => {
+  layout.speedOut = !layout.speedOut;
+  saveLayout();
+  applyLayout();
+});
 
 for (const section of groups) {
   const key = section.dataset.group;
   const fold = section.querySelector('details');
   fold.open = layout.open.includes(key);
   fold.addEventListener('toggle', () => {
-    if (settings.unity) return; // folded for Purist: not the user's own layout, so not remembered
+    if (settings.unity || key === 'codec') return; // folded for Purist, or Codec: not remembered
     layout.open = layout.open.filter(name => name !== key);
     if (fold.open) layout.open.push(key);
     saveLayout();
@@ -1010,11 +1146,12 @@ const iconPaths = name => (name === 'default'
   : { 16: 'icons/state-' + name + '-16.png', 32: 'icons/state-' + name + '-32.png', 48: 'icons/state-' + name + '-48.png' });
 function iconState(pad) {
   if (settings.unity) return 'green';
-  return settings.trueVolume || FEED_NAMES[settings.crossfeed] || beefHz(settings.beef) || pad > 0 || (settings.convOn && settings.irName) ? 'blue' : 'default';
+  return settings.trueVolume || FEED_NAMES[settings.crossfeed] || beefHz(settings.beef) || pad > 0 || (settings.convOn && settings.irName) || TUBE_NAMES[settings.tube] ? 'blue' : 'default';
 }
 let painted = '';
 let tabPainted = false;
 function paintIcon() {
+  document.body.classList.toggle('icon-blue', !settings.unity); // the Purist card: blue, or green under Purist
   const action = api.action || api.browserAction;
   if (!action || typeof action.setIcon !== 'function') return;
   const everywhere = iconState(0);
@@ -1039,14 +1176,12 @@ function updatePeeks() {
   const db = text('db');
   el('peek-attenuation').textContent = settings.unity ? '0 dB · purist'
     : (db === '…' || db === '–' ? '' : db + ' · ') + (settings.trueVolume ? 'bypassed' : 'off');
-  const formats = [text('audio'), text('video')].filter(name => name && name !== '…' && name !== '–' && name !== 'Not detected');
-  el('peek-codec').textContent = formats.join(' / ');
-  const chosen = outputSelect.options[outputSelect.selectedIndex];
-  el('peek-output').textContent = chosen ? chosen.textContent : '';
-  el('peek-experimental').textContent = settings.unity ? 'off · purist'
-    : [padDb > 0 ? '+' + padDb + ' dB' : '', FEED_NAMES[settings.crossfeed] ? 'crossfeed' : '',
-      beefHz(settings.beef) ? 'B-Mode ' + beefName(settings.beef) : '',
-      speed !== 1 ? times(speed) + (settings.pitchCorrection ? '' : ' pitch free') : ''].filter(Boolean).join(' · ');
+  el('peek-tone').textContent = settings.unity ? 'off · purist'
+    : [beefHz(settings.beef) ? 'B-Mode' : '', TUBE_NAMES[settings.tube] || '', FEED_NAMES[settings.crossfeed] ? 'crossfeed' : '',
+      ].filter(Boolean).join(' · ');
+  const device = outputSelect.options[outputSelect.selectedIndex];
+  el('peek-output').textContent = [settings.audioPath !== 'tap' && PATH_NAMES[settings.audioPath], device && device.textContent].filter(Boolean).join(' · ');
+  el('peek-speed').textContent = times(speed) + (speed !== 1 && !settings.pitchCorrection ? ' pitch free' : '');
 }
 
 /* ------------------------------- plumbing ------------------------------- */
@@ -1055,6 +1190,7 @@ function blank(message, tone) {
   clearMeter();
   el('audio').textContent = '–';
   el('video').textContent = '–';
+  el('peek-codec').textContent = 'Not playing';
   showDb('–');
   say('codec', message, tone); // the Codec section is the one that's open, so the reason shows there too
   say('speedNote', '');
@@ -1065,7 +1201,6 @@ function blank(message, tone) {
   say('engineNote', '');
   say('pathNote', '');
   showStats('pathStats', []);
-  el('bits').hidden = true;
   say('verdict', message, tone);
   updatePeeks();
 }
@@ -1097,7 +1232,9 @@ function render(reply) {
   showFeedStatus(status);
   showBeefStatus(status);
   showGuardStatus(status);
+  showTubeStatus(status);
   showConvStatus(status);
+  showItems();
   showEngineStatus(status);
   showPathStatus(status);
   updatePeeks();
@@ -1109,6 +1246,10 @@ async function check() {
 
 async function toggle(key) {
   settings[key] = !settings[key];
+  if (key === 'convOn') {
+    if (settings.convOn) delete layout.folded.conv;
+    else if (!el('menu-conv').hidden) layout.folded.conv = false; // switched off: stays open
+  }
   if (key === 'unity') settings.unityAt = Date.now(); // shared with Lyte: the newest switch wins
   showSwitches();
   try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
@@ -1122,7 +1263,7 @@ for (const button of switches) {
 // Sliders and menus that are plain settings (custom crossfeed, convolution):
 // each names its setting in data-set, and is saved as it moves.
 const knobs = Array.from(document.querySelectorAll('[data-set]'));
-const knobText = input => (input.hasAttribute('data-minus') ? MINUS : '') +
+const knobText = input => input.hasAttribute('data-ohms') ? OHMS[input.value] : (input.hasAttribute('data-minus') ? MINUS : '') +
   String(input.value).replace('-', MINUS) + (input.dataset.unit || '');
 function showKnobs() {
   for (const input of knobs) {
@@ -1135,6 +1276,12 @@ for (const input of knobs) {
   input.addEventListener(input.type === 'range' ? 'input' : 'change', () => {
     settings[input.dataset.set] = String(input.value);
     if (input.type === 'range') input.nextElementSibling.textContent = knobText(input);
+    if (input.dataset.set === 'tubeDrive' || input.dataset.set === 'tubeMix') drawTubeGraph();
+    if (/^feed(Db|Hz|Us)$/.test(input.dataset.set) && settings.feedName !== 'custom') { // a preset, moved: now Custom
+      settings.feedName = 'custom';
+      if (FEED_NAMES[settings.crossfeed]) settings.crossfeed = 'custom';
+    }
+    if (input.dataset.set.startsWith('feed')) showFeed();
     if (knobSave) return; // a dragged slider saves at most once a frame
     knobSave = requestAnimationFrame(async () => {
       knobSave = null;
@@ -1164,9 +1311,323 @@ function showConvStatus(status) {
   else say('convNote', 'Convolution is on.', 'good');
 }
 
+// Tube: a measured 300B curve (tube.js). The note says what it adds: the 2nd
+// and 3rd harmonic of a full-level tone at the drive and mix set, and the odd
+// harmonics against the even ones, worked out from the same curve page.js uses.
+const TUBE_NAMES = { '300b': '300B', 845: '845', '6sn7': '6SN7', '12au7': '12AU7', tape: 'Tape', vinyl: 'Vinyl', custom: 'Custom' };
+// The curve for a model: from tube.js, or for Custom built from the five levels (harmonics.js).
+let customCurve = { key: '', points: null };
+function curveFor(name) {
+  if (name !== 'custom') return TUBE_CURVES[name];
+  const levels = parseHarmonics(settings.tubeCustom) || parseHarmonics(DEFAULTS.tubeCustom);
+  const phases = parsePhases(settings.tubePhase);
+  const key = levels.join(',') + '|' + phases.join(',');
+  if (customCurve.key !== key) customCurve = { key, points: harmonicsCurve(levels, TUBE_SPAN, phases) };
+  return customCurve.points;
+}
+// Custom adds up to 10 dB to each harmonic of the model it started from, in phase or flipped.
+const CUSTOM_RANGE_DB = 10;
+// A model's 2nd to 6th harmonic at a full swing: level in dB, and phase against
+// harmonics.js's signs (1 or -1), from its curve's Chebyshev coefficients. The
+// tubes don't all match those signs (a triode's 2nd comes out the other way up),
+// so Custom keeps the model's own phases: 0 on every bar is the model exactly.
+let baseModel = { name: '', levels: null, phases: null };
+function customModel() {
+  const name = TUBE_CURVES[settings.tubeBase] ? settings.tubeBase : DEFAULTS.tubeBase;
+  if (baseModel.name === name) return baseModel;
+  const points = TUBE_CURVES[name], last = points.length - 1, N = 2048;
+  const at = x => { const p = (x / TUBE_SPAN + 1) / 2 * last, i = Math.min(last - 1, Math.floor(p)); return points[i] + (points[i + 1] - points[i]) * (p - i); };
+  const co = [0, 0, 0, 0, 0, 0, 0];
+  for (let n = 0; n <= N; n++) { // integral over t of y(cos t) cos(k t), trapezoid rule
+    const t = Math.PI * n / N, y = at(Math.cos(t)) * (n === 0 || n === N ? 0.5 : 1);
+    for (let k = 1; k <= 6; k++) co[k] += y * Math.cos(k * t);
+  }
+  const levels = [], phases = [];
+  for (let k = 2; k <= 6; k++) {
+    levels.push(Math.round(20 * Math.log10(Math.max(Math.abs(co[k]), 1e-9) / co[1])));
+    phases.push(Math.sign(co[k]) === HARMONIC_SIGNS[k - 2] ? 1 : -1);
+  }
+  baseModel = { name, levels, phases };
+  return baseModel;
+}
+const customBase = () => customModel().levels;
+function tubeHarmonics(name = settings.tubeName, driveDb = Number(settings.tubeDrive), mixPct = Number(settings.tubeMix)) { // [H2..H6] in dB below the tone
+  const points = curveFor(name);
+  const mix = mixPct / 100;
+  const drive = Math.pow(10, driveDb / 20);
+  const last = points.length - 1;
+  const shape = x => { // as the WaveShaperNode does: linear between points, held past the ends
+    const at = Math.min(last, Math.max(0, (x / TUBE_SPAN + 1) / 2 * last));
+    const i = Math.min(last - 1, Math.floor(at));
+    const y = points[i] + (points[i + 1] - points[i]) * (at - i);
+    return mix * y + (1 - mix) * Math.min(TUBE_SPAN, Math.max(-TUBE_SPAN, x));
+  };
+  const N = 1024;
+  const bins = [];
+  for (let k = 1; k <= 6; k++) {
+    let re = 0, im = 0;
+    for (let n = 0; n < N; n++) {
+      const y = shape(drive * Math.sin(2 * Math.PI * n / N));
+      re += y * Math.cos(2 * Math.PI * k * n / N);
+      im += y * Math.sin(2 * Math.PI * k * n / N);
+    }
+    bins[k - 1] = Math.hypot(re, im);
+  }
+  return bins.slice(1).map(b => 20 * Math.log10(Math.max(b, 1e-12) / bins[0]));
+}
+// Bars for the 2nd to 6th harmonic at full level: even ones green (warm), odd
+// amber (edgier). They move with the model, drive and mix. For Custom they are
+// the user's own levels, before drive and mix, and drag up and down.
+const customBars = () => settings.tubeName === 'custom';
+function drawTubeGraph() {
+  const custom = customBars();
+  el('tubeGraph').classList.toggle('custom', custom);
+  if (custom) return drawCustomGraph();
+  const h = tubeHarmonics();
+  const TOP = 0, BOT = -110, X0 = 34, W = 260, Y0 = 8, H = 112;
+  const y = db => Y0 + (TOP - Math.max(BOT, Math.min(TOP, db))) / (TOP - BOT) * H;
+  let svg = '';
+  for (let db = -20; db >= BOT; db -= 30) {
+    svg += '<line class="grid" x1="' + X0 + '" x2="' + (X0 + W) + '" y1="' + y(db) + '" y2="' + y(db) + '"/>' +
+      '<text x="' + (X0 - 6) + '" y="' + (y(db) + 4) + '" text-anchor="end">' + String(db).replace('-', MINUS) + '</text>';
+  }
+  const slot = W / h.length;
+  h.forEach((db, i) => {
+    const x = X0 + i * slot + slot * 0.2, w = slot * 0.6, top = y(db);
+    svg += '<rect class="' + (i % 2 ? 'odd' : 'even') + '" x="' + x.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + w.toFixed(1) +
+      '" height="' + (y(BOT) - top).toFixed(1) + '" rx="3"/>' +
+      '<text class="val" x="' + (x + w / 2).toFixed(1) + '" y="' + (top - 4).toFixed(1) + '" text-anchor="middle">' +
+      (db <= BOT ? '' : MINUS + Math.round(-db)) + '</text>' +
+      '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (Y0 + H + 16) + '" text-anchor="middle">' + ['2nd', '3rd', '4th', '5th', '6th'][i] + '</text>';
+  });
+  el('tubeGraph').innerHTML = svg;
+}
+// Custom, signed: the centre line is the model it started from, as it is. A bar
+// up to +10 adds that many dB to the harmonic; a bar down to -10 adds as many dB
+// with the harmonic's phase flipped.
+const CG = { X0: 34, W: 246, Y0: 8, H: 112 };
+const customValues = () => { // -10..10 per bar: the sign is the phase, the size the dB added
+  const base = customBase();
+  const levels = parseHarmonics(settings.tubeCustom) || base;
+  const phases = parsePhases(settings.tubePhase);
+  const own = customModel().phases;
+  return levels.map((db, i) => phases[i] * own[i] * Math.max(0, Math.min(CUSTOM_RANGE_DB, db - base[i])));
+};
+function drawCustomGraph() {
+  const { X0, W, Y0, H } = CG;
+  const mid = Y0 + H / 2, half = H / 2;
+  const at = v => mid - v / CUSTOM_RANGE_DB * half;
+  let svg = '';
+  for (const [v, label] of [[10, '+10'], [5, '+5'], [0, '0'], [-5, MINUS + '5'], [-10, MINUS + '10']]) {
+    svg += '<line class="grid"' + (v === 0 ? ' style="stroke: var(--soft)"' : '') + ' x1="' + X0 + '" x2="' + (X0 + W) + '" y1="' + at(v) + '" y2="' + at(v) + '"/>' +
+      '<text x="' + (X0 - 6) + '" y="' + (at(v) + 4) + '" text-anchor="end">' + label + '</text>';
+  }
+  const side = (y, label) => '<text transform="translate(' + (X0 + W + 12) + ' ' + y + ') rotate(-90)" text-anchor="middle">' + label + '</text>';
+  svg += side(Y0 + H / 4, 'in phase') + side(Y0 + H * 3 / 4, 'flipped');
+  const values = customValues();
+  const slot = W / values.length;
+  values.forEach((v, i) => {
+    const x = X0 + i * slot + slot * 0.2, w = slot * 0.6;
+    const top = Math.min(at(v), mid), height = Math.max(1, Math.abs(at(v) - mid));
+    const trim = Math.round(v);
+    svg += '<rect class="' + (i % 2 ? 'odd' : 'even') + '" x="' + x.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + height.toFixed(1) + '" rx="3"/>' +
+      '<text class="val" x="' + (x + w / 2).toFixed(1) + '" y="' + (v >= 0 ? top - 4 : top + height + 12).toFixed(1) + '" text-anchor="middle">' +
+      (trim > 0 ? '+' : trim < 0 ? MINUS : '') + Math.abs(trim) + '</text>' +
+      '<text x="' + (X0 + i * slot + slot / 2).toFixed(1) + '" y="' + (Y0 + H + 22) + '" text-anchor="middle">' + ['2nd', '3rd', '4th', '5th', '6th'][i] + '</text>';
+  });
+  el('tubeGraph').innerHTML = svg;
+}
+// Drag a bar (or click above or below the centre) to set that harmonic.
+let barDrag = -1;
+let barSave = null;
+function dragBar(event) {
+  const { X0, W, Y0, H } = CG;
+  const box = el('tubeGraph').getBoundingClientRect();
+  const vx = (event.clientX - box.left) / box.width * 300, vy = (event.clientY - box.top) / box.height * 150;
+  if (barDrag < 0) barDrag = Math.max(0, Math.min(4, Math.floor((vx - X0) / (W / 5))));
+  const v = Math.round(Math.max(-1, Math.min(1, (Y0 + H / 2 - vy) / (H / 2))) * CUSTOM_RANGE_DB);
+  const base = customBase();
+  const levels = parseHarmonics(settings.tubeCustom) || base.slice();
+  const phases = parsePhases(settings.tubePhase);
+  phases[barDrag] = (v < 0 ? -1 : 1) * customModel().phases[barDrag]; // flipped against the model's own phase
+  levels[barDrag] = base[barDrag] + Math.abs(v);
+  const levelText = levels.join(','), phaseText = phases.join(',');
+  if (levelText === settings.tubeCustom && phaseText === settings.tubePhase) return;
+  settings.tubeCustom = levelText;
+  settings.tubePhase = phaseText;
+  drawTubeGraph();
+  if (barSave) return; // saved at most once a frame while dragging
+  barSave = requestAnimationFrame(() => { barSave = null; saveTone(); });
+}
+el('tubeGraph').addEventListener('pointerdown', event => {
+  if (!customBars()) return;
+  barDrag = -1;
+  el('tubeGraph').setPointerCapture(event.pointerId);
+  dragBar(event);
+});
+el('tubeGraph').addEventListener('pointermove', event => { if (barDrag >= 0) dragBar(event); });
+el('tubeGraph').addEventListener('pointerup', () => { barDrag = -1; });
+function showTubeStatus(status) {
+  if (!el('menu-tube').hidden) drawTubeGraph();
+  const on = !!TUBE_NAMES[settings.tube];
+  if (!on) say('tubeNote', '');
+  else if (settings.unity) say('tubeNote', 'Purist is on: harmonics are off.');
+  else if (status.padCan === false) say('tubeNote', 'This browser has no audio engine to do this with.');
+  else if (!status.padOn) say('tubeNote', 'Click the video once to start it. Browsers hold new audio processing until you touch the page.', 'bad');
+  else if (!status.tubeReady) say('tubeNote', status.padError && /tube/.test(status.padError) ? "Couldn't start the tube: " + status.padError : 'Getting the tube ready...');
+  else {
+    const h = tubeHarmonics();
+    const power = list => list.reduce((sum, db) => sum + Math.pow(10, db / 10), 0);
+    const oddDb = 10 * Math.log10(power([h[1], h[3]]) / power([h[0], h[2], h[4]]));
+    const dbText = db => { const r = Math.round(db); return (r < 0 ? MINUS : r > 0 ? '+' : '') + Math.abs(r) + ' dB'; };
+    const drive = Number(settings.tubeDrive);
+    say('tubeNote', 'At full level: 2nd harmonic ' + dbText(h[0]) + ', 3rd ' + dbText(h[1]) + ', odd vs even ' + dbText(oddDb) +
+      (drive ? '. Peaks above ' + MINUS + drive + ' dB swing the grid past 0 V.' : '.'), 'good');
+  }
+}
+
+/* ------------------------- the signal path's wire ------------------------- */
+
+// The wire runs from the first bubble on the path to the last, through the centre
+// of each (21 px down every card: see the bubble's CSS), in stretches that take the
+// colour of the bubble they leave. Stages hidden (Tone under Purist) drop out.
+// Redrawn whenever the path changes size and whenever a setting changes.
+const signalPath = document.querySelector('.path');
+function bubbleColour(stage) { // a CSS colour, or '' for a bubble that isn't lit
+  const purist = !!settings.unity;
+  if (stage.classList.contains('item')) return stage.classList.contains('on') ? 'var(--calm)' : '';
+  if (stage.dataset.group === 'attenuation') return purist || settings.trueVolume ? 'var(--live)' : 'var(--calm)';
+  return purist ? 'var(--live)' : 'var(--calm)'; // Source and Output are always lit: blue, or green under Purist
+}
+function drawWire() {
+  const top = signalPath.getBoundingClientRect().top;
+  // (Cards inside a folded section keep their size in Chrome, just unpainted: skip those too.)
+  const stages = Array.from(signalPath.querySelectorAll('.stage, .item'))
+    .filter(stage => stage.offsetParent && !stage.parentElement.closest('details:not([open])'));
+  const centres = stages.map(stage => stage.getBoundingClientRect().top - top + 21);
+  const wires = Array.from(signalPath.querySelectorAll(':scope > .wire'));
+  while (wires.length < stages.length - 1) {
+    const wire = document.createElement('i');
+    wire.className = 'wire';
+    signalPath.prepend(wire);
+    wires.push(wire);
+  }
+  // The signal's colour flows down the path: a lit stage sets it (blue processed,
+  // green untouched); a stage that is off passes it through, its button ringed in
+  // it but left hollow, so the wire keeps the colour of what is actually arriving.
+  let signal = '';
+  const after = stages.map(stage => {
+    const own = bubbleColour(stage);
+    stage.classList.toggle('lit', !!own);
+    stage.classList.toggle('through', !own && !!signal);
+    stage.style.setProperty('--lit', own || signal || 'var(--groove)');
+    if (own) signal = own;
+    return signal;
+  });
+  wires.forEach((wire, i) => {
+    const shown = i < stages.length - 1;
+    wire.hidden = !shown;
+    if (!shown) return;
+    const colour = after[i];
+    wire.style.top = centres[i] + 'px';
+    wire.style.height = (centres[i + 1] - centres[i]) + 'px';
+    wire.style.background = colour || '';
+    wire.style.color = colour || '';
+    wire.classList.toggle('lit', !!colour);
+  });
+}
+if (typeof ResizeObserver === 'function') new ResizeObserver(drawWire).observe(signalPath);
+
+/* ------------------------- tone: the effect switches ------------------------- */
+
+// Each effect has a switch on its left; switched on, its settings open under it.
+// Switched off, an effect keeps its settings (tubeName, feedName, beefHz) for next time.
+const tubePick = el('tubeName');
+const ITEMS = {
+  beef: { on: () => !!beefHz(settings.beef), sub: () => beefName(settings.beef), menu: 'beefBox' },
+  tube: { on: () => !!TUBE_NAMES[settings.tube], menu: 'menu-tube',
+    sub: () => TUBE_NAMES[settings.tubeName] + (Number(settings.tubeDrive) ? ' · drive +' + settings.tubeDrive + ' dB' : '') },
+  feed: { on: () => !!FEED_NAMES[settings.crossfeed], sub: () => settings.feedName, menu: 'menu-feed' }
+};
+function showItems() {
+  for (const [key, item] of Object.entries(ITEMS)) {
+    const on = item.on();
+    document.querySelector('[data-item="' + key + '"]').setAttribute('aria-checked', String(on));
+    el('item-' + key).classList.toggle('on', on); // its bubble on the path glows
+    el('sub-' + key).textContent = on ? item.sub() : '';
+    el(item.menu).hidden = !cardOpen(key, on);
+  }
+  if (!el('menu-tube').hidden) drawTubeGraph();
+  el('menu-conv').hidden = !cardOpen('conv', !!settings.convOn);
+  el('item-conv').classList.toggle('on', !!settings.convOn);
+  el('sub-conv').textContent = settings.convOn ? settings.irName : '';
+  // Tone lists its effects in sound path order (set in Customize). Convolution
+  // lives in Customize until it is switched on, then takes its place in Tone.
+  el('convAway').hidden = !settings.convOn;
+  // Moved only when out of place: moving a card closes a dropdown open in it.
+  if (!settings.convOn && el('item-conv').parentNode !== el('convHome')) el('convHome').append(el('item-conv'));
+  const tone = el('toneItems');
+  const want = orderList().map(stage => el('item-' + stage)).filter(item => item && (item.id !== 'item-conv' || settings.convOn));
+  const have = [...tone.children].filter(child => child.classList.contains('item'));
+  if (want.some((item, i) => have[i] !== item)) for (const item of want) tone.append(item);
+  drawWire();
+  if (tubePick.value !== settings.tubeName) tubePick.value = settings.tubeName;
+}
+// A card opens when its effect is switched on and closes when it is switched off;
+// in between, clicking its name folds or unfolds it without touching the effect.
+// Only the round button switches the effect (or the keyboard, on the focused row).
+const cardOpen = (key, on) => (key in layout.folded ? !layout.folded[key] : on);
+document.addEventListener('click', event => {
+  const row = event.target.closest('.path .switch.lead');
+  if (!row || event.target.closest('.bubble') || event.detail === 0) return; // the button, or a key press: on/off as usual
+  event.stopImmediatePropagation();
+  event.preventDefault();
+  const key = row.dataset.item || 'conv';
+  layout.folded[key] = !el(key === 'conv' ? 'menu-conv' : ITEMS[key].menu).hidden;
+  saveLayout();
+  showItems();
+}, true);
+async function saveTone() {
+  showItems();
+  try { await api.storage.local.set(settings); } catch (_) { /* keep going */ }
+  render(await ask({ type: 'yta-apply', settings }));
+}
+async function switchItem(key) {
+  const on = !ITEMS[key].on();
+  // Switching on opens the card; switching off leaves it as it is, so it never folds under the click.
+  if (on) delete layout.folded[key];
+  else if (!el(ITEMS[key].menu).hidden) layout.folded[key] = false;
+  if (key === 'beef') {
+    if (on) setBeef(Number(settings.beefHz) || 20, beefDb(), true); // also switches Purist off, as any B-Mode change does
+    else { settings.beef = 'off'; drawBeef(); saveBeef(); }
+  } else if (key === 'tube') {
+    settings.tube = on ? settings.tubeName : 'off';
+    saveTone();
+  } else if (key === 'feed') {
+    settings.crossfeed = on ? settings.feedName : 'off';
+    saveTone();
+  }
+  showItems();
+}
+for (const button of document.querySelectorAll('[data-item]')) {
+  button.addEventListener('click', () => switchItem(button.dataset.item));
+}
+tubePick.addEventListener('change', () => {
+  // Custom starts from the model before it, as that model sounds at a full swing.
+  if (tubePick.value === 'custom' && settings.tubeName !== 'custom') {
+    settings.tubeBase = settings.tubeName;
+    settings.tubeCustom = customBase().join(',');
+    settings.tubePhase = customModel().phases.join(',');
+  }
+  settings.tubeName = tubePick.value;
+  if (TUBE_NAMES[settings.tube]) settings.tube = settings.tubeName;
+  drawTubeGraph();
+  saveTone();
+});
+
 // Sound path: the order BAE's effects run in, any the user likes. Clip guard
 // anywhere but last is allowed, with a warning: what follows it can clip.
-const STAGE_NAMES = { beef: 'B-Mode', feed: 'Crossfeed', conv: 'Convolution', pad: 'Padded bits', guard: 'Clip guard' };
+const STAGE_NAMES = { beef: 'B-Mode', tube: 'Harmonics', feed: 'Crossfeed', conv: 'Convolution', pad: 'Gain', guard: 'Clip guard' };
 const STAGES = Object.keys(STAGE_NAMES);
 const orderList = () => {
   const list = String(settings.order).split(',');
@@ -1219,7 +1680,7 @@ function showOrder() {
 el('orderReset').addEventListener('click', () => saveOrder(STAGES.slice()));
 
 // The response is picked in ir.html; keep this popup's copy of its name (and
-// the switch it turns on) current, so a save from here doesn't undo it.
+// the switch, which Remove turns off) current, so a save from here doesn't undo it.
 api.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local' || !(changes.irName || changes.irInfo)) return;
   for (const key of ['irName', 'irInfo', 'convOn']) if (changes[key]) settings[key] = changes[key].newValue === undefined ? DEFAULTS[key] : changes[key].newValue;
@@ -1254,6 +1715,12 @@ async function siteAllowed(tab) {
   } catch (_) { /* no tab */ }
   if (!(await siteAllowed(tab))) return;
   try { Object.assign(settings, await api.storage.local.get({ ...DEFAULTS, bypassFull: false })); } catch (_) { /* defaults */ }
+  if (!TUBE_NAMES[settings.tube]) settings.tube = 'off'; // 4.1 test builds had two 300B choices
+  if (TUBE_NAMES[settings.tube]) settings.tubeName = settings.tube;
+  if (!TUBE_NAMES[settings.tubeName]) settings.tubeName = DEFAULTS.tubeName;
+  if (!(Number(settings.tubeDrive) <= 5)) settings.tubeDrive = '5'; // Drive used to go to +24 dB
+  if (FEED_NAMES[settings.crossfeed]) settings.feedName = settings.crossfeed;
+  if (!FEED_NAMES[settings.feedName]) settings.feedName = DEFAULTS.feedName;
   // The same one-time 3.6 change bridge.js makes: Bypass attenuation now plays at
   // full level, so it starts off for anyone who had the old, slider-following one on.
   if (!settings.bypassFull) {

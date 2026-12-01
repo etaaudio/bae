@@ -1,0 +1,88 @@
+<!doctype html>
+<!-- Checks the Tube stage's curves in the browser's own WaveShaperNode (4x oversampled).
+     Open this file in Chrome; it prints PASS or FAIL. -->
+<meta charset="utf-8">
+<title>Tube check</title>
+<pre id="out">running...</pre>
+<script src="../tube.js"></script>
+<script src="../harmonics.js"></script>
+<script>
+const RATE = 48000;
+// 1 s of a 1 kHz sine at `dbfs` through gain(drive / span) -> curve -> gain(1/drive), as page.js does: level change and H2, H3 in dBc.
+async function harmonics(name, dbfs, driveDb) {
+  const ctx = new OfflineAudioContext(1, RATE, RATE);
+  const osc = ctx.createOscillator();
+  osc.frequency.value = 1000;
+  const level = ctx.createGain(); level.gain.value = Math.pow(10, dbfs / 20);
+  const drive = ctx.createGain(); drive.gain.value = Math.pow(10, driveDb / 20) / TUBE_SPAN;
+  const shaper = ctx.createWaveShaper(); shaper.curve = new Float32Array(TUBE_CURVES[name]); shaper.oversample = '4x';
+  const makeup = ctx.createGain(); makeup.gain.value = Math.pow(10, -driveDb / 20);
+  osc.connect(level).connect(drive).connect(shaper).connect(makeup).connect(ctx.destination);
+  osc.start();
+  const x = (await ctx.startRendering()).getChannelData(0).subarray(RATE / 4); // skip the start
+  const bin = k => { // one DFT bin at k kHz, over whole cycles
+    const n = Math.floor(x.length / 48) * 48;
+    let re = 0, im = 0;
+    for (let i = 0; i < n; i++) { const p = 2 * Math.PI * 1000 * k * i / RATE; re += x[i] * Math.cos(p); im -= x[i] * Math.sin(p); }
+    return Math.hypot(re, im) * 2 / n;
+  };
+  const h1 = bin(1);
+  return { level: 20 * Math.log10(h1) - dbfs, h: [2, 3].map(k => 20 * Math.log10(bin(k) / h1)) };
+}
+// Where an impulse comes out of the 4x shaper: the delay the dry path must match.
+async function latency() {
+  const ctx = new OfflineAudioContext(1, 256, RATE);
+  const b = ctx.createBuffer(1, 256, RATE); b.getChannelData(0)[0] = 0.5;
+  const src = ctx.createBufferSource(); src.buffer = b;
+  const shaper = ctx.createWaveShaper(); shaper.curve = new Float32Array(TUBE_CURVES['300b']); shaper.oversample = '4x';
+  src.connect(shaper).connect(ctx.destination); src.start();
+  const y = (await ctx.startRendering()).getChannelData(0);
+  let peak = 0;
+  for (let i = 1; i < y.length; i++) if (Math.abs(y[i]) > Math.abs(y[peak])) peak = i;
+  return peak;
+}
+(async () => {
+  const lines = [], fails = [];
+  const check = (what, got, want, tol) => {
+    const ok = Math.abs(got - want) <= tol;
+    lines.push((ok ? 'ok   ' : 'FAIL ') + what + ': ' + got.toFixed(1) + ' (want ' + want + ' ±' + tol + ')');
+    if (!ok) fails.push(what);
+  };
+  // The certificate figures the curve was built to (see tube.js): full level is grid to 0 V.
+  let r = await harmonics('300b', 0, 0);
+  check('300b 0 dBFS H2', r.h[0], -39.8, 1); check('300b 0 dBFS H3', r.h[1], -57.6, 1.5);
+  const atFull = r.h[1] - r.h[0];
+  r = await harmonics('300b', -6, 0);
+  check('300b -6 dBFS H2', r.h[0], -46, 1.5); check('300b -6 dBFS H3', r.h[1], -71, 2);
+  check('300b -6 dBFS level change', r.level, 0, 0.3);
+  // Drive: +6 dB into the curve with 6 dB taken back after is the 0 dBFS figure at -6 dBFS, same level.
+  r = await harmonics('300b', -6, 6);
+  check('300b -6 dBFS, drive +6, H2', r.h[0], -39.8, 1); check('300b -6 dBFS, drive +6, level change', r.level, 0, 0.5);
+  // Past grid 0 V the odd harmonics take over: at drive +6 a full-level tone swings the grid
+  // to twice its bias, and the 3rd climbs past the 2nd (set by the modelled shoulders in tube.js).
+  r = await harmonics('300b', 0, 6);
+  check('300b 0 dBFS, drive +6, 3rd gains on 2nd (dB)', (r.h[1] - r.h[0]) - atFull, 36, 3);
+  // Datasheet tubes: the 845 gives its sheet's 5% 2nd harmonic (-26 dB) with the grid swung to 0 V;
+  // the preamp triodes what bae_tubes.py printed. Quiet passages keep their level.
+  for (const [name, h2] of [['845', -26], ['6sn7', -28.2], ['12au7', -29.5]]) {
+    r = await harmonics(name, 0, 0);
+    check(name + ' 0 dBFS H2', r.h[0], h2, 1);
+    r = await harmonics(name, -12, 0);
+    check(name + ' -12 dBFS level change', r.level, 0, 0.3);
+  }
+  // Tape leads with the 3rd, Vinyl with the 2nd, at the levels bae_tubes.py set.
+  r = await harmonics('tape', 0, 0);
+  check('tape 0 dBFS H3', r.h[1], -30, 1); check('tape 0 dBFS H2', r.h[0], -50, 1.5);
+  r = await harmonics('vinyl', 0, 0);
+  check('vinyl 0 dBFS H2', r.h[0], -32, 1); check('vinyl 0 dBFS H3', r.h[1], -46, 1.5);
+  // Custom: the levels asked for come out at full level (H2, H3 checked here).
+  TUBE_CURVES.custom = harmonicsCurve([-30, -45, -60, -70, -80], TUBE_SPAN);
+  r = await harmonics('custom', 0, 0);
+  check('custom 0 dBFS H2', r.h[0], -30, 1.5); check('custom 0 dBFS H3', r.h[1], -45, 1.5);
+  r = await harmonics('custom', -12, 0);
+  check('custom -12 dBFS level change', r.level, 0, 0.3);
+  lines.push('4x shaper delay: ' + await latency() + ' samples');
+  document.getElementById('out').textContent = lines.join('\n') + '\n\n' + (fails.length ? 'FAIL' : 'PASS');
+  document.title = fails.length ? 'FAIL' : 'PASS';
+})();
+</script>

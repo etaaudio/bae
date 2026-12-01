@@ -37,8 +37,9 @@
     trueVolume: false, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
     speed: 1, pitchCorrection: true, unity: false, unityAt: 0, crossfeed: 'off', beef: 'off', beefDb: '12', guardMode: 'limiter', audioPath: 'tap',
     outputId: '', outputLabel: '',
-    feedDb: '6', feedHz: '700', feedUs: '280', order: 'beef,feed,conv,pad,guard',
-    convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true
+    feedDb: '6', feedHz: '700', feedUs: '280', feedRes: '6', feedSrc: '0', order: 'beef,tube,feed,conv,pad,guard',
+    convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
+    tube: 'off', tubeDrive: '0', tubeMix: '100', tubeCustom: '-40,-58,-73,-86,-98', tubePhase: '1,1,1,1,1'
   };
   // setting -> attribute / localStorage name read by page.js
   const NAMES = {
@@ -73,11 +74,16 @@
   const CHOICES = [
     ['audioCodec', 'yta-audio', /^[a-z0-9.-]{1,16}$/], // any codec family id
     ['videoCodec', 'yta-video', /^[a-z0-9.-]{1,16}$/],
-    ['crossfeed', 'yta-xfeed', ['light', 'medium', 'strong', 'custom']],
+    ['crossfeed', 'yta-xfeed', ['light', 'medium', 'strong', 'custom', 'mono', 'resistor']],
     ['feedDb', 'yta-feeddb', /^\d{1,2}(\.5)?$/], // page.js keeps these to their ranges
     ['feedHz', 'yta-feedhz', /^\d{3,4}$/],
     ['feedUs', 'yta-feedus', /^\d{3}$/],
-    ['order', 'yta-order', /^[a-z]{3,5}(,[a-z]{3,5}){4}$/],
+    ['feedRes', 'yta-feedres', /^\d$/],
+    ['feedSrc', 'yta-feedsrc', /^-?\d$/],
+    ['order', 'yta-order', /^[a-z]{3,5}(,[a-z]{3,5}){5}$/],
+    ['tube', 'yta-tube', [...Object.keys(TUBE_CURVES), 'custom']],
+    ['tubeDrive', 'yta-tubedrive', /^\d{1,2}(\.5)?$/], // page.js keeps these to their ranges
+    ['tubeMix', 'yta-tubemix', /^\d{1,3}$/],
     ['convMix', 'yta-convmix', /^\d{1,3}$/],
     ['convTrim', 'yta-convtrim', /^-?\d{1,2}(\.5)?$/],
     ['convDelay', 'yta-convdelay', /^\d{1,2}$/],
@@ -90,9 +96,24 @@
   ];
   const SWITCHES = Object.entries(NAMES);
 
+  // Purist plays only through Tap: the other paths decode or capture the sound
+  // themselves. page.js reads the path once, at load, so a page already on
+  // another path is reloaded (when it is in view) to switch.
+  let loadedPath = '';
+  const reloadForTap = () => {
+    if (document.visibilityState === 'visible') location.reload();
+    else document.addEventListener('visibilitychange', reloadForTap, { once: true });
+  };
   const push = all => {
     const site = (all.codecs && all.codecs[HOST]) || {};
     const settings = { ...all, audioCodec: site.audioCodec, videoCodec: site.videoCodec };
+    if (settings.unity && settings.audioPath !== 'tap') {
+      settings.audioPath = 'tap';
+      Promise.resolve(api.storage.local.set({ audioPath: 'tap' })).catch(() => {});
+    }
+    const path = ['capture', 'rebuild'].includes(settings.audioPath) ? settings.audioPath : 'tap';
+    if (!loadedPath) loadedPath = path;
+    else if (settings.unity && loadedPath !== 'tap' && isTop) { loadedPath = 'tap'; reloadForTap(); }
     for (const [key, name] of SWITCHES) publish(name, settings[key] ? '1' : '0');
     const speed = parseFloat(settings.speed);
     publish('yta-speed', String(Number.isFinite(speed) && speed >= 0.25 && speed <= 4 ? speed : 1));
@@ -102,6 +123,7 @@
     }
     publish('yta-output', typeof settings.outputId === 'string' ? settings.outputId : '');
     publish('yta-unity-at', String(Number(settings.unityAt) || 0));
+    sendCustom(settings.tubeCustom + '|' + settings.tubePhase);
     document.dispatchEvent(new Event('yta-settings'));
   };
 
@@ -212,6 +234,23 @@
   document.addEventListener('yta-ir-query', loadIr);
   loadIr();
 
+  // The Tube stage's curves (tube.js, loaded just before this file), for page.js.
+  const sendCurves = () => document.dispatchEvent(new CustomEvent('yta-tube-curves', { detail: JSON.stringify({ span: TUBE_SPAN, curves: TUBE_CURVES }) }));
+  document.addEventListener('yta-tube-query', sendCurves);
+  sendCurves();
+  // Custom: built here from the five harmonic levels (harmonics.js), sent when they change.
+  let customSent = '';
+  function sendCustom(text, again) { // text: "levels|phases"
+    const [levelText, phaseText] = String(text).split('|');
+    const levels = parseHarmonics(levelText) || parseHarmonics(DEFAULTS.tubeCustom);
+    const phases = parsePhases(phaseText);
+    const key = levels.join(',') + '|' + phases.join(',');
+    if (key === customSent && !again) return;
+    customSent = key;
+    document.dispatchEvent(new CustomEvent('yta-tube-custom', { detail: JSON.stringify(harmonicsCurve(levels, TUBE_SPAN, phases)) }));
+  }
+  document.addEventListener('yta-tube-query', () => sendCustom(customSent || DEFAULTS.tubeCustom, true));
+
   // page.js asks for the start of a Bandcamp file it can't read itself
   // (Safari); the background script fetches it. Only bcbits.com, checked there too.
   document.addEventListener('yta-head', event => {
@@ -250,7 +289,7 @@
     if (message.type === 'yta-pad') {
       // Experimental gain above 0 dB. Deliberately not saved anywhere: it
       // lives on this page only and is gone when the page reloads.
-      const db = Math.min(20, Math.max(0, Number(message.db) || 0));
+      const db = Math.round(Math.min(20, Math.max(-20, Number(message.db) || 0)) * 10) / 10;
       const html = document.documentElement;
       if (html) html.setAttribute('data-yta-pad', String(db));
       document.dispatchEvent(new Event('yta-settings'));
