@@ -380,7 +380,23 @@
     return fetch(url, { headers: { Range: range || 'bytes=0-65535' } }).then(r => {
       if (!r.ok) return;
       return r.arrayBuffer().then(data => then(data, r));
-    }).catch(() => { /* refused: say what is known without it */ });
+    }).catch(() => (BCBITS.test(url) ? readViaExtension(url, then) : null)); // otherwise refused: say what is known without it
+  }
+  // Safari can't add the CORS header (cors.json), so the page can't read a
+  // Bandcamp file's header. The extension can, with bcbits.com allowed: the
+  // bridge asks the background script for the first 64 KB.
+  const BCBITS = /^https:\/\/[^/]+\.bcbits\.com\//;
+  function readViaExtension(url, then) {
+    const id = 'yta-head-' + Math.random().toString(36).slice(2);
+    document.addEventListener(id, event => {
+      try {
+        const reply = JSON.parse(event.detail);
+        if (!reply || !reply.b64) return;
+        const data = Uint8Array.from(atob(reply.b64), c => c.charCodeAt(0)).buffer;
+        then(data, { headers: { get: name => (/content-range/i.test(name) ? reply.range : null) } });
+      } catch (_) { /* nothing readable */ }
+    }, { once: true });
+    document.dispatchEvent(new CustomEvent('yta-head', { detail: JSON.stringify({ id, url }) }));
   }
 
   // HLS (a .m3u8 playlist, which Safari plays itself). The playlist lists each
@@ -438,7 +454,7 @@
     if (files.has(src)) return files.get(src);
     if (files.size > 50) files.clear();
     const ext = /\.([a-z0-9]{2,4})(?:[?#]|$)/i.exec(src.split('?')[0]);
-    const info = { id: (ext && EXT[ext[1].toLowerCase()]) || '', rate: 0, bits: 0, total: 0 };
+    const info = { id: (ext && EXT[ext[1].toLowerCase()]) || (/\/mp3-\d+\//.test(src) ? 'mp3' : ''), rate: 0, bits: 0, total: 0 }; // Bandcamp: /stream/…/mp3-128/…
     files.set(src, info);
     readUrl(src, '', info, (data, r) => {
       if (readFormat(data, info)) {
@@ -866,6 +882,35 @@
     applySpeed(media, false);
     route(media);
     if (patchable && managing()) takeOver(media);
+  }
+
+  // Bandcamp streams from bcbits.com, which doesn't allow cross-origin reads,
+  // so the audio engine would hear only silence. cors.json adds the header
+  // (once the user allows Bandcamp, which asks for bcbits.com too), and the
+  // element is asked to load cross-origin. Where that load fails (permission
+  // declined, or Safari, which can't change response headers) it loads again
+  // the ordinary way, and this tab stops asking: playing beats effects.
+  // Bandcamp retries a failed load with a fresh URL, so the reload uses
+  // whatever src is current, not the one that failed.
+  const srcProp = Object.getOwnPropertyDescriptor(mediaProto, 'src');
+  let corsBroken = false;
+  try { corsBroken = sessionStorage.getItem('bae-nocors') === '1'; } catch (_) { /* storage off */ }
+  if (srcProp && srcProp.set && srcProp.configurable) {
+    Object.defineProperty(mediaProto, 'src', { ...srcProp, set(value) {
+      if (!corsBroken && this.crossOrigin === null && /^https:\/\/[^/]+\.bcbits\.com\//.test(String(value))) {
+        this.crossOrigin = 'anonymous';
+        this.addEventListener('error', () => {
+          if (this.crossOrigin !== 'anonymous') return;
+          corsBroken = true;
+          try { sessionStorage.setItem('bae-nocors', '1'); } catch (_) { /* storage off */ }
+          const current = srcProp.get.call(this);
+          this.removeAttribute('crossorigin');
+          srcProp.set.call(this, current);
+          this.play().catch(() => {});
+        }, { once: true });
+      }
+      srcProp.set.call(this, value);
+    } });
   }
 
   wrap(mediaProto, 'play', original => function () {

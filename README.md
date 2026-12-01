@@ -34,7 +34,7 @@ One folder runs in Safari, Chrome and Firefox.
 
 The toolbar icon turns green while Purist is on, and blue while bypass or an effect is
 changing the sound. BAE runs on YouTube and Spotify from install; on any other site, press
-"Turn on for this site" in the popup. With [Lyte](https://github.com/etaaudio/bae-lyte) installed too,
+"Turn on for this site" in the popup (on Bandcamp that also asks for bcbits.com, where its audio streams from). With [Lyte](https://github.com/etaaudio/bae-lyte) installed too,
 Purist is shared (switch it in either one and both follow), and codec picks combine per site:
 whichever extension picked a codec applies, and where both did, Lyte's wins.
 
