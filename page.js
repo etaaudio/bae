@@ -1755,7 +1755,11 @@
   }
 
   // keepBuffered: start
-  const SLACK_S = 0.1;
+  // ponytail: a wide margin, not a tight one. Frames are dropped only when they are this far from
+  // anything the player holds, so a small mismatch between frame times and buffered (AAC priming,
+  // Safari's rounding) can never cut audio near the playhead. Costs ~1 MB of extra audio per range
+  // edge at 128 kbps; tighten only if Safari measurements show buffered matches frame times.
+  const SLACK_S = 30;
   // Drops, in place, the frames ({ t, d } in seconds, in order of t) that overlap no range, each
   // widened by SLACK_S; returns how many. No ranges: drops nothing.
   function keepBuffered(frames, ranges) {
@@ -1960,7 +1964,7 @@
 
   /* rebuild: decoding and playing in step with the picture */
 
-  const AHEAD_S = 6;        // decoded beyond the playhead
+  const AHEAD_S = 12;       // decoded beyond the playhead (5.0: 6)
   const CHUNK_S = 1;        // queued chunk length
   const FIRST_CHUNK_S = 0.3; // shorter after a jump, to start sooner
   const DRIFT_S = 0.08;     // re-align beyond this drift
@@ -1987,14 +1991,32 @@
     return rb.out;
   }
 
+  // Stops the scheduled sound. Each run plays through its own fade gain: stopping fades it out over
+  // RB_FADE_S first, because a hard stop mid-wave clicks (seeks, pauses, re-aligns, a new MediaSource).
+  const RB_FADE_S = 0.015;
   function stopNodes(rb) {
+    const fade = rb.fade;
+    rb.fade = null;
+    rb.anchor = null;
+    const now = engine.currentTime;
+    const end = now + RB_FADE_S;
+    let faded = false;
+    if (fade) {
+      try {
+        fade.gain.cancelScheduledValues(now);
+        fade.gain.setValueAtTime(fade.gain.value, now);
+        fade.gain.linearRampToValueAtTime(0, end);
+        faded = true;
+      } catch (_) { /* no automation: stops at once, as before */ }
+    }
     for (const chunk of rb.ready) {
       if (!chunk.node) continue;
-      try { chunk.node.stop(); } catch (_) { /* already finished */ }
-      try { chunk.node.disconnect(); } catch (_) { /* already apart */ }
+      const node = chunk.node;
       chunk.node = null;
+      node.onended = () => { try { node.disconnect(); } catch (_) { /* already apart */ } };
+      try { node.stop(faded ? end : 0); } catch (_) { try { node.disconnect(); } catch (__) { /* already apart */ } }
     }
-    rb.anchor = null;
+    if (fade) setTimeout(() => { try { fade.disconnect(); } catch (_) { /* already apart */ } }, RB_FADE_S * 1000 + 100);
   }
 
   function restart(rb) {
@@ -2227,7 +2249,7 @@
     const node = engine.createBufferSource();
     node.buffer = chunk.buffer;
     node.playbackRate.value = readout;
-    node.connect(rb.out);
+    node.connect(rb.fade || rb.out);
     node.start(when, offset);
     chunk.node = node;
   }
@@ -2341,6 +2363,13 @@
         // Silence the element only now, so there is no gap.
         takeSound(media, rb.out);
         rb.anchor = { ctx: engine.currentTime, media: now, rate };
+        // A fresh fade gain per run, rising from silence over RB_FADE_S so the start doesn't click either.
+        rb.fade = engine.createGain();
+        rb.fade.connect(rb.out);
+        try {
+          rb.fade.gain.setValueAtTime(0, engine.currentTime);
+          rb.fade.gain.linearRampToValueAtTime(1, engine.currentTime + RB_FADE_S);
+        } catch (_) { rb.fade.gain.value = 1; }
         rb.off = 0;
         rb.drift = 0;
       }
