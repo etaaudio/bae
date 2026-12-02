@@ -22,6 +22,10 @@ if xcrun --find safari-web-extension-converter >/dev/null 2>&1; then
   pack safari '. + {web_accessible_resources: [{resources: ["page.js"], matches: ["http://*/*", "https://*/*"]}]}'
   xcrun safari-web-extension-converter "dist/bae-$V-safari" --project-location dist/xcode \
     --app-name BAE --bundle-identifier com.etaaudio.BAE --macos-only --no-open --no-prompt --force
+  # The App Store shows the app's version and requires a category; the converter sets 1.0 and none.
+  sed -i '' -e "s/\"MARKETING_VERSION\": \"1.0\"/\"MARKETING_VERSION\": \"$V\"/" \
+    -e 's/"INFOPLIST_KEY_NSPrincipalClass": "NSApplication",/& "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.utilities",/' \
+    dist/xcode/*/*.xcodeproj/project.*proj
   xcodebuild -quiet -project dist/xcode/BAE/BAE.xcodeproj -scheme BAE -configuration Release \
     -derivedDataPath dist/derived CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= build
   app=dist/derived/Build/Products/Release/BAE.app
