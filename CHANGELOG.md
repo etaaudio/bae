@@ -6,31 +6,28 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
 
 ## 5.1 (2026-12-02)
 
-Lower memory use on Safari's Rebuild path (YouTube in Safari with an effect on).
+Uses far less memory in Safari when an effect is on during long YouTube listening.
+
+| Memory BAE holds for playback with an effect on | 5.0 | 5.1 |
+|---|---|---|
+| During a 1-hour video | up to about 100 MB, and growing | under 5 MB |
+| After 3 more videos | about 150 MB, and growing | under 1 MB |
+
+Measured with a 60-minute YouTube-quality stream in BAE's own test (`test/store-bench.js`), which
+runs the same code Safari uses outside a browser.
 
 ### Changed
-- **BAE keeps only the audio the player still holds.** In 5.0 the Rebuild path kept every audio
-  frame it read, for as long as the tab was open, and kept every earlier video's audio after
-  autoplay. 5.1 drops frames once the player's buffer no longer holds them, and frees a video's
-  audio when the player moves on.
-
-  | Audio held by BAE (60-minute 128 kbps video, then 3 autoplayed videos) | 5.0 | 5.1 |
-  |---|---|---|
-  | After 10 minutes | 10.6 MB | 1.8 MB |
-  | After 30 minutes | 28.9 MB | 1.9 MB |
-  | After 60 minutes | 54.9 MB | 0.5 MB |
-  | After the 3 autoplayed videos | 82.0 MB | 0 MB |
-  | Page memory after the 3 autoplayed videos | 147.7 MB | 0.3 MB |
-
-  Measured with `test/store-bench.js`, which runs the Rebuild path's real code against a stand-in
-  player and a real 60-minute AAC stream, outside a browser; no playback gaps in either version.
-  `docs/PERFORMANCE.md` is the procedure for measuring it in Safari.
-- **Path statistics.** "Frames read" is now "Frames held", with its length in seconds, and a new
-  "Player holds" row below it shows the seconds and ranges the player has buffered.
-- **Fewer timers.** The on-video readout's 1-second refresh starts only where there is a video or
-  audio element, so frames with none (such as YouTube's live chat) run no timer.
-- **Peak guard is in Output.** It moved from Customize to the Output section, beside the output
-  device, since it sets how loud the signal leaving BAE can get. Same setting, same choices.
+- **Less memory over long listening.** BAE now keeps only the audio the player still holds, plus
+  30 seconds either side, and lets go of each video's audio when the next one starts.
+- **Bigger playback buffer.** BAE decodes 12 seconds ahead (was 6), with no extra delay before
+  playback starts.
+- **No more clicks when the sound restarts.** Seeking, pausing, changing quality in YouTube's
+  settings or an ad starting used to cut the sound off mid-wave, which could squeak or click. It now
+  fades out and back in over 15 ms.
+- **Path statistics.** "Frames read" is now "Frames held", with a new "Player holds" row below it.
+- **Fewer timers.** The on-video readout only runs where there is a video or audio playing.
+- **Peak guard is in Output.** It moved from Customize to sit beside the output device. Same
+  setting, same choices.
 
 ## 5.0 (2026-12-01)
 

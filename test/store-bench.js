@@ -25,7 +25,7 @@ if (!pagePath || typeof global.gc !== 'function') {
   process.exit(2);
 }
 const VIDEOS = 4, FIRST_MIN = 60, LATER_MIN = 10;
-const AHEAD = 90, BEHIND = 30, NEED = 6; // player: 90 s ahead, removes > 30 s behind; decoder needs 6 s
+const AHEAD = 90, BEHIND = 30, NEED = 12; // player: 90 s ahead, removes > 30 s behind; decoder reads 12 s ahead
 
 // ---- the stream ----
 const streamPath = streamArg || path.join(os.tmpdir(), 'bae-store-bench-60min.mp4');
@@ -115,7 +115,7 @@ async function run(managed) {
   }
   const fakeURL = { createObjectURL: () => 'blob:' + Math.random() };
   const api = new Function('window', 'URL', 'audioPath', 'noteError',
-    code + '\nreturn { storesIn, sourceAt, newest: () => newestStore };')(
+    code + '\nreturn { storesIn, sourceAt, newest: () => newestStore, slack: typeof SLACK_S === "number" ? SLACK_S : 0 };')(
     { MediaSource: FakeMediaSource, SourceBuffer: FakeSourceBuffer, URL: fakeURL }, fakeURL, 'rebuild', () => {});
 
   const sources = []; // weak, so only page.js's own references keep a MediaSource alive
@@ -154,7 +154,7 @@ async function run(managed) {
         const heldS = store.frames.reduce((n, f) => n + f.d, 0);
         const bufS = sb.ranges.reduce((n, [a, b]) => n + b - a, 0);
         maxExcess = Math.max(maxExcess, heldS - bufS);
-        if (heldS - bufS > 0.25 * Math.max(1, sb.ranges.length)) misses++;
+        if (heldS - bufS > (2 * api.slack + 0.05) * Math.max(1, sb.ranges.length)) misses++; // the Goals tolerance
         for (let t = now; t < now + NEED; t += 0.5) {
           const fr = store.frames;
           let lo = 0, hi = fr.length;

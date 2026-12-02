@@ -105,8 +105,9 @@ Then install it from `../bae-v5.0` as described below.
 These come from the design's Goals and Verification Plan.
 
 - **Frames held vs Player holds:** at every reading, "Frames held" exceeds
-  "Player holds" by no more than 0.25 s × the number of ranges shown. (With
-  `SLACK_S = 0.2`, used by fallback candidates, it is 0.45 s per range.)
+  "Player holds" by no more than (2 × `SLACK_S` + 0.05) s × the number of ranges
+  shown: 60.05 s per range with `SLACK_S = 30`, BAE keeps a 30-second margin either
+  side of what the player holds.
 - **Heap:** the rebuild run minus the control run, at 60 minutes, is within
   10 MB of the same figure at 10 minutes.
 - **Leak check:** after each autoplay, the `Uint8Array` count minus the

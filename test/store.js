@@ -11,7 +11,8 @@ eval(block + `
 const assert = require('assert');
 const D = 0.02; // one frame
 const frames = (...starts) => starts.map(t => ({ t, d: D, data: null }));
-const times = list => list.map(f => Math.round(f.t * 1000) / 1000);
+const round = t => Math.round(t * 1000) / 1000;
+const times = list => list.map(f => round(f.t));
 const check = (list, ranges, kept) => {
   const before = list.length;
   const same = list;
@@ -21,21 +22,22 @@ const check = (list, ranges, kept) => {
   assert.strictEqual(removed, before - list.length, 'returns how many were removed');
 };
 
+const S = SLACK_S; // the margin around each range
 // Inside a range: kept; straddling its start or end: kept.
-check(frames(9.99, 10, 15, 19.99), [[10, 20]], [9.99, 10, 15, 19.99]);
+check(frames(99.99, 100, 150, 199.99), [[100, 200]], [99.99, 100, 150, 199.99]);
 // Within the margin: kept. Past it: removed.
-check(frames(10 - 0.09 - D, 20.09), [[10, 20]], [9.89, 20.09]);
-check(frames(10 - 0.11 - D, 20.11), [[10, 20]], []);
-// Two ranges with a 5-second gap: the gap goes, both ranges stay.
-check(frames(10, 12, 15, 18, 20, 30), [[10, 13], [18, 22]], [10, 12, 18, 20]);
-// Before the first range and after the last: removed.
-check(frames(1, 2, 10, 11, 30, 40), [[10, 12]], [10, 11]);
+check(frames(100 - (S - 1) - D, 200 + S - 1), [[100, 200]], [round(100 - (S - 1) - D), 200 + S - 1]);
+check(frames(100 - (S + 1) - D, 200 + S + 1), [[100, 200]], []);
+// Two ranges with a gap wider than both margins: the middle of the gap goes, both ranges stay.
+check(frames(100, 105, 100 + 10 + S + 5, 200 + 2 * S + 30, 200 + 2 * S + 35), [[100, 110], [200 + 2 * S + 30, 210 + 2 * S + 30]], [100, 105, 200 + 2 * S + 30, 200 + 2 * S + 35]);
+// Before the first range and after the last, beyond the margin: removed.
+check(frames(100 - S - 10, 100, 105, 110 + S + 10), [[100, 110]], [100, 105]);
 // Every frame outside every range: all removed.
-check(frames(1, 2, 3), [[10, 20]], []);
+check(frames(1, 2, 3), [[100 + S, 110 + S]], []);
 // No ranges: nothing removed.
 check(frames(1, 2, 3), [], [1, 2, 3]);
 // No frames.
 check([], [[10, 20]], []);
-assert.strictEqual(SLACK_S, 0.1);
+assert(S > 0);
 console.log('checks pass');
 `);
