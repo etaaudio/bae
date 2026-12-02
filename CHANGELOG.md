@@ -26,6 +26,8 @@ runs the same code Safari uses outside a browser.
   fades out and back in over 15 ms.
 - **Path statistics.** "Frames read" is now "Frames held", with a new "Player holds" row below it.
 - **Fewer timers.** The on-video readout only runs where there is a video or audio playing.
+- **Amber icon for Harmonics.** The toolbar icon turns amber while Harmonics is on, the same amber
+  it glows in the panel. Green still means Purist, and blue means another effect is on.
 - **Peak guard is in Output.** It moved from Customize to sit beside the output device. Same
   setting, same choices.
 

@@ -6,7 +6,8 @@
 
 // background.js: toolbar icon colour follows the settings.
 //   green    Purist: nothing processed
-//   blue     attenuation bypass, crossfeed, B-Mode, convolution or tube
+//   amber    Harmonics on (its colour in the popup), whatever else is on
+//   blue     attenuation bypass, crossfeed, B-Mode or convolution
 //            (padded bits is per tab: the popup paints it)
 //   default  none of the above
 // Wakes only when a setting changes.
@@ -27,7 +28,8 @@
     const beef = Number(settings.beef) >= 5 && Number(settings.beef) <= 500 && Number(settings.beefDb) !== 0;
     const conv = settings.convOn && !!settings.irName;
     const tube = typeof settings.tube === 'string' && settings.tube !== 'off';
-    return settings.trueVolume || feed || beef || conv || tube ? 'blue' : 'default';
+    if (tube) return 'amber';
+    return settings.trueVolume || feed || beef || conv ? 'blue' : 'default';
   }
 
   function refresh() {
@@ -45,7 +47,8 @@
   api.runtime.onMessage.addListener(message => {
     if (!message || message.type !== 'yta-icon' || !Number.isInteger(message.tabId)) return;
     Promise.resolve(api.storage.local.get(WATCHED)).then(settings => {
-      const state = !settings.unity && Number(message.pad) > 0 ? 'blue' : stateOf(settings);
+      const base = stateOf(settings);
+      const state = base === 'default' && Number(message.pad) > 0 ? 'blue' : base; // gain alone: blue; Purist and Harmonics keep theirs
       return action.setIcon({ tabId: message.tabId, path: paths(state) });
     }).catch(() => {});
   });
