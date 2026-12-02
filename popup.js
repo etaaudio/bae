@@ -14,7 +14,8 @@ const DEFAULTS = {
   convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
   tube: 'off', tubeDrive: '0', tubeMix: '100', tubeHp: '150',
   tubeName: '300b', feedName: 'medium', tubeCustom: '-40,-58,-73,-86,-98', tubePhase: '1,1,1,1,1', tubeBase: '300b', // Custom: levels, phases, base model; tube/crossfeed picks kept while off
-  irName: '', irInfo: '' // irData is stored apart: it can be megabytes
+  irName: '', irInfo: '', // irData is stored apart: it can be megabytes
+  toneLast: '' // Tone's effects as they were when its button turned Tone off (JSON), for turning it back on
 };
 const settings = { ...DEFAULTS };
 const el = id => document.getElementById(id);
@@ -601,7 +602,7 @@ function drawFeedStage() {
     const p = dir > 0 ? -1 + i / 12 : 1 - i / 12;
     return (i || dir < 0 ? 'L' : 'M') + (cx + p * hw(t)).toFixed(1) + ' ' + yAt(base, p, t).toFixed(1);
   }).join('');
-  const blue = on ? 'var(--calm)' : 'var(--soft)', line = far && on ? 'var(--asked)' : blue;
+  const blue = on ? 'var(--calm)' : 'var(--soft)', line = far && on ? 'var(--tube-glow)' : blue;
   let svg = '';
   if (e > 0.02) svg += `<path d="${edge(FRONT + 7, 0, 1)}${edge(back, 1, -1)}Z" style="fill:${blue};fill-opacity:${0.1 * e};stroke:${blue};stroke-opacity:${0.35 * e}" stroke-dasharray="3 3"/>`;
   const sx = half * (1 - m) * (0.3 + 0.7 * e), sp = sx / Math.max(1, hw(0));
@@ -1053,7 +1054,15 @@ function foldForPurist() {
 // and adds this tab's padded bits and unsaved gain.
 let painted = '';
 function paintIcon() {
-  document.body.classList.toggle('icon-blue', !settings.unity); // Purist card: blue, or green under Purist
+  // Purist card, in the toolbar icon's colour: green Purist, amber a Tone effect ("Tone"), blue
+  // otherwise. The switch still turns Purist on and off.
+  const tone = (typeof settings.tube === 'string' && settings.tube !== 'off')
+    || (typeof settings.crossfeed === 'string' && settings.crossfeed !== 'off')
+    || (Number(settings.beef) >= 5 && Number(settings.beef) <= 500 && Number(settings.beefDb) !== 0)
+    || (!!settings.convOn && !!settings.irName);
+  const card = settings.unity ? 'green' : tone ? 'amber' : 'blue';
+  document.body.dataset.card = card;
+  el('puristLabel').textContent = card === 'amber' ? 'Tone' : 'Purist';
   const key = (padDb > 0) + '/' + tabId + '/' + JSON.stringify(settings);
   if (key === painted || typeof tabId !== 'number') return;
   painted = key;
@@ -1067,9 +1076,14 @@ function updatePeeks() {
   const db = text('db');
   el('peek-attenuation').textContent = settings.unity ? '0 dB · purist'
     : (db === '…' || db === '–' ? '' : db + ' · ') + (settings.trueVolume ? 'at 0 dB' : 'off');
+  const toneNames = t => [beefHz(t.beef) ? 'B-Mode' : '', TUBE_NAMES[t.tube] || '', FEED_NAMES[t.crossfeed] ? 'crossfeed' : '',
+    t.convOn ? 'convolution' : ''].filter(Boolean);
+  let saved = [];
+  try { saved = settings.toneLast ? toneNames(JSON.parse(settings.toneLast)) : []; } catch (_) { /* nothing saved */ }
+  const nowOn = toneNames(settings);
+  // Off: what Tone's button brings back.
   el('peek-tone').textContent = settings.unity ? 'off · purist'
-    : [beefHz(settings.beef) ? 'B-Mode' : '', TUBE_NAMES[settings.tube] || '', FEED_NAMES[settings.crossfeed] ? 'crossfeed' : '',
-      ].filter(Boolean).join(' · ');
+    : nowOn.length ? nowOn.join(' · ') : saved.length ? 'off · ' + saved.join(' · ') : '';
   const device = outputSelect.options[outputSelect.selectedIndex];
   el('peek-output').textContent = [settings.audioPath !== 'tap' && PATH_NAMES[settings.audioPath], device && device.textContent].filter(Boolean).join(' · ');
   el('peek-speed').textContent = times(speed) + (speed !== 1 && !settings.pitchCorrection ? ' pitch free' : '');
@@ -1145,6 +1159,49 @@ async function toggle(key) {
 for (const button of switches) {
   button.addEventListener('click', () => toggle(button.dataset.key));
 }
+
+// Tone's button: off saves which effects were on; on brings those back (Harmonics with its last
+// model if nothing was saved, or the saved ones no longer exist).
+const toneIsOn = () => !!TUBE_NAMES[settings.tube] || !!FEED_NAMES[settings.crossfeed] || !!beefHz(settings.beef) || !!settings.convOn;
+async function toggleTone() {
+  if (settings.unity) return; // Purist keeps Tone off
+  if (toneIsOn()) {
+    settings.toneLast = JSON.stringify({ tube: settings.tube, crossfeed: settings.crossfeed, beef: settings.beef, convOn: settings.convOn });
+    Object.assign(settings, { tube: 'off', crossfeed: 'off', beef: 'off', convOn: false });
+  } else {
+    let last = null;
+    try { last = JSON.parse(settings.toneLast); } catch (_) { /* nothing saved */ }
+    const back = last && typeof last === 'object' ? {
+      tube: TUBE_NAMES[last.tube] ? last.tube : 'off',
+      crossfeed: FEED_NAMES[last.crossfeed] ? last.crossfeed : 'off',
+      beef: beefHz(last.beef) ? last.beef : 'off',
+      convOn: !!last.convOn && !!settings.irName,
+    } : {};
+    Object.assign(settings, back);
+    if (!toneIsOn()) settings.tube = TUBE_NAMES[settings.tubeName] ? settings.tubeName : DEFAULTS.tubeName;
+  }
+  showSwitches();
+  showItems();
+  showFeed();
+  showBeef();
+  await saveApply();
+}
+el('toneToggle').addEventListener('click', event => { event.preventDefault(); toggleTone(); });
+// Folded Tone's effect cards: the button turns that effect off and leaves the others on, as its own
+// switch would; turning off the last one turns Tone off, so Tone's button brings it back. Anywhere
+// else opens Tone to change them.
+el('toneList').addEventListener('click', event => {
+  const dot = event.target.closest('.mini-dot');
+  if (dot) {
+    if (document.querySelectorAll('.tone-mini').length <= 1) { toggleTone(); return; } // the last one: saved for Tone's button
+    const item = el(dot.closest('.tone-mini').dataset.item);
+    const own = item && item.querySelector('.switch.lead');
+    if (own) own.click();
+    return;
+  }
+  if (!event.target.closest('.mini-open')) return;
+  document.querySelector('.path > section[data-group="tone"] > details').open = true; // its toggle saves the layout
+});
 
 // data-set sliders/menus save as they move.
 const knobs = Array.from(document.querySelectorAll('[data-set]'));
@@ -1375,44 +1432,119 @@ function showTubeStatus(status) {
 const signalPath = document.querySelector('.path');
 function bubbleColour(stage) { // a CSS colour, or '' for a bubble that isn't lit
   const purist = !!settings.unity;
-  if (stage.classList.contains('item')) return !stage.classList.contains('on') ? '' : stage.id === 'item-tube' ? 'var(--asked)' : 'var(--calm)'; // Harmonics glows amber, like the old Valve
+  if (stage.classList.contains('item')) return stage.classList.contains('on') ? 'var(--tube-glow)' : ''; // Tone's effects glow amber, like a valve
+  if (stage.dataset.group === 'tone') return !purist && stage.querySelector('.item.on') ? 'var(--tube-glow)' : ''; // lit by the effects inside
+  if (stage.classList.contains('tone-mini')) return 'var(--tube-glow)'; // a row in folded Tone's list: always an effect that's on
   if (stage.dataset.group === 'attenuation') return purist || settings.trueVolume ? 'var(--live)' : 'var(--calm)';
   return purist ? 'var(--live)' : 'var(--calm)'; // Source and Output are always lit: blue, or green under Purist
 }
+// A stage's or effect's bubble: lit in its own colour, or ringed in the colour passing through it.
+function paintBubble(stage, own, passing) {
+  stage.classList.toggle('lit', !!own);
+  stage.classList.toggle('amber', own === 'var(--tube-glow)'); // a Tone effect: the valve glow (CSS)
+  stage.classList.toggle('through', !own && !!passing);
+  stage.style.setProperty('--lit', own || passing || 'var(--groove)');
+}
+const onWire = colour => (colour === 'var(--tube-glow)' ? 'var(--calm)' : colour); // Tone glows amber, but the wire stays blue
 function drawWire() {
-  const top = signalPath.getBoundingClientRect().top;
-  // (Chrome keeps folded-section cards sized but unpainted: skip those too.)
-  const stages = Array.from(signalPath.querySelectorAll('.stage, .item'))
-    .filter(stage => stage.offsetParent && !stage.parentElement.closest('details:not([open])'));
-  const centres = stages.map(stage => stage.getBoundingClientRect().top - top + 21);
+  // An effect switching on or off slides its card (CSS); draw again once it has moved.
+  const slid = Array.from(signalPath.querySelectorAll('.item')).map(item => +item.classList.contains('on')).join('');
+  if (slid !== drawWire.slid) { if (drawWire.slid !== undefined) setTimeout(drawWire, 250); drawWire.slid = slid; }
+  const box = signalPath.getBoundingClientRect();
+  const X = 21; // the wire, through every button (see bubble CSS)
+  const y = el => el.getBoundingClientRect().top - box.top;
+  const segments = []; // straight runs, each in the colour of the sound on it ('' for none)
+  const run = (y1, y2, colour) => { if (y2 > y1) segments.push({ y1, y2, colour }); };
+  const tone = signalPath.querySelector(':scope > section[data-group="tone"]');
+  // Folded Tone with effects on shows each one on as a card, so they're in view without opening it.
+  if (tone) {
+    const on = settings.unity ? [] : Array.from(tone.querySelectorAll('.item.on'));
+    const list = el('toneList');
+    const show = !tone.querySelector('details').open && on.length >= 1;
+    const rows = on.map(item => {
+      const label = item.querySelector('.switch.lead > span:last-child');
+      const sub = label && label.querySelector('small');
+      return [label ? label.firstChild.textContent.trim() : '', sub ? sub.textContent : '', item.id];
+    });
+    const key = show ? JSON.stringify(rows) : '';
+    if (list.dataset.key !== key) {
+      list.dataset.key = key;
+      list.replaceChildren(...(show ? rows : []).map(([name, sub, id]) => {
+        const row = document.createElement('div');
+        row.className = 'tone-mini';
+        row.dataset.item = id;
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = 'mini-dot';
+        dot.setAttribute('aria-label', 'Turn ' + name + ' off');
+        dot.title = 'Turn ' + name + ' off';
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'mini-open';
+        open.title = 'Open Tone';
+        open.textContent = name;
+        if (sub) { const small = document.createElement('small'); small.textContent = sub; open.append(small); }
+        row.append(dot, open);
+        return row;
+      }));
+    }
+    // Slides in only when Tone comes on from its off card (the button was beside the wire); folding
+    // the open menu leaves the button where it already was, on the wire.
+    if (show && list.hidden && tone.classList.contains('tone-off')) { list.classList.add('arrive'); setTimeout(() => list.classList.remove('arrive'), 300); }
+    list.hidden = !show;
+    el('toneToggle').setAttribute('aria-checked', String(on.length > 0));
+    if (tone.classList.contains('tone-off') !== !on.length) {
+      tone.classList.toggle('tone-off', !on.length); // off the wire (CSS)
+      setTimeout(drawWire, 250); // after the .2 s slide
+    }
+  }
+  // Every button on the wire, top to bottom: the stages, Tone's title, and Tone's effects (cards
+  // when open, rows when folded). (Chrome keeps folded cards sized but unpainted: skip those.)
+  const buttons = [];
+  for (const stage of signalPath.querySelectorAll(':scope > section.stage')) {
+    if (!stage.offsetParent) continue;
+    if (stage === tone) paintBubble(stage, '', ''); // never on the wire: hidden with an effect on, floating off it without
+    else buttons.push({ node: stage, at: y(stage) + 21 });
+    if (stage !== tone) continue;
+    const open = Array.from(stage.querySelectorAll('.item')).filter(item => item.offsetParent && !item.closest('details:not([open])'));
+    const rows = Array.from(stage.querySelectorAll('.tone-mini')).filter(row => row.offsetParent);
+    for (const node of open.length ? open : rows) {
+      if (node.classList.contains('item') && !node.classList.contains('on')) { paintBubble(node, '', ''); continue; } // off: floats off the wire
+      buttons.push({ node, at: y(node) + 21, effect: true });
+    }
+  }
+  // A lit button sets the colour (blue processed, green untouched); an off one passes it through,
+  // ringed but hollow. Amber joins two Tone effects that are both on; anything else is blue.
+  const isOn = b => b.effect && (b.node.classList.contains('on') || b.node.classList.contains('tone-mini'));
+  let signal = '';
+  buttons.forEach((b, i) => {
+    if (i) {
+      const prev = buttons[i - 1];
+      run(prev.at, b.at, isOn(prev) && isOn(b) ? 'var(--tube-glow)' : signal);
+    }
+    if (b.node.classList.contains('tone-mini')) return; // a folded row's dot is always amber (CSS)
+    const own = bubbleColour(b.node);
+    paintBubble(b.node, own, signal);
+    if (own) signal = onWire(own);
+  });
   const wires = Array.from(signalPath.querySelectorAll(':scope > .wire'));
-  while (wires.length < stages.length - 1) {
+  while (wires.length < segments.length) {
     const wire = document.createElement('i');
     wire.className = 'wire';
     signalPath.prepend(wire);
     wires.push(wire);
   }
-  // A lit stage sets the colour (blue processed, green untouched); an off stage
-  // passes it through, button ringed but hollow, so the wire shows what arrives.
-  let signal = '';
-  const after = stages.map(stage => {
-    const own = bubbleColour(stage);
-    stage.classList.toggle('lit', !!own);
-    stage.classList.toggle('through', !own && !!signal);
-    stage.style.setProperty('--lit', own || signal || 'var(--groove)');
-    if (own) signal = own === 'var(--asked)' ? 'var(--calm)' : own; // Harmonics glows amber, but the wire stays blue
-    return signal;
-  });
   wires.forEach((wire, i) => {
-    const shown = i < stages.length - 1;
-    wire.hidden = !shown;
-    if (!shown) return;
-    const colour = after[i];
-    wire.style.top = centres[i] + 'px';
-    wire.style.height = (centres[i + 1] - centres[i]) + 'px';
-    wire.style.background = colour || '';
-    wire.style.color = colour || '';
-    wire.classList.toggle('lit', !!colour);
+    const s = segments[i];
+    wire.hidden = !s;
+    if (!s) return;
+    wire.style.left = (X - 1) + 'px';
+    wire.style.width = '2px';
+    wire.style.top = s.y1 + 'px';
+    wire.style.height = (s.y2 - s.y1) + 'px';
+    wire.style.background = s.colour || '';
+    wire.style.color = s.colour || '';
+    wire.classList.toggle('lit', !!s.colour);
   });
 }
 if (typeof ResizeObserver === 'function') new ResizeObserver(() => requestAnimationFrame(drawWire)).observe(signalPath); // next frame: no observer loop

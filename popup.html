@@ -291,17 +291,17 @@
   :root { --card: var(--paper); }
   .purist { padding: 12px 14px; border: 1px solid var(--groove); border-radius: 12px; background: var(--card);
     transition: background-color .25s ease, border-color .25s ease; }
-  /* The card is Lyte's logo in its two modes: a solid tile, green (#1fae7a) under
-     Purist and blue (#3478f6) otherwise; white text, and a white switch with its
-     knob cut out in the tile's colour. */
+  /* The card is a solid tile in the toolbar icon's colour (body[data-card], set by paintIcon):
+     green under Purist, amber while Harmonics is on, blue otherwise. Text and the switch's track in the ink colour, the knob cut out
+     in the tile's colour. */
   :root { --purist-fill: #1fae7a; --purist-ink: #fff; }
-  body.icon-blue .purist { --purist-fill: #3478f6; }
-  .purist:has(.switch[aria-checked="true"]), body.icon-blue .purist { --card: var(--purist-fill); border-color: var(--purist-fill); color: var(--purist-ink); }
-  .purist:has(.switch[aria-checked="true"]) .switch.main > span:first-child, body.icon-blue .purist .switch.main > span:first-child,
-  .purist:has(.switch[aria-checked="true"]) .sub, body.icon-blue .purist .sub,
-  .purist:has(.switch[aria-checked="true"]) .line, body.icon-blue .purist .line { color: var(--purist-ink); }
-  /* The switch as in Lyte's logo: a white track, the knob in the card's colour. */
-  body.icon-blue .purist .track, .purist .switch[aria-checked="true"] .track { background: var(--purist-ink); }
+  body[data-card="blue"] .purist { --purist-fill: #3478f6; }
+  body[data-card="amber"] .purist { --purist-fill: var(--tube-glow); --purist-ink: #2a1300; } /* a Tone effect: dark text reads on it */
+  .purist:has(.switch[aria-checked="true"]), body[data-card] .purist { --card: var(--purist-fill); border-color: var(--purist-fill); color: var(--purist-ink); }
+  .purist:has(.switch[aria-checked="true"]) .switch.main > span:first-child, body[data-card] .purist .switch.main > span:first-child,
+  .purist:has(.switch[aria-checked="true"]) .line, body[data-card] .purist .line { color: var(--purist-ink); }
+  body[data-card] .purist .track, .purist .switch[aria-checked="true"] .track { background: var(--purist-ink); }
+  body[data-card="amber"] .purist .track { background: #fff; } /* the switch stays white, as on every tile; only the text goes dark */
   /* Set to 0 dB: a tile like the Purist card, blue while off, green at full level (on, or under Purist). */
   .zero { display: block; width: 100%; margin-top: 10px; padding: 12px 14px; border-radius: 12px; text-align: left; font: inherit; font-size: 14px;
     color: #fff; cursor: pointer; border: 1px solid #3478f6; background: #3478f6;
@@ -323,15 +323,40 @@
   .path { position: relative; margin-top: 12px; --wire: 21px; }
   /* The wire, in stretches from one button to the next: each takes the colour of the
      button it leaves (grey from one that is off), so the sound's path lights up. */
-  .path .wire { position: absolute; left: calc(var(--wire) - 1px); width: 2px; background: var(--groove); pointer-events: none;
-    transition: background-color .2s, box-shadow .2s; }
+  .path .wire { position: absolute; background: var(--groove); pointer-events: none; transition: background-color .2s, box-shadow .2s; }
   .path .wire.lit { box-shadow: 0 0 0 1.5px color-mix(in srgb, currentColor 40%, transparent); }
   .path > section { margin-top: 8px; padding: 10px 12px 10px 40px; border: 1px solid var(--groove); border-radius: 16px; }
   .path > section:first-of-type { margin-top: 0; }
   .path + section { margin-top: 12px; }
-  /* Tone's effects are cards of their own on the wire; Tone itself is just a label. */
-  .path > section[data-group="tone"] { border: 0; padding: 4px 0 0; }
-  .path > section[data-group="tone"] > details > summary { padding: 0 12px 0 40px; }
+  /* Tone with an effect on: no Tone button; the effects on the wire as cards of their own (all of
+     them under its title when open; folded, only those on, in Tone's place). Tone with nothing on:
+     folded, a card whose button brings the last effects back; open, just its title. */
+  .path > section[data-group="tone"] { transition: margin-left .2s ease, border-color .2s, box-shadow .2s; }
+  /* Folded with an effect on, the card becomes the effect cards in place: no title, the first card's
+     button where Tone's was, so nothing moves under the pointer. */
+  .path > section[data-group="tone"]:not(.tone-off):not(:has(> details[open])) { padding: 0; }
+  .path > section[data-group="tone"]:not(.tone-off):not(:has(> details[open])) > details > summary { display: none; }
+  .tone-mini:first-child { margin-top: 0; }
+  /* Folded with nothing on, Tone's button sits beside the wire (the sound goes straight past) and its
+     title makes room; it slides out when Tone goes off, and the effects' first button slides in from
+     there when it comes on. */
+  :root { --tone-glide: .3s cubic-bezier(.22, 1, .36, 1); } /* one smooth ease-out, no overshoot, for every Tone move */
+  .path > section[data-group="tone"]::before, .tone-toggle { transition: left var(--tone-glide), background-color .2s, border-color .2s; }
+  .path > section[data-group="tone"] > details > summary { transition: padding-left var(--tone-glide); }
+  .path > section[data-group="tone"].tone-off:not(:has(> details[open]))::before,
+  .path > section[data-group="tone"].tone-off:not(:has(> details[open])) .tone-toggle { left: 32px; }
+  .path > section[data-group="tone"].tone-off:not(:has(> details[open])) > details > summary { padding-left: 58px; }
+  .tone-list.arrive .tone-mini:first-child .mini-dot { animation: tone-onto var(--tone-glide); }
+  @keyframes tone-onto { from { left: 31px; } to { left: 11px; } }
+  @media (prefers-reduced-motion: reduce) { .tone-off::before, .tone-off .tone-toggle, .tone-mini .mini-dot { animation: none !important; } }
+  .path > section[data-group="tone"]:not(.tone-off), .path > section[data-group="tone"]:has(> details[open]) {
+    border-color: transparent; box-shadow: none; padding: 4px 0 0; }
+  .path > section[data-group="tone"]:not(.tone-off) > details > summary, .path > section[data-group="tone"]:has(> details[open]) > details > summary {
+    padding-top: 0; padding-right: 12px; padding-bottom: 0; padding-left: 40px; }
+  /* Open, its effects carry the buttons: Tone's own would only repeat them. */
+  .path > section[data-group="tone"]:not(.tone-off)::before, .path > section[data-group="tone"]:not(.tone-off) .tone-toggle,
+  .path > section[data-group="tone"]:has(> details[open])::before, .path > section[data-group="tone"]:has(> details[open]) .tone-toggle { display: none; }
+  @media (prefers-reduced-motion: reduce) { .path > section[data-group="tone"], .path > section[data-group="tone"]::before, .tone-toggle, .path > section[data-group="tone"] > details > summary { transition: none; } }
   .path #engineNote { padding-left: 40px; } /* clear of the wire */
   .path .item { margin-top: 8px; padding: 10px 12px 10px 40px; border: 1px solid var(--groove); border-radius: 16px; }
   .path .item .switch.lead { margin-top: 0; gap: 8px; position: static; }
@@ -339,6 +364,28 @@
   .path .item .menu { margin-left: 0; padding-left: 0; border-left: 0; }
   .path .stage, .path .item { position: relative; z-index: 1; background: var(--paper); } /* the wire shows only between cards */
   .path > section[data-group="tone"] { background: none; z-index: auto; }
+  .path > section[data-group="tone"] .item { margin-left: 0; transition: margin-left .2s ease, border-color .2s, box-shadow .2s; }
+  /* An effect that's off floats a little off the wire, its button beside it (the sound goes straight
+     past); switching it on moves it onto the wire. */
+  .path > section[data-group="tone"] .item:not(.on) { margin-left: 22px; }
+  @media (prefers-reduced-motion: reduce) { .path > section[data-group="tone"] .item { transition: none; } }
+  /* Tone's button turns Tone off (remembering its effects) and back on: a see-through switch over
+     the stage's bubble. */
+  .tone-toggle { position: absolute; left: 12px; top: 12px; width: 16px; height: 16px; margin: 0; padding: 0; border: 0;
+    border-radius: 50%; background: transparent; cursor: pointer; z-index: 2; }
+  .tone-toggle:focus-visible { outline: 2px solid var(--calm); outline-offset: 2px; }
+  .path > section[data-group="tone"]:has(.tone-toggle:hover)::before { border-color: var(--calm); }
+  /* Folded with effects on: each one on is a card on the wire, drawn like Tone's own effect cards. */
+  .tone-list { margin-top: 0; }
+  .tone-mini { position: relative; z-index: 1; margin: 8px 0 0; border: 1px solid var(--tube-glow); border-radius: 16px; background: var(--paper);
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--tube-glow) 40%, transparent); }
+  /* Its button, on the wire, turns Tone off (one click; Tone's own button brings it back); the rest opens Tone. */
+  .mini-dot { position: absolute; left: 11px; top: 11px; /* inside the card's 1 px border: exactly where Tone's button was */ width: 16px; height: 16px; margin: 0; padding: 0;
+    border: 2px solid var(--groove); border-radius: 50%; box-sizing: border-box; background: var(--paper); cursor: pointer; z-index: 1; } /* drawn as every button: only the colour differs */
+  .mini-open { display: block; width: 100%; margin: 0; padding: 10px 12px 10px 40px; border: 0; background: none; font: inherit; color: var(--ink);
+    text-align: left; cursor: pointer; border-radius: 16px; }
+  .mini-open small { color: var(--soft); margin-left: 6px; }
+  .mini-dot:focus-visible, .mini-open:focus-visible { outline: 2px solid var(--calm); outline-offset: 2px; }
   /* A lit card glows in its signal's colour: blue processing, green bypassed or Purist. */
   .path .item.through .bubble, .path .stage.through::before { border-color: var(--lit); } /* off, the signal passing through */
   .path .lit { border-color: var(--lit); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--lit) 40%, transparent);
@@ -358,14 +405,19 @@
   .path .item .switch.lead[aria-checked="true"] .bubble { /* the card's own colour: blue, amber for Harmonics */
     background: var(--lit, var(--calm)); border-color: var(--lit, var(--calm)); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--lit, var(--calm)) 40%, transparent);
   }
-  /* Harmonics, switched on, glows brighter than the other cards, in the old Valve's amber. */
-  .path #item-tube.lit { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--asked) 75%, transparent), 0 0 18px color-mix(in srgb, var(--asked) 55%, transparent); }
-  .path #item-tube .switch.lead[aria-checked="true"] .bubble { box-shadow: 0 0 0 2px color-mix(in srgb, var(--asked) 60%, transparent), 0 0 10px color-mix(in srgb, var(--asked) 70%, transparent); }
+  /* Tone's amber, one solid colour like the other stages' blue and green, with the same thin ring:
+     its effects, the Tone stage and their buttons (class amber, set by drawWire), and the folded list's dots. */
+  :root { --tube-glow: #e8a33d; } /* Tone's one solid amber */
+  .path .item.amber { border-color: var(--tube-glow); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--tube-glow) 40%, transparent); }
+  /* Buttons as the blue ones: a flat fill and a thin ring, in amber. */
+  .path .stage.lit.amber::before, .path .item.amber .switch.lead[aria-checked="true"] .bubble, .path .tone-mini .mini-dot {
+    background: var(--tube-glow); border-color: var(--tube-glow); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--tube-glow) 40%, transparent); }
   /* A lit stage's bubble fills with its colour (set by drawWire): Source and Volume blue
      while BAE is at work, Volume green when bypassed, all three green under Purist. */
   .path .stage.lit::before {
     background: var(--lit); border-color: var(--lit); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--lit) 40%, transparent);
   }
+
   .path .switch.lead[aria-checked="false"] > span:last-child { color: var(--soft); }
   /* Rounder controls, to match. */
   select { border-radius: 10px; }
@@ -380,8 +432,8 @@
     <button id="allow" type="button">Turn on for this site</button>
   </div>
   <section class="purist">
-    <button class="switch main" type="button" role="switch" aria-checked="false" data-key="unity">
-      <span>Purist <small class="sub">0 dB, nothing processed</small></span>
+    <button class="switch main" type="button" role="switch" aria-checked="false" data-key="unity" aria-label="Purist">
+      <span id="puristLabel">Purist</span>
       <span class="track" aria-hidden="true"></span>
     </button>
     <p class="line" id="lyteNote" hidden>Shared with Lyte: switching it here or in Lyte switches both.</p>
@@ -437,7 +489,8 @@
     </details>
   </section>
 
-  <section data-group="tone">
+  <section data-group="tone" class="stage">
+    <button class="tone-toggle" id="toneToggle" type="button" role="switch" aria-checked="false" aria-label="Tone"></button>
     <details>
       <summary><h2>Tone</h2><span class="peek" id="peek-tone"></span></summary>
     <!-- Each effect: a switch on the left; switching it on opens its settings. -->
@@ -526,6 +579,7 @@
     </div>
     <p class="line" id="engineNote"></p>
     </details>
+    <div class="tone-list" id="toneList" hidden></div>
   </section>
 
   <section data-group="output" class="stage">
