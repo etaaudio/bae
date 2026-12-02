@@ -4,6 +4,43 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 5.1 (2026-12-02)
+
+Uses far less memory in Safari when an effect is on during long YouTube listening.
+
+| Memory BAE holds for playback with an effect on | 5.0 | 5.1 |
+|---|---|---|
+| During a 1-hour video | up to about 100 MB, and growing | under 5 MB |
+| After 3 more videos | about 150 MB, and growing | under 1 MB |
+
+Measured with a 60-minute YouTube-quality stream in BAE's own test (`test/store-bench.js`), which
+runs the same code Safari uses outside a browser.
+
+### Changed
+- **Less memory over long listening.** BAE now keeps only the audio the player still holds, plus
+  30 seconds either side, and lets go of each video's audio when the next one starts.
+- **Bigger playback buffer.** BAE decodes 12 seconds ahead (was 6), with no extra delay before
+  playback starts.
+- **No more clicks when the sound restarts.** Seeking, pausing, changing quality in YouTube's
+  settings or an ad starting used to cut the sound off mid-wave, which could squeak or click. It now
+  fades out and back in over 15 ms.
+- **Path statistics.** "Frames read" is now "Frames held", with a new "Player holds" row below it.
+- **Fewer timers.** The on-video readout only runs where there is a video or audio playing.
+- **Amber for Tone.** The toolbar icon turns amber while any Tone effect is on (B-Mode, Harmonics,
+  crossfeed, convolution), and Lyte's icon follows. Green still means Purist; blue means bypass or
+  gain.
+- **Purist card shows what BAE is doing.** Just the name and the switch (the line under it is gone,
+  in BAE and Lyte), coloured like the toolbar icon: green for Purist, amber and reading "Tone" while
+  a Tone effect is on, blue otherwise.
+- **Tone on the signal path.** Folded, Tone turns into your Tone settings in place. With effects on,
+  each one on is a card of its own: its button turns that effect off and leaves the others on, and
+  anywhere else opens Tone. With nothing on, one card shows what its button would bring back, the
+  button beside the path; it slides onto the path as the effects come back. Open, effects that are off
+  sit just off the path. The wire is amber only between two Tone effects that are on, and Tone's
+  buttons are drawn like every other, only in amber.
+- **Peak guard is in Output.** It moved from Customize to sit beside the output device. Same
+  setting, same choices.
+
 ## 5.0 (2026-12-01)
 
 ### Changed

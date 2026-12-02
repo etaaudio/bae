@@ -290,10 +290,19 @@
     return true;
   }
 
+  // A SourceBuffer's buffered ranges as [start, end] pairs; null if it can't be read (gone).
+  function rangesOf(buffer) {
+    try {
+      const r = buffer.buffered;
+      const pairs = [];
+      for (let i = 0; i < r.length; i++) pairs.push([r.start(i), r.end(i)]);
+      return pairs;
+    } catch (_) { return null; }
+  }
   // Bit rate: segment bytes over seconds added.
   function bufferedSeconds(buffer) {
     let total = 0;
-    try { const r = buffer.buffered; for (let i = 0; i < r.length; i++) total += r.end(i) - r.start(i); } catch (_) { /* gone */ }
+    for (const [start, end] of rangesOf(buffer) || []) total += end - start;
     return total;
   }
   function measure(buffer, data) {
@@ -778,6 +787,7 @@
 
   // Some players (Spotify) keep media out of the document; note anything that plays.
   const known = new Set();
+  let badgeTimer = 0; // the on-player readout's 1 s refresh, started by follow(): none where there is no media
 
   function everyMedia() {
     const all = new Set(mediaIn(document));
@@ -793,6 +803,7 @@
     if (patchable && managing()) takeOver(media);
   }
   function follow(media) {
+    if (!badgeTimer) badgeTimer = setInterval(refreshBadge, 1000); // first, so an error below can't stop it
     applySpeed(media, false);
     route(media);
   }
@@ -1743,7 +1754,38 @@
     return fragment;
   }
 
-  // One audio stream: config and frames in time order (AAC is ~1 MB a minute, so keep it all).
+  // keepBuffered: start
+  // ponytail: a wide margin, not a tight one. Frames are dropped only when they are this far from
+  // anything the player holds, so a small mismatch between frame times and buffered (AAC priming,
+  // Safari's rounding) can never cut audio near the playhead. Costs ~1 MB of extra audio per range
+  // edge at 128 kbps; tighten only if Safari measurements show buffered matches frame times.
+  const SLACK_S = 30;
+  // Drops, in place, the frames ({ t, d } in seconds, in order of t) that overlap no range, each
+  // widened by SLACK_S; returns how many. No ranges: drops nothing.
+  function keepBuffered(frames, ranges) {
+    if (!ranges.length) return 0;
+    const before = frames.length;
+    const firstWhere = test => { // frames are in time order, so `test` turns true once and stays true
+      let lo = 0;
+      let hi = frames.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (test(frames[mid])) hi = mid; else lo = mid + 1;
+      }
+      return lo;
+    };
+    let end = frames.length; // frames from here on are already dealt with
+    for (let k = ranges.length - 1; k >= 0; k--) {
+      const after = firstWhere(f => f.t >= ranges[k][1] + SLACK_S); // first frame past this range
+      if (after < end) frames.splice(after, end - after);
+      end = Math.min(end, firstWhere(f => f.t + f.d > ranges[k][0] - SLACK_S)); // first frame in it
+    }
+    if (end > 0) frames.splice(0, end); // before the first range
+    return before - frames.length;
+  }
+  // keepBuffered: end
+
+  // One audio stream: config and frames in time order, kept only while the player's SourceBuffer holds them.
   function makeStore() {
     const store = { config: null, frames: [], blocked: '', bytes: 0 };
     let held = new Uint8Array(0); // the tail end of a box still arriving
@@ -1837,6 +1879,37 @@
           if (low.startsWith('audio/mp4') && low.includes('mp4a')) {
             const store = makeStore();
             storeOf.set(buffer, store);
+            store.buffer = buffer;
+            // Keep only the frames the player still holds. Frames are fed when an append starts but
+            // buffered includes them only when it ends, so mid-update the trim waits for updateend.
+            const trimStore = () => {
+              if (buffer.updating) {
+                if (!store.trimPending) {
+                  store.trimPending = true;
+                  buffer.addEventListener('updateend', () => { store.trimPending = false; trimStore(); }, { once: true });
+                }
+                return;
+              }
+              const ranges = rangesOf(buffer);
+              if (ranges === null) { store.frames.length = 0; return; } // detached
+              keepBuffered(store.frames, ranges);
+            };
+            buffer.addEventListener(buffer.onbufferedchange !== undefined ? 'bufferedchange' : 'updateend', trimStore);
+            if (!storesIn.has(this)) {
+              // Not `release`: that name is taken (volume hand-back).
+              const source = this;
+              const releaseStore = () => {
+                const closing = storesIn.get(source);
+                if (!closing) return;
+                closing.frames.length = 0;
+                closing.reset();
+                closing.buffer = null;
+                for (const [url, thing] of sourceAt) if (thing === source) sourceAt.delete(url);
+                storesIn.delete(source);
+                if (newestStore === closing) newestStore = null;
+              };
+              source.addEventListener('sourceclose', releaseStore, { once: true });
+            }
             storesIn.set(this, store);
             newestStore = store;
           } else if (low.startsWith('audio/')) {
@@ -1891,7 +1964,7 @@
 
   /* rebuild: decoding and playing in step with the picture */
 
-  const AHEAD_S = 6;        // decoded beyond the playhead
+  const AHEAD_S = 12;       // decoded beyond the playhead (5.0: 6)
   const CHUNK_S = 1;        // queued chunk length
   const FIRST_CHUNK_S = 0.3; // shorter after a jump, to start sooner
   const DRIFT_S = 0.08;     // re-align beyond this drift
@@ -1918,14 +1991,32 @@
     return rb.out;
   }
 
+  // Stops the scheduled sound. Each run plays through its own fade gain: stopping fades it out over
+  // RB_FADE_S first, because a hard stop mid-wave clicks (seeks, pauses, re-aligns, a new MediaSource).
+  const RB_FADE_S = 0.015;
   function stopNodes(rb) {
+    const fade = rb.fade;
+    rb.fade = null;
+    rb.anchor = null;
+    const now = engine.currentTime;
+    const end = now + RB_FADE_S;
+    let faded = false;
+    if (fade) {
+      try {
+        fade.gain.cancelScheduledValues(now);
+        fade.gain.setValueAtTime(fade.gain.value, now);
+        fade.gain.linearRampToValueAtTime(0, end);
+        faded = true;
+      } catch (_) { /* no automation: stops at once, as before */ }
+    }
     for (const chunk of rb.ready) {
       if (!chunk.node) continue;
-      try { chunk.node.stop(); } catch (_) { /* already finished */ }
-      try { chunk.node.disconnect(); } catch (_) { /* already apart */ }
+      const node = chunk.node;
       chunk.node = null;
+      node.onended = () => { try { node.disconnect(); } catch (_) { /* already apart */ } };
+      try { node.stop(faded ? end : 0); } catch (_) { try { node.disconnect(); } catch (__) { /* already apart */ } }
     }
-    rb.anchor = null;
+    if (fade) setTimeout(() => { try { fade.disconnect(); } catch (_) { /* already apart */ } }, RB_FADE_S * 1000 + 100);
   }
 
   function restart(rb) {
@@ -2158,7 +2249,7 @@
     const node = engine.createBufferSource();
     node.buffer = chunk.buffer;
     node.playbackRate.value = readout;
-    node.connect(rb.out);
+    node.connect(rb.fade || rb.out);
     node.start(when, offset);
     chunk.node = node;
   }
@@ -2272,6 +2363,13 @@
         // Silence the element only now, so there is no gap.
         takeSound(media, rb.out);
         rb.anchor = { ctx: engine.currentTime, media: now, rate };
+        // A fresh fade gain per run, rising from silence over RB_FADE_S so the start doesn't click either.
+        rb.fade = engine.createGain();
+        rb.fade.connect(rb.out);
+        try {
+          rb.fade.gain.setValueAtTime(0, engine.currentTime);
+          rb.fade.gain.linearRampToValueAtTime(1, engine.currentTime + RB_FADE_S);
+        } catch (_) { rb.fade.gain.value = 1; }
         rb.off = 0;
         rb.drift = 0;
       }
@@ -2288,6 +2386,11 @@
     const rb = rebuilds.get(media);
     const store = rb ? rb.store : storeFor(media);
     const figures = { frames: store ? store.frames.length : 0, state: 'not started', why: '' };
+    let held = 0;
+    if (store) for (const frame of store.frames) held += frame.d;
+    figures.held = Math.round(held * 10) / 10;
+    figures.buffered = store && store.buffer ? Math.round(bufferedSeconds(store.buffer) * 10) / 10 : 0;
+    figures.ranges = store && store.buffer ? (rangesOf(store.buffer) || []).length : 0;
     if (!rb) return figures;
     if (rb.failed) { figures.state = 'stopped'; figures.why = rb.failed; return figures; }
     if (rb.resting) { figures.state = 'standing by'; return figures; }
@@ -2518,7 +2621,6 @@
     } catch (_) { /* display only */ }
   }
 
-  setInterval(refreshBadge, 1000);
   document.addEventListener('visibilitychange', refreshBadge);
 
   if (patchable && managing()) everyMedia().forEach(el => takeOver(el));

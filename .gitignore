@@ -1,2 +1,6 @@
 .DS_Store
 dist/
+
+# EGM (design workflow) files: kept locally, not in the repository
+EGM.md
+docs/designs/
