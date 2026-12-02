@@ -2,9 +2,8 @@
 
 This is a manual procedure for measuring what BAE costs a Safari tab on the
 rebuild path (YouTube in Safari with an effect on). Run it on the 5.0 baseline
-and on each 5.0.1 candidate, and record the results in the tables at the end.
-It is the release gate for BAE 5.0.1; see
-[the design](./designs/bae-5.0.1-runtime-performance.md) for the goals each
+and on each 5.1 candidate, and record the results in the tables at the end.
+It is the release gate for BAE 5.1: the pass criteria below are the goals each
 figure checks.
 
 ## Prerequisites
@@ -12,6 +11,23 @@ figure checks.
 - **Tools:** Xcode and `jq`. Without Xcode's `safari-web-extension-converter`,
   `build.sh` silently skips the Safari app and builds only Chrome and Firefox.
 - **Safari:** the Develop menu turned on (Safari > Settings > Advanced).
+
+## Before the Safari runs: memory check in Node
+
+`test/store-bench.js` runs the rebuild path's real store code from `page.js`
+against a stand-in player and a real 60-minute AAC stream (it makes one with
+ffmpeg the first time). It measures memory and correctness only, not Safari,
+so it is a quick check before these runs, not a replacement for them.
+
+```bash
+node --expose-gc test/store-bench.js page.js
+```
+
+To compare with 5.0:
+
+```bash
+git show v5.0:page.js > /tmp/page-5.0.js && node --expose-gc test/store-bench.js /tmp/page-5.0.js
+```
 
 ## Baseline build (5.0)
 
@@ -31,9 +47,8 @@ Then install it from `../bae-v5.0` as described below.
    replacing the previous copy, and open it once.
 3. In Safari, turn on Develop > Allow Unsigned Extensions, enable BAE in
    Settings > Extensions, and allow it on youtube.com.
-4. Record the commit hash (`git rev-parse --short HEAD`). Every build before
-   the version change still says 5.0, so the hash is what tells candidates
-   apart.
+4. Record the commit hash (`git rev-parse --short HEAD`). Candidates share a version
+   number, so the hash is what tells them apart.
 
 ## Setup
 
@@ -73,7 +88,7 @@ Then install it from `../bae-v5.0` as described below.
    at the end, and every gap or click heard.
 2. **Control** (recorded once, on 5.0, and reused): the same playlist with the
    Audio path on Tap and no effects. Record the heap and the `Uint8Array` count
-   at the same points as run 1. 5.0.1 does not change the Tap path.
+   at the same points as run 1. 5.1 does not change the Tap path.
 3. **Main-thread time:** Timelines > JavaScript & Events, 60 seconds at 1x, then
    60 seconds at 1.5x with pitch correction. Record the self time of functions
    in `page.js`, and separately of `likeness` and `push`.
@@ -85,7 +100,7 @@ Then install it from `../bae-v5.0` as described below.
    records with a 1000 ms interval whose source is `page.js`. Pass if there are
    none.
 
-## Pass criteria (5.0.1)
+## Pass criteria (5.1)
 
 These come from the design's Goals and Verification Plan.
 
@@ -147,7 +162,7 @@ One table per build, one row per reading.
 ## Pitch correction
 
 The `likeness` and `push` self times from the 5.0 run and from the Step 2
-candidate's run, side by side. No code change follows from these in 5.0.1.
+candidate's run, side by side. No code change follows from these in 5.1.
 
 | Build | `likeness` (60 s at 1.5x) | `push` (60 s at 1.5x) |
 |---|---|---|
