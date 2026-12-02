@@ -4,6 +4,32 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 5.1 (2026-12-02)
+
+Lower memory use on Safari's Rebuild path (YouTube in Safari with an effect on).
+
+### Changed
+- **BAE keeps only the audio the player still holds.** In 5.0 the Rebuild path kept every audio
+  frame it read, for as long as the tab was open, and kept every earlier video's audio after
+  autoplay. 5.1 drops frames once the player's buffer no longer holds them, and frees a video's
+  audio when the player moves on.
+
+  | Audio held by BAE (60-minute 128 kbps video, then 3 autoplayed videos) | 5.0 | 5.1 |
+  |---|---|---|
+  | After 10 minutes | 10.6 MB | 1.8 MB |
+  | After 30 minutes | 28.9 MB | 1.9 MB |
+  | After 60 minutes | 54.9 MB | 0.5 MB |
+  | After the 3 autoplayed videos | 82.0 MB | 0 MB |
+  | Page memory after the 3 autoplayed videos | 147.7 MB | 0.3 MB |
+
+  Measured with `test/store-bench.js`, which runs the Rebuild path's real code against a stand-in
+  player and a real 60-minute AAC stream, outside a browser; no playback gaps in either version.
+  `docs/PERFORMANCE.md` is the procedure for measuring it in Safari.
+- **Path statistics.** "Frames read" is now "Frames held", with its length in seconds, and a new
+  "Player holds" row below it shows the seconds and ranges the player has buffered.
+- **Fewer timers.** The on-video readout's 1-second refresh starts only where there is a video or
+  audio element, so frames with none (such as YouTube's live chat) run no timer.
+
 ## 5.0 (2026-12-01)
 
 ### Changed
