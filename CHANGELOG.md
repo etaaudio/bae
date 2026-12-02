@@ -26,8 +26,18 @@ runs the same code Safari uses outside a browser.
   fades out and back in over 15 ms.
 - **Path statistics.** "Frames read" is now "Frames held", with a new "Player holds" row below it.
 - **Fewer timers.** The on-video readout only runs where there is a video or audio playing.
-- **Amber icon for Harmonics.** The toolbar icon turns amber while Harmonics is on, the same amber
-  it glows in the panel. Green still means Purist, and blue means another effect is on.
+- **Amber for Tone.** The toolbar icon turns amber while any Tone effect is on (B-Mode, Harmonics,
+  crossfeed, convolution), and Lyte's icon follows. Green still means Purist; blue means bypass or
+  gain.
+- **Purist card shows what BAE is doing.** Just the name and the switch (the line under it is gone,
+  in BAE and Lyte), coloured like the toolbar icon: green for Purist, amber and reading "Tone" while
+  a Tone effect is on, blue otherwise.
+- **Tone on the signal path.** Folded, Tone turns into your Tone settings in place. With effects on,
+  each one on is a card of its own: its button turns that effect off and leaves the others on, and
+  anywhere else opens Tone. With nothing on, one card shows what its button would bring back, the
+  button beside the path; it slides onto the path as the effects come back. Open, effects that are off
+  sit just off the path. The wire is amber only between two Tone effects that are on, and Tone's
+  buttons are drawn like every other, only in amber.
 - **Peak guard is in Output.** It moved from Customize to sit beside the output device. Same
   setting, same choices.
 
