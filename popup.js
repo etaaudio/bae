@@ -992,9 +992,11 @@ function applyLayout() {
   el('showHelp').checked = !!layout.help;
   for (const section of groups) {
     const key = section.dataset.group;
-    section.hidden = layout.hidden.includes(key) || (key === 'tone' && !!settings.unity); // Purist hides Tone
+    const shown = !layout.hidden.includes(key);
+    section.hidden = !shown || (key === 'tone' && !!settings.unity) // Purist hides Tone
+      || (key === 'codec' && site !== 'youtube'); // the codec card is for YouTube only
     const box = document.querySelector('[data-show="' + key + '"]');
-    if (box) box.checked = !section.hidden;
+    if (box) box.checked = key === 'codec' ? shown : !section.hidden;
   }
   const count = layout.hidden.length;
   el('peek-customize').textContent = count ? count + ' hidden' : '';
@@ -1120,7 +1122,7 @@ function render(reply) {
     blank("The extension's page script isn't running. It needs Safari 18.4, Chrome 111 or Firefox 128 or later. Update the browser, then reload this tab.", 'bad');
     return;
   }
-  site = status.site || 'youtube';
+  if (site !== (site = status.site || 'youtube')) { applyLayout(); drawWire(); }
   if (reply.host) host = reply.host;
   el('lyteNote').hidden = !status.lyte;
   lytePicks = status.lyte ? { audio: status.lyteAudio || 'auto', video: status.lyteVideo || 'auto' } : { audio: 'auto', video: 'auto' };
@@ -1694,6 +1696,15 @@ api.storage.onChanged.addListener((changes, area) => {
   showConvStatus({});
 });
 
+// A Bandcamp player embedded in the page (activeTab lets the popup look at the page it was opened on).
+async function embedsBandcamp(tab) {
+  try {
+    const [hit] = await api.scripting.executeScript({ target: { tabId: tab.id },
+      func: () => !!document.querySelector('iframe[src*="bandcamp.com/EmbeddedPlayer"]') });
+    return !!(hit && hit.result);
+  } catch (_) { return false; } // can't look: ask for this site alone
+}
+
 // Other sites need the user's OK: a button asks the browser, then
 // background.js loads BAE and reloads the tab.
 async function siteAllowed(tab) {
@@ -1701,6 +1712,7 @@ async function siteAllowed(tab) {
   const url = new URL(tab.url);
   const origins = [url.origin + '/*'];
   if (/(^|\.)bandcamp\.com$/.test(url.hostname)) origins.push('https://*.bcbits.com/*'); // its audio's stream host (cors.json)
+  else if (await embedsBandcamp(tab)) origins.push('https://bandcamp.com/*', 'https://*.bcbits.com/*'); // its player runs in a bandcamp.com frame
   try { if (await api.permissions.contains({ origins })) return true; } catch (_) { return true; }
   el('host').textContent = url.hostname;
   el('access').hidden = false;
