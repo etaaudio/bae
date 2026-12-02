@@ -8,7 +8,8 @@ One folder runs in Safari, Chrome and Firefox.
 ![BAE: hear the web the way it was mastered](screenshots/marquee.png)
 
 <p>
-  <img src="screenshots/signal-path.png" width="49%" alt="The signal path: source, volume, B-Mode and Harmonics glowing blue on one wire to the output">
+  <img src="screenshots/signal-path.png" width="49%" alt="The signal path: source, volume and output glowing blue on one wire, B-Mode and Harmonics amber, the Purist card amber and reading Tone">
+  <img src="screenshots/tone.png" width="49%" alt="Tone folded: only the effects that are on, B-Mode, Harmonics and Crossfeed, as amber cards on the wire">
   <img src="screenshots/purist.png" width="49%" alt="Purist on: the card and the whole path turn green, full digital level, nothing processed">
   <img src="screenshots/purist-panel.png" width="49%" alt="Purist folds the panel away: the full signal path on the left, and on the right only source, volume and output, all green">
   <img src="screenshots/harmonics.png" width="49%" alt="Harmonics: a 300B's 2nd to 6th harmonics drawn as bars, with drive and mix">
