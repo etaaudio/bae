@@ -4,6 +4,25 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 5.2 (unreleased)
+
+### Added
+- **Bandcamp effects in Safari.** Safari won't let extensions add the header Bandcamp's audio needs, so
+  the effects heard silence there. With an effect on, BAE now fetches the track itself and plays a local
+  copy the effects can hear; it takes over about a second into each track, from the same moment.
+- **Embedded Bandcamp players.** Turning BAE on for a page with a Bandcamp player in it now asks for
+  Bandcamp too, so the effects reach the player.
+
+### Changed
+- **No more clipping from the saturators.** With the high-pass, the saturators could push peaks over
+  5 dB past full scale. Peak guard now allows for that, and adds a soft clip after its limiter that
+  rounds off what the limiter lets through instead of clipping hard.
+- **The codec card shows on YouTube only.**
+
+### Tests
+- `test/bandcamp.sh` opens `test/bandcamp.html`, which checks whether the effects can hear Bandcamp's
+  audio in a browser, and whether BAE's local copy takes over where they can't.
+
 ## 5.1 (2026-12-02)
 
 Uses far less memory in Safari when an effect is on during long YouTube listening.

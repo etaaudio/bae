@@ -343,17 +343,29 @@
   }
   // Safari can't add the CORS header (cors.json), so the background script fetches Bandcamp's first 64 KB.
   const BCBITS = /^https:\/\/[^/]+\.bcbits\.com\//;
-  function readViaExtension(url, then) {
+  function readViaExtension(url, then, range, fail) {
     const id = 'yta-head-' + Math.random().toString(36).slice(2);
     document.addEventListener(id, event => {
       try {
         const reply = JSON.parse(event.detail);
-        if (!reply || !reply.b64) return;
+        if (!reply || !reply.b64) { if (fail) fail(); return; }
         const data = Uint8Array.from(atob(reply.b64), c => c.charCodeAt(0)).buffer;
         then(data, { headers: { get: name => (/content-range/i.test(name) ? reply.range : null) } });
-      } catch (_) { /* nothing readable */ }
+      } catch (_) { if (fail) fail(); } // nothing readable
     }, { once: true });
-    document.dispatchEvent(new CustomEvent('yta-head', { detail: JSON.stringify({ id, url }) }));
+    document.dispatchEvent(new CustomEvent('yta-head', { detail: JSON.stringify({ id, url, range }) }));
+  }
+  // The whole file, 1 MB at a time (200 MB at most), for Bandcamp's local copy below.
+  function readWholeViaExtension(url) {
+    const CHUNK = 1 << 20, parts = [];
+    const next = from => new Promise((resolve, reject) => readViaExtension(url, (data, r) => resolve({ data, r }),
+      'bytes=' + from + '-' + (from + CHUNK - 1), () => reject(new Error('refused')))).then(({ data, r }) => {
+      parts.push(data);
+      const total = Number((/\/(\d+)$/.exec(r.headers.get('content-range') || '') || [])[1]) || 0;
+      const end = from + data.byteLength;
+      return data.byteLength && end < total && parts.length < 200 ? next(end) : parts;
+    });
+    return next(0);
   }
 
   // HLS: the playing version is nearest the measured bit rate; its EXT-X-MAP header gives rate and depth.
@@ -398,8 +410,13 @@
   // A player that plays a plain file or HLS (no MediaSource): fetch its start once; if refused, the extension names the codec.
   const EXT = { flac: 'flac', mp3: 'mp3', m4a: 'aac', mp4: 'aac', aac: 'aac', opus: 'opus', ogg: 'vorbis', wav: 'pcm' };
   const files = new Map(); // src -> { id, rate, bits, total, variants, picked }
+  // Bandcamp's local copy (below) is read as the file it stands for.
+  const playingSrc = media => {
+    const copy = media && copies.get(media);
+    return copy && copy.blob && media.currentSrc === copy.blob ? copy.url : media && media.currentSrc;
+  };
   function plainFile(media) {
-    const src = media && media.currentSrc;
+    const src = playingSrc(media);
     if (!src || !/^https?:/.test(src)) return null;
     if (files.has(src)) return files.get(src);
     if (files.size > 50) files.clear();
@@ -446,7 +463,7 @@
   // Where the format was read from, so unreadable sites stand out.
     const handle = media && media.srcObject && /MediaSourceHandle/.test(String(media.srcObject.constructor && media.srcObject.constructor.name));
     const how = opened.audio ? 'stream' : file ? (file.variants || file.picked ? 'hls' : 'file')
-      : handle || (media && /^blob:/.test(media.currentSrc || '')) ? 'hidden' : '';
+      : handle || (media && /^blob:/.test(playingSrc(media) || '')) ? 'hidden' : '';
     let audioId = file ? file.id : idOf(opened.audio, 'audio');
   // Nothing readable: guess the codec if only one is possible.
     let likely = false;
@@ -826,10 +843,44 @@
           this.removeAttribute('crossorigin');
           srcProp.set.call(this, current);
           this.play().catch(() => {});
+          playCopy(this, current);
         }, { once: true });
       }
+      dropCopy(this);
       srcProp.set.call(this, value);
+      if (corsBroken && BCBITS.test(String(value))) playCopy(this, String(value));
+    }, get() {
+      const copy = copies.get(this), src = srcProp.get.call(this);
+      return copy && copy.blob && src === copy.blob ? copy.url : src; // Bandcamp still sees its own URL
     } });
+  }
+
+  // Safari can't add that header (WebKit bug 263818), so there BAE fetches the track itself, through
+  // background.js (bcbits.com doesn't refuse the extension), and plays a local copy, which Web Audio hears.
+  // Only while an effect wants the sound: until the copy is ready the track plays as Bandcamp sent it,
+  // then it carries on from the same moment.
+  const copies = new WeakMap(); // element -> { url: the bcbits URL it stands for, blob: its local copy's URL }
+  function playCopy(media, url) {
+    if (!srcProp || !wantsEngine() || (copies.get(media) && copies.get(media).url === url)) return;
+    const job = { url, blob: '' };
+    copies.set(media, job);
+    readWholeViaExtension(url).then(parts => {
+      if (copies.get(media) !== job || srcProp.get.call(media) !== url) return; // moved on to another track
+      const at = media.currentTime, playing = !media.paused, rate = media.playbackRate;
+      job.blob = URL.createObjectURL(new Blob(parts, { type: 'audio/mpeg' }));
+      media.removeAttribute('crossorigin');
+      srcProp.set.call(media, job.blob);
+      media.addEventListener('loadedmetadata', () => {
+        try { media.currentTime = at; media.playbackRate = rate; } catch (_) { /* starts from the top */ }
+        if (playing) media.play().catch(() => {});
+      }, { once: true });
+    }).catch(() => { if (copies.get(media) === job) copies.delete(media); }); // plays as Bandcamp sent it
+  }
+  function dropCopy(media) {
+    const copy = copies.get(media);
+    if (!copy) return;
+    copies.delete(media);
+    if (copy.blob) URL.revokeObjectURL(copy.blob);
   }
 
   wrap(mediaProto, 'play', original => function () {
@@ -1000,6 +1051,14 @@
   // Peak guard: an output limiter keeping gain peaks under full scale; in the path only while needed.
   const GUARD_RATIO = 20;        // the steepest the browser's compressor goes
   const GUARD_CEILING_DB = -0.3; // where the loudest possible peak should land
+  const SOFT_CLIP = (() => { // straight to -1.5 dB, then bends towards GUARD_CEILING_DB; input -4..4
+    const n = 4097, knee = Math.pow(10, -1.5 / 20), top = Math.pow(10, GUARD_CEILING_DB / 20), curve = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const x = 4 * (2 * i / (n - 1) - 1), a = Math.abs(x);
+      curve[i] = a <= knee ? x : Math.sign(x) * (knee + (top - knee) * Math.tanh((a - knee) / (top - knee)));
+    }
+    return curve;
+  })();
   // Peak guard: limiter (hold peaks), cap (gain only up to the room), or off.
   const readGuard = () => readChoice('yta-guardmode', ['off', 'cap'], 'limiter');
   settings.guard = readGuard();
@@ -1015,8 +1074,11 @@
   // dB a full-level signal could exceed full scale (a B-Mode cut can't).
   const beefLifts = () => effBeef() !== 'off' && settings.beefDb > 0;
   const TUBE_OVER_DB = 0.5; // a full swing comes out up to 6% (0.5 dB) above full scale (bae_tubes.py prints each peak)
+  // Saturators, measured on a mastered track: +1.5 dB; with the high-pass the clean bass is added back on top
+  // of a band driven to full scale, up to +6.5 dB (6.4 dB at +24 dB drive).
+  const tubeOverDb = () => (!SATURATORS.has(effTube()) ? TUBE_OVER_DB : settings.tube.hp ? 6.5 : 1.5);
   const overshootDb = () => Math.max(0, effPad()) + (beefLifts() ? BEEF_OVER_DB : 0) + (effConv() ? Math.max(0, settings.conv.trim) : 0) +
-    (effTube() !== 'off' ? TUBE_OVER_DB : 0);
+    (effTube() !== 'off' ? tubeOverDb() : 0);
   const effGuard = () => settings.guard === 'limiter' && overshootDb() > 0;
 
   // The cap: sound arrives already turned down by element volume and can't exceed full level,
@@ -1420,7 +1482,16 @@
       chain.trim.gain.value = 0; // joins the route silent, then fades in
       chain.guardIn.connect(chain.limiter);
       chain.limiter.connect(chain.trim);
-      chain.trim.connect(chain.guardOut);
+      // The browser's compressor lets the fastest peaks through: a soft clip after it leaves everything
+      // below -1.5 dB alone and bends the rest towards -0.3 dB, so nothing clips hard. Over 4x full level.
+      chain.clipIn = engine.createGain();
+      chain.clipIn.gain.value = 0.25;
+      chain.clip = engine.createWaveShaper();
+      chain.clip.curve = SOFT_CLIP;
+      chain.clip.oversample = '4x';
+      chain.trim.connect(chain.clipIn);
+      chain.clipIn.connect(chain.clip);
+      chain.clip.connect(chain.guardOut);
     }
     if (chain.limiter) {
       let level = 0;
@@ -1494,6 +1565,7 @@
   }
 
   function applyPad(media) {
+    if (corsBroken && srcProp && BCBITS.test(String(srcProp.get.call(media)))) playCopy(media, String(srcProp.get.call(media))); // an effect switched on mid-track
     if (padded.has(media)) {
       try { tune(padded.get(media)); } catch (error) { noteError('settings', error); }
       wakeEngine();
