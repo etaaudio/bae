@@ -888,7 +888,10 @@ function showPathStatus(status) {
     note = 'Purist is on: the video plays its own sound, untouched, as on Tap.';
   } else if (figures) {
     rows.push(['Path', PATH_NAMES[active] + ', ' + figures.state]);
-    rows.push(['Frames read', String(figures.frames)]);
+    rows.push(['Frames held', String(figures.frames) + (typeof figures.held === 'number' ? ' (' + figures.held.toFixed(1) + ' s)' : '')]);
+    if (typeof figures.buffered === 'number') {
+      rows.push(['Player holds', figures.buffered.toFixed(1) + ' s in ' + figures.ranges + (figures.ranges === 1 ? ' range' : ' ranges')]);
+    }
     if (typeof figures.decoded === 'number') rows.push(['Decoded ahead', figures.decoded.toFixed(1) + ' s']);
     if (typeof figures.off === 'number') {
       rows.push(['Sync', signed(figures.off) + ' ms']);
