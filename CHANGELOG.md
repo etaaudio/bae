@@ -29,6 +29,8 @@ Lower memory use on Safari's Rebuild path (YouTube in Safari with an effect on).
   "Player holds" row below it shows the seconds and ranges the player has buffered.
 - **Fewer timers.** The on-video readout's 1-second refresh starts only where there is a video or
   audio element, so frames with none (such as YouTube's live chat) run no timer.
+- **Peak guard is in Output.** It moved from Customize to the Output section, beside the output
+  device, since it sets how loud the signal leaving BAE can get. Same setting, same choices.
 
 ## 5.0 (2026-12-01)
 

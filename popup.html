@@ -538,6 +538,15 @@
     </label>
     <button class="plain" type="button" id="unlock" hidden>Show my output devices</button>
     <p class="line" id="outputNote"></p>
+    <label class="pick"><span>Peak guard</span>
+      <select id="guardMode">
+        <option value="limiter">Intelligent (peak limiter)</option>
+        <option value="cap">Gain limit (stay under 0 dB)</option>
+        <option value="off">Off</option>
+      </select>
+    </label>
+    <p class="line" id="guardNote"></p>
+    <p class="line help">Peak guard keeps gain, B-Mode and Harmonics from clipping. Intelligent lets the gain through and holds peaks down as they come, like a mastering limiter. Gain limit processes nothing: it never adds more gain than the video's own volume has turned down, so at full volume it adds none.</p>
     <label class="pick"><span>Audio path</span>
       <select id="audioPath">
         <option value="tap">Tap (standard)</option>
@@ -626,16 +635,6 @@
       <ol class="order" id="order"></ol>
       <p class="line warn" id="orderWarn" hidden></p>
       <button class="plain" type="button" id="orderReset">Reset order</button>
-      <h3 class="subhead">Peak guard</h3>
-    <label class="pick"><span>Peak guard</span>
-      <select id="guardMode">
-        <option value="limiter">Intelligent (peak limiter)</option>
-        <option value="cap">Gain limit (stay under 0 dB)</option>
-        <option value="off">Off</option>
-      </select>
-    </label>
-    <p class="line" id="guardNote"></p>
-    <p class="line help">Peak guard keeps gain, B-Mode and Harmonics from clipping. Intelligent lets the gain through and holds peaks down as they come, like a mastering limiter. Gain limit processes nothing: it never adds more gain than the video's own volume has turned down, so at full volume it adds none.</p>
       <h3 class="subhead">Panel</h3>
       <p class="line">Untick anything you don't use and it disappears from this panel. Its settings keep working.</p>
       <label class="check"><input type="checkbox" data-show="attenuation" checked> Volume</label>
