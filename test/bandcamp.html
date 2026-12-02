@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<!-- Bandcamp check: can BAE's effects hear Bandcamp's audio in this browser?
+     Run test/bandcamp.sh, which fetches a fresh stream URL and opens this page.
+     BAE must be installed and allowed on bcbits.com (it asks when you turn it on for a Bandcamp site).
+     1. Header: cors.json should add Access-Control-Allow-Origin to bcbits.com responses.
+     2. Signal: Web Audio only hears a cross-origin file when that header is there; otherwise silence.
+     3. Local copy (5.2): where the header can't be added (Safari), BAE fetches the track itself and plays a
+        local copy the effects can hear. Needs BAE turned on for this page (127.0.0.1) and an effect on. -->
+<html><head><meta charset="utf-8"><title>BAE: Bandcamp check</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 20px; }
+  li { margin: 6px 0; } .pass { color: #087a5a; } .fail { color: #c2372d; } button { font: inherit; padding: 8px 16px; }
+</style></head>
+<body>
+<h1>Bandcamp check</h1>
+<p>Click Run, with your volume low. It plays 3 seconds of the track.</p>
+<button id="run">Run</button>
+<ol id="out"></ol>
+<script>
+const src = new URLSearchParams(location.search).get('src');
+const out = document.getElementById('out');
+const say = (ok, text) => { const li = document.createElement('li'); li.className = ok === null ? '' : ok ? 'pass' : 'fail'; li.textContent = (ok === null ? '' : ok ? 'PASS  ' : 'FAIL  ') + text; out.append(li); };
+if (!src || !/^https:\/\/[^/]+\.bcbits\.com\//.test(src)) say(false, 'No bcbits.com stream URL: run test/bandcamp.sh, which opens this page with one.');
+
+document.getElementById('run').onclick = async () => {
+  out.replaceChildren();
+  say(null, navigator.userAgent);
+  // 1. The header, read the way an effect would need it.
+  try {
+    const r = await fetch(src, { mode: 'cors', headers: { Range: 'bytes=0-1' } });
+    say(true, 'Header: the stream answered a cross-origin read (' + r.status + ', Access-Control-Allow-Origin: ' + r.headers.get('access-control-allow-origin') + ')');
+  } catch (e) {
+    say(false, 'Header: the stream refused a cross-origin read, so BAE\'s header rule did not reach it (' + e.message + ')');
+  }
+  // 2. The signal: a crossorigin <audio> into Web Audio, as page.js does on Bandcamp.
+  const audio = new Audio();
+  audio.crossOrigin = 'anonymous';
+  audio.src = src;
+  const ctx = new AudioContext();
+  const meter = ctx.createAnalyser();
+  meter.fftSize = 2048;
+  ctx.createMediaElementSource(audio).connect(meter);
+  meter.connect(ctx.destination);
+  const loaded = await Promise.race([
+    audio.play().then(() => 'playing', e => 'refused: ' + e.message),
+    new Promise(r => audio.addEventListener('error', () => r('error: ' + (audio.error && audio.error.message || audio.error.code)), { once: true })),
+  ]);
+  if (loaded !== 'playing') { say(false, 'Signal: the audio would not load with crossorigin set (' + loaded + '). page.js falls back to plain playback here, so the effects hear nothing.'); ctx.close(); return; }
+  let peak = 0;
+  const buf = new Float32Array(meter.fftSize);
+  const until = performance.now() + 3000;
+  while (performance.now() < until) {
+    await new Promise(r => setTimeout(r, 50));
+    meter.getFloatTimeDomainData(buf);
+    for (const v of buf) peak = Math.max(peak, Math.abs(v));
+  }
+  audio.pause(); ctx.close();
+  say(peak > 0.001, 'Signal: Web Audio heard ' + (peak > 0.001 ? 'sound (peak ' + peak.toFixed(3) + ')' : 'silence') + ' while the track played');
+};
+// 3. The local copy: play the track as Bandcamp does (no crossorigin) and see whether BAE swaps in its copy.
+async function localCopy() {
+  if (!document.documentElement.hasAttribute('data-yta-page')) {
+    say(null, 'Local copy: skipped. BAE isn\'t running on this page: turn it on for 127.0.0.1 in BAE\'s popup, switch on an effect (Tone > Harmonics), reload, and Run again.');
+    return;
+  }
+  const audio = new Audio();
+  audio.src = src; // through BAE's src wrap, as Bandcamp's player does
+  audio.volume = 0.3;
+  await audio.play().catch(() => {});
+  const start = performance.now();
+  while (performance.now() - start < 15000 && !audio.currentSrc.startsWith('blob:')) await new Promise(r => setTimeout(r, 100));
+  const swapped = audio.currentSrc.startsWith('blob:');
+  say(swapped, swapped
+    ? 'Local copy: BAE swapped in its copy after ' + ((performance.now() - start) / 1000).toFixed(1) + ' s, and the page still sees ' + (audio.src === src ? 'Bandcamp\'s own URL' : 'a different URL: ' + audio.src.slice(0, 40))
+    : 'Local copy: no copy after 15 s (is an effect on, and is bcbits.com allowed for BAE?)');
+  if (swapped) {
+    await new Promise(r => setTimeout(r, 1500));
+    say(!audio.paused && audio.currentTime > 0, 'Local copy: playing on at ' + audio.currentTime.toFixed(1) + ' s. Now open BAE\'s popup: the audio engine line should say the audio is reaching it.');
+    await new Promise(r => setTimeout(r, 4000));
+  }
+  audio.pause();
+}
+document.getElementById('run').addEventListener('click', () => setTimeout(localCopy, 3600));
+</script>
+</body></html>
