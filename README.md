@@ -8,7 +8,8 @@ One folder runs in Safari, Chrome and Firefox.
 ![BAE: hear the web the way it was mastered](screenshots/marquee.png)
 
 <p>
-  <img src="screenshots/signal-path.png" width="49%" alt="The signal path: source, volume, B-Mode and Harmonics glowing blue on one wire to the output">
+  <img src="screenshots/signal-path.png" width="49%" alt="The signal path: source, volume and output glowing blue on one wire, B-Mode and Harmonics amber, the Purist card amber and reading Tone">
+  <img src="screenshots/tone.png" width="49%" alt="Tone folded: only the effects that are on, B-Mode, Harmonics and Crossfeed, as amber cards on the wire">
   <img src="screenshots/purist.png" width="49%" alt="Purist on: the card and the whole path turn green, full digital level, nothing processed">
   <img src="screenshots/purist-panel.png" width="49%" alt="Purist folds the panel away: the full signal path on the left, and on the right only source, volume and output, all green">
   <img src="screenshots/harmonics.png" width="49%" alt="Harmonics: a 300B's 2nd to 6th harmonics drawn as bars, with drive and mix">
@@ -40,8 +41,8 @@ One folder runs in Safari, Chrome and Firefox.
 | Tone: B-Mode bass, Harmonics (300B, 845, 6SN7, 12AU7, tape, vinyl or your own 2nd to 6th), crossfeed, convolution with your own impulse response, in any order; clip guard | Yes | Untested |
 | Customize: speed 0.25x to 3x, with or without pitch correction; audio path (experimental) | Yes | Yes |
 
-The toolbar icon turns green while Purist is on, and blue while bypass or an effect is
-changing the sound. BAE runs on YouTube and Spotify from install; on any other site, press
+The toolbar icon turns green while Purist is on, amber while Harmonics is on, and blue while
+bypass or another effect is changing the sound. BAE runs on YouTube and Spotify from install; on any other site, press
 "Turn on for this site" in the popup (on Bandcamp that also asks for bcbits.com, where its audio streams from). With [Lyte](https://github.com/etaaudio/bae-lyte) installed too,
 Purist is shared (switch it in either one and both follow), and codec picks combine per site:
 whichever extension picked a codec applies, and where both did, Lyte's wins.
@@ -117,7 +118,7 @@ Removed when Firefox quits; a permanent install needs signing at addons.mozilla.
 | --- | --- | --- |
 | `manifest.json` | n/a | Declares the scripts, the popup and the sites |
 | `page.js` | The page's own JavaScript world | Steers codec choice, manages volume, speed, output and the audio engine |
-| `background.js` | The extension's background | Colours the toolbar icon: green for Purist, blue while something changes the sound |
+| `background.js` | The extension's background | Colours the toolbar icon: green for Purist, amber for Harmonics, blue while something else changes the sound |
 | `bridge.js` | The extension's isolated world | Passes settings to `page.js` and answers the popup |
 | `popup.html`, `popup.js` | The toolbar popup | The controls and readouts |
 
