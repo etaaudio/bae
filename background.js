@@ -108,3 +108,24 @@
     return true;
   });
 })();
+
+// Preset links: bestaudioenhancer.com/p hands BAE the link's #part, as { type: 'bae-preset', hash }.
+// In Chrome the page sends it itself (externally_connectable: no site access, so no permission prompt);
+// in Firefox and Safari share.js, the content script on that page, passes it on. Either way BAE asks
+// in its own window (add-preset.html), which reads and checks the preset.
+(() => {
+  'use strict';
+  const api = globalThis.browser || globalThis.chrome;
+  const SITE = /^https:\/\/(www\.)?bestaudioenhancer\.com\/p([?#]|$)/;
+  const handle = (message, sender, sendResponse) => {
+    if (!message || message.type !== 'bae-preset') return;
+    if (typeof message.hash !== 'string' || message.hash.length > 2000 || !SITE.test(sender.url || '')) { sendResponse({ ok: false }); return; }
+    const url = api.runtime.getURL('add-preset.html#' + message.hash);
+    Promise.resolve(api.windows ? api.windows.create({ url, type: 'popup', width: 380, height: 340 }) : api.tabs.create({ url }))
+      .catch(() => api.tabs.create({ url }))
+      .then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
+    return true; // answers after the window opens
+  };
+  api.runtime.onMessage.addListener(handle);
+  if (api.runtime.onMessageExternal) api.runtime.onMessageExternal.addListener(handle);
+})();
