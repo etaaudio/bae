@@ -992,9 +992,11 @@ function applyLayout() {
   el('showHelp').checked = !!layout.help;
   for (const section of groups) {
     const key = section.dataset.group;
-    section.hidden = layout.hidden.includes(key) || (key === 'tone' && !!settings.unity); // Purist hides Tone
+    const shown = !layout.hidden.includes(key);
+    section.hidden = !shown || (key === 'tone' && !!settings.unity) // Purist hides Tone
+      || (key === 'codec' && site !== 'youtube'); // the codec card is for YouTube only
     const box = document.querySelector('[data-show="' + key + '"]');
-    if (box) box.checked = !section.hidden;
+    if (box) box.checked = key === 'codec' ? shown : !section.hidden;
   }
   const count = layout.hidden.length;
   el('peek-customize').textContent = count ? count + ' hidden' : '';
@@ -1120,7 +1122,7 @@ function render(reply) {
     blank("The extension's page script isn't running. It needs Safari 18.4, Chrome 111 or Firefox 128 or later. Update the browser, then reload this tab.", 'bad');
     return;
   }
-  site = status.site || 'youtube';
+  if (site !== (site = status.site || 'youtube')) { applyLayout(); drawWire(); }
   if (reply.host) host = reply.host;
   el('lyteNote').hidden = !status.lyte;
   lytePicks = status.lyte ? { audio: status.lyteAudio || 'auto', video: status.lyteVideo || 'auto' } : { audio: 'auto', video: 'auto' };
@@ -1694,6 +1696,15 @@ api.storage.onChanged.addListener((changes, area) => {
   showConvStatus({});
 });
 
+// A Bandcamp player embedded in the page (activeTab lets the popup look at the page it was opened on).
+async function embedsBandcamp(tab) {
+  try {
+    const [hit] = await api.scripting.executeScript({ target: { tabId: tab.id },
+      func: () => !!document.querySelector('iframe[src*="bandcamp.com/EmbeddedPlayer"]') });
+    return !!(hit && hit.result);
+  } catch (_) { return false; } // can't look: ask for this site alone
+}
+
 // Other sites need the user's OK: a button asks the browser, then
 // background.js loads BAE and reloads the tab.
 async function siteAllowed(tab) {
@@ -1701,6 +1712,7 @@ async function siteAllowed(tab) {
   const url = new URL(tab.url);
   const origins = [url.origin + '/*'];
   if (/(^|\.)bandcamp\.com$/.test(url.hostname)) origins.push('https://*.bcbits.com/*'); // its audio's stream host (cors.json)
+  else if (await embedsBandcamp(tab)) origins.push('https://bandcamp.com/*', 'https://*.bcbits.com/*'); // its player runs in a bandcamp.com frame
   try { if (await api.permissions.contains({ origins })) return true; } catch (_) { return true; }
   el('host').textContent = url.hostname;
   el('access').hidden = false;
@@ -1744,3 +1756,67 @@ async function siteAllowed(tab) {
   check();
   setInterval(check, 1000);
 })();
+
+// Presets: Tone's settings saved under a name, each with a share link (preset.js). Newest first, at most 50.
+const presetList = el('presetList');
+const presetNote = el('presetNote');
+let savedPresets = [];
+function showPresets() {
+  presetList.replaceChildren(...savedPresets.map((preset, i) => {
+    const row = document.createElement('li');
+    const name = document.createElement('span');
+    name.textContent = preset.name; // names come from links anyone can write: text only
+    const read = Preset.read(preset.link);
+    name.title = read ? Preset.describe(read.values).join('\n') : '';
+    const button = (text, label, run) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = text;
+      b.setAttribute('aria-label', label + ' ' + preset.name);
+      b.addEventListener('click', run);
+      return b;
+    };
+    row.append(name,
+      button('Use', 'Use', () => usePreset(preset)),
+      button('Copy link', 'Copy the link for', () => copyPreset(preset)),
+      button('×', 'Delete', () => savePresets(savedPresets.filter((_, j) => j !== i), 'Deleted “' + preset.name + '”.')));
+    return row;
+  }));
+  el('peek-presets').textContent = savedPresets.length ? String(savedPresets.length) : '';
+}
+async function savePresets(list, note) {
+  savedPresets = list.slice(0, 50);
+  showPresets();
+  presetNote.textContent = note;
+  try { await api.storage.local.set({ presets: savedPresets }); } catch (_) { presetNote.textContent = 'Couldn’t save the presets.'; }
+}
+async function usePreset(preset) {
+  const read = Preset.read(preset.link);
+  if (!read) { presetNote.textContent = 'This preset can’t be read.'; return; }
+  try { await api.storage.local.set({ ...read.values, unity: false, unityAt: Date.now() }); } catch (_) { return; }
+  location.reload(); // every card redraws from the new settings
+}
+async function copyPreset(preset) {
+  try {
+    await navigator.clipboard.writeText(preset.link);
+    presetNote.textContent = 'Link for “' + preset.name + '” copied.';
+  } catch (_) {
+    presetNote.textContent = preset.link; // no clipboard: show it to copy by hand
+  }
+}
+el('presetForm').addEventListener('submit', event => {
+  event.preventDefault();
+  const name = Preset.cleanName(el('presetName').value);
+  if (!name) return;
+  const link = Preset.link(name, settings);
+  const replaced = savedPresets.some(p => p.name === name);
+  savePresets([{ name, link }, ...savedPresets.filter(p => p.name !== name)], (replaced ? 'Updated “' : 'Saved “') + name + '”.');
+  el('presetName').value = '';
+});
+api.storage.local.get({ presets: [] }).then(got => {
+  savedPresets = Array.isArray(got.presets) ? got.presets.filter(p => p && typeof p.name === 'string' && typeof p.link === 'string') : [];
+  showPresets();
+}, () => {});
+api.storage.onChanged.addListener((changes, area) => { // added from a link while this is open
+  if (area === 'local' && changes.presets && Array.isArray(changes.presets.newValue)) { savedPresets = changes.presets.newValue; showPresets(); }
+});

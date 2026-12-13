@@ -264,13 +264,14 @@
     else sendCustom(customSent && !customSent.includes('@') ? customSent : DEFAULTS.tubeCustom, true);
   });
 
-  // Bandcamp file start page.js can't read (Safari); background.js fetches it.
+  // Bandcamp file parts page.js can't read (Safari); background.js fetches them.
   // bcbits.com only, checked there too.
   document.addEventListener('yta-head', event => {
     let ask;
     try { ask = JSON.parse(event.detail); } catch (_) { return; }
     if (!ask || !/^yta-head-[a-z0-9]+$/.test(ask.id) || !/^https:\/\/[^/]+\.bcbits\.com\//.test(ask.url)) return;
-    Promise.resolve(api.runtime.sendMessage({ type: 'yta-head', url: ask.url })).catch(() => null)
+    const range = /^bytes=\d+-\d+$/.test(ask.range) ? ask.range : undefined;
+    Promise.resolve(api.runtime.sendMessage({ type: 'yta-head', url: ask.url, range })).catch(() => null)
       .then(reply => document.dispatchEvent(new CustomEvent(ask.id, { detail: JSON.stringify(reply || null) })));
   });
 
