@@ -67,7 +67,7 @@ level the site's player tried to set: your slider and any normalization.
 
 In the Presets card, name the current Tone settings and press Save. **Copy link** gives a link like
 `https://bestaudioenhancer.com/p#v=1&n=Late+Night&tube=300b&td=3&xf=light`: anyone with BAE who
-opens it is asked, by the preset's name, whether to add it, and on yes BAE saves it and switches to it.
+opens it gets a small BAE window naming the preset and what it does; Add and switch saves it and switches to it.
 A link holds only the settings that differ from the defaults; convolution, gain, speed and the output
 device stay out. `node test/preset.js` checks the format.
 
@@ -130,8 +130,9 @@ Removed when Firefox quits; a permanent install needs signing at addons.mozilla.
 | `background.js` | The extension's background | Colours the toolbar icon: green for Purist, amber for Harmonics, blue while something else changes the sound |
 | `bridge.js` | The extension's isolated world | Passes settings to `page.js` and answers the popup |
 | `popup.html`, `popup.js` | The toolbar popup | The controls and readouts |
-| `preset.js` | The popup and `share.js` | Turns Tone's settings into a share link and back, keeping only known settings in range |
-| `share.js` | bestaudioenhancer.com/p | Opens a preset link: asks by the preset's name, then saves it and switches to it |
+| `preset.js` | The popup and `add-preset.js` | Turns Tone's settings into a share link and back, keeping only known settings in range |
+| `share.js` | bestaudioenhancer.com/p (Firefox, Safari) | Hands a preset link to `background.js`; in Chrome the page sends it itself, so Chrome needs no access to the site |
+| `add-preset.html`, `add-preset.js` | A small BAE window | Shows a link's preset by name and adds it only on Add and switch |
 
 The extension collects no data and sends nothing anywhere. Its only request is for the start of the file or playlist the page is already playing, to read its format. It has no dependencies.
 
