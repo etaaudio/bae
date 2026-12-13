@@ -4,7 +4,7 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
-## 5.2 (unreleased)
+## 5.2 (2026-12-12)
 
 ### Added
 - **Presets with share links.** Save Tone's settings under a name in the new Presets card, switch to any of them,
