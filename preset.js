@@ -1,0 +1,84 @@
+// Presets: Tone's settings as a named share link, https://bestaudioenhancer.com/p#v=1&n=Late+Night&tube=300b&td=3
+// Only settings that differ from the defaults go in the link; anything left out is the default.
+// A link comes from anyone, so decoding keeps only known keys, in range; the rest is dropped.
+// Used by popup.js and share.js (the content script on the link's page); node test/preset.js checks it.
+// eslint-disable-next-line no-unused-vars
+const Preset = (() => {
+  const LINK = 'https://bestaudioenhancer.com/p#';
+  const NAME_MAX = 40;
+  const TUBES = { '300b': '300B', 845: '845', '6sn7': '6SN7', '12au7': '12AU7', tape: 'Tape', vinyl: 'Vinyl', custom: 'Custom',
+    soft: 'Soft saturator', hard: 'Hard saturator', asym: 'Asymmetric saturator', gentle: 'Gentle saturator' };
+  const FEEDS = { light: 'Light', medium: 'Medium', strong: 'Strong', custom: 'Custom', mono: 'Mono', resistor: 'Resistor' };
+  const GUARDS = { limiter: 'Intelligent', cap: 'Gain limit', off: 'Off' };
+  const STAGES = ['beef', 'tube', 'feed', 'conv', 'pad', 'guard'];
+
+  // A number setting: its link key, range and step (the popup's sliders).
+  const num = (key, lo, hi, step) => ({ key, ok: v => { const n = Number(v); return v !== '' && n >= lo && n <= hi && Math.abs(n / step - Math.round(n / step)) < 1e-9; } });
+  const pick = (key, names) => ({ key, ok: v => Object.prototype.hasOwnProperty.call(names, v) });
+  const list = (key, ok) => ({ key, ok: v => { const l = String(v).split(','); return l.length === 5 && l.every(ok); } });
+  // setting -> link key and check. Values stay strings, as storage keeps them.
+  const FIELDS = {
+    tube: { key: 'tube', ok: v => v === 'off' || pick('', TUBES).ok(v) },
+    tubeDrive: num('td', 0, 24, 0.5), tubeMix: num('tm', 0, 100, 1), tubeHp: num('hp', 60, 1200, 10),
+    tubeCustom: list('tc', v => v !== '' && Number(v) >= -130 && Number(v) <= -10),
+    tubePhase: list('tp', v => v === '1' || v === '-1'),
+    crossfeed: { key: 'xf', ok: v => v === 'off' || pick('', FEEDS).ok(v) },
+    feedDb: num('fdb', 1, 15, 0.5), feedHz: num('fhz', 300, 2000, 10), feedUs: num('fus', 100, 700, 10),
+    feedRes: num('fres', 0, 6, 1), feedSrc: num('fsrc', -1, 3, 1),
+    beef: { key: 'bm', ok: v => v === 'off' || num('', 5, 500, 1).ok(v) }, beefDb: num('bdb', -12, 12, 1),
+    guardMode: pick('guard', GUARDS),
+    order: { key: 'order', ok: v => String(v).split(',').sort().join() === STAGES.slice().sort().join() }
+  };
+  const DEFAULTS = {
+    tube: 'off', tubeDrive: '0', tubeMix: '100', tubeHp: '150', tubeCustom: '-40,-58,-73,-86,-98', tubePhase: '1,1,1,1,1',
+    crossfeed: 'off', feedDb: '6', feedHz: '700', feedUs: '280', feedRes: '6', feedSrc: '0',
+    beef: 'off', beefDb: '12', guardMode: 'limiter', order: 'beef,tube,feed,conv,pad,guard'
+  };
+
+  // Names are shown as text only; spaces collapse, control and direction characters go, and they're cut to NAME_MAX.
+  // eslint-disable-next-line no-control-regex
+  const cleanName = name => String(name || '').replace(/\s+/g, ' ').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, '').trim().slice(0, NAME_MAX);
+
+  // settings -> link
+  function link(name, settings) {
+    const params = new URLSearchParams({ v: '1', n: cleanName(name) || 'Preset' });
+    for (const [setting, field] of Object.entries(FIELDS)) {
+      const value = String(settings[setting] ?? DEFAULTS[setting]);
+      if (value !== DEFAULTS[setting] && field.ok(value)) params.set(field.key, value);
+    }
+    return LINK + params.toString();
+  }
+
+  // link (or just its #part) -> { name, values } with every preset setting filled in, or null if it isn't one.
+  function read(text) {
+    const hash = String(text).trim().split('#')[1];
+    if (hash == null || hash.length > 2000) return null;
+    const params = new URLSearchParams(hash);
+    if (params.get('v') !== '1') return null; // a later version: this build can't read it
+    const name = cleanName(params.get('n'));
+    if (!name) return null;
+    const values = { ...DEFAULTS };
+    for (const [setting, field] of Object.entries(FIELDS)) {
+      const value = params.get(field.key);
+      if (value != null && field.ok(value)) values[setting] = value;
+    }
+    // The popup keeps the last tube and crossfeed picks while they're off; set them to what this preset uses.
+    if (values.tube !== 'off') values.tubeName = values.tube;
+    if (values.crossfeed !== 'off') values.feedName = values.crossfeed;
+    if (values.beef !== 'off') values.beefHz = values.beef;
+    return { name, values };
+  }
+
+  // values -> one line per effect, for the confirmation.
+  function describe(values) {
+    const lines = [];
+    if (values.tube !== 'off') lines.push('Harmonics: ' + TUBES[values.tube] + (Number(values.tubeDrive) ? ', drive +' + values.tubeDrive + ' dB' : '') + (values.tubeMix !== '100' ? ', mix ' + values.tubeMix + '%' : ''));
+    if (values.crossfeed !== 'off') lines.push('Crossfeed: ' + FEEDS[values.crossfeed]);
+    if (values.beef !== 'off') lines.push('B-Mode: ' + (values.beefDb > 0 ? '+' : '') + values.beefDb + ' dB at ' + values.beef + ' Hz');
+    if (values.guardMode !== 'limiter') lines.push('Peak guard: ' + GUARDS[values.guardMode]);
+    return lines.length ? lines : ['Every effect off'];
+  }
+
+  return { LINK, NAME_MAX, link, read, describe, cleanName };
+})();
+if (typeof module === 'object') module.exports = Preset;

@@ -17,6 +17,7 @@ jobs:
       - name: Check tag matches manifest version
         if: startsWith(github.ref, 'refs/tags/')
         run: test "v$(jq -r .version manifest.json)" = "$GITHUB_REF_NAME"
+      - run: node test/preset.js
       - run: ./build.sh
       - uses: actions/upload-artifact@v4
         with:
