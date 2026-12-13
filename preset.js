@@ -79,6 +79,14 @@ const Preset = (() => {
     return lines.length ? lines : ['Every effect off'];
   }
 
-  return { LINK, NAME_MAX, link, read, describe, cleanName };
+  // Saves a read preset at the top of the list (replacing one of the same name) and switches to it.
+  // Purist goes off, or it wouldn't be heard; unityAt so this switch wins over an older one (shared with Lyte).
+  async function add(api, preset) {
+    const { presets = [] } = await api.storage.local.get({ presets: [] });
+    const list = [{ name: preset.name, link: link(preset.name, preset.values) }, ...(Array.isArray(presets) ? presets : []).filter(p => p && p.name !== preset.name)];
+    await api.storage.local.set({ ...preset.values, unity: false, unityAt: Date.now(), presets: list.slice(0, 50) });
+  }
+
+  return { LINK, NAME_MAX, link, read, describe, cleanName, add };
 })();
 if (typeof module === 'object') module.exports = Preset;

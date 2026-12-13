@@ -4,7 +4,7 @@
 # Each browser gets only the manifest keys it uses, so none of them warns about the others'.
 set -eu
 cd "$(dirname "$0")"
-FILES="background.js bridge.js preset.js share.js tube.js harmonics.js cors.json ir.html ir.js page.js popup.html popup.js icons LICENSE PRIVACY.md README.md"
+FILES="background.js bridge.js preset.js share.js add-preset.html add-preset.js tube.js harmonics.js cors.json ir.html ir.js page.js popup.html popup.js icons LICENSE PRIVACY.md README.md"
 V=$(jq -r .version manifest.json) # in every name under dist, so a build says what it is
 rm -rf dist && mkdir dist
 
@@ -14,12 +14,16 @@ pack() { # pack <browser> <jq filter applied to manifest.json>
   jq "$2" manifest.json > "dist/bae-$V-$1/manifest.json"
   (cd "dist/bae-$V-$1" && zip -qrX "../bae-$V-$1.zip" .)
 }
-pack chrome  'del(.background.scripts, .browser_specific_settings)'
-pack firefox 'del(.background.service_worker, .minimum_chrome_version)'
+# Preset links: Chrome takes them from the website itself (externally_connectable), so it needs no
+# access to bestaudioenhancer.com and updates without a permission prompt. Firefox has no
+# externally_connectable and Safari's needs a team ID, so they keep share.js on that page.
+NO_SHARE='.content_scripts |= map(select(.js != ["share.js"]))'
+pack chrome  "del(.background.scripts, .browser_specific_settings) | $NO_SHARE"
+pack firefox 'del(.background.service_worker, .minimum_chrome_version, .externally_connectable)'
 
 # ponytail: ad-hoc signed (runs with Safari's Allow Unsigned Extensions); use a real identity once the Apple developer account is ready
 if xcrun --find safari-web-extension-converter >/dev/null 2>&1; then
-  pack safari '. + {web_accessible_resources: [{resources: ["page.js"], matches: ["http://*/*", "https://*/*"]}]}'
+  pack safari 'del(.externally_connectable) + {web_accessible_resources: [{resources: ["page.js"], matches: ["http://*/*", "https://*/*"]}]}'
   xcrun safari-web-extension-converter "dist/bae-$V-safari" --project-location dist/xcode \
     --app-name BAE --bundle-identifier com.etaaudio.BAE --macos-only --no-open --no-prompt --force
   # The App Store shows the app's version and requires a category; the converter sets 1.0 and none.
