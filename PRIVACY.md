@@ -22,7 +22,7 @@ To show the sample rate and bit depth of what is playing, an extension may reque
 
 Both extensions run on YouTube and Spotify from install. They run on any other website only after you turn them on for it from the extension's popup and approve your browser's prompt for that site; you can take that back at any time in your browser's extension settings. On each page they run on, they read which audio and video formats the player asks for and uses, and adjust its volume (and in BAE, its speed, audio processing and output device). They do not read any other page content.
 
-BAE also runs on one page of its own website, bestaudioenhancer.com/p, which opens preset links. There it reads the preset from the link itself (the part after #, which your browser doesn't send to the website), asks you before adding it, and saves it in your browser. Nothing is sent anywhere.
+Preset links open from one page of BAE's website, bestaudioenhancer.com/p. In Chrome, that page hands the link to BAE directly, so BAE needs no access to the site; in Firefox and Safari, BAE runs a small script on that one page to pick the link up. Either way BAE reads the preset from the link itself (the part after #, which your browser doesn't send to the website), shows it in its own window, and adds it only if you choose to. It is saved in your browser. Nothing is sent anywhere.
 
 ## Microphone prompt (BAE only)
 
