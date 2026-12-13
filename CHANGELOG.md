@@ -7,6 +7,8 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
 ## 5.2 (unreleased)
 
 ### Added
+- **Presets with share links.** Save Tone's settings under a name in the new Presets card, switch to any of them,
+  and copy a link to send. Opening a link asks, by the preset's name, before adding it and switching to it.
 - **Bandcamp effects in Safari.** Safari won't let extensions add the header Bandcamp's audio needs, so
   the effects heard silence there. With an effect on, BAE now fetches the track itself and plays a local
   copy the effects can hear; it takes over about a second into each track, from the same moment.
