@@ -57,6 +57,17 @@
       ],
       "run_at": "document_start",
       "all_frames": true
+    },
+    {
+      "matches": [
+        "https://bestaudioenhancer.com/p",
+        "https://www.bestaudioenhancer.com/p"
+      ],
+      "js": [
+        "preset.js",
+        "share.js"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "icons": {
