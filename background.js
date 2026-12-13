@@ -87,14 +87,17 @@
 })();
 
 
-// Bandcamp file start, for page.js's sample rate (Safari blocks the page: see cors.json).
-// bcbits.com only, so nothing else can be fetched.
+// Bandcamp files for page.js, which Safari blocks (see cors.json): the start for the sample rate, and in
+// Safari the whole track, 1 MB at a time, for the local copy the effects can hear.
+// bcbits.com only, so nothing else can be fetched; at most 2 MB per request.
 (() => {
   'use strict';
   const api = globalThis.browser || globalThis.chrome;
   api.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message || message.type !== 'yta-head' || !/^https:\/\/[^/]+\.bcbits\.com\//.test(String(message.url))) return;
-    fetch(message.url, { headers: { Range: 'bytes=0-65535' } })
+    const m = /^bytes=(\d+)-(\d+)$/.exec(String(message.range || 'bytes=0-65535'));
+    if (!m || Number(m[2]) < Number(m[1]) || Number(m[2]) - Number(m[1]) >= 2 << 20) return;
+    fetch(message.url, { headers: { Range: m[0] } })
       .then(r => (r.ok ? r.arrayBuffer().then(data => {
         const b = new Uint8Array(data);
         let text = '';

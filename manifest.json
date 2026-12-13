@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "BAE",
-  "version": "5.1",
+  "version": "5.2",
   "description": "B-audio Enhancer. Purist playback, codec choice, speed and output control for web media players.",
   "permissions": [
     "storage",
@@ -57,6 +57,17 @@
       ],
       "run_at": "document_start",
       "all_frames": true
+    },
+    {
+      "matches": [
+        "https://bestaudioenhancer.com/p",
+        "https://www.bestaudioenhancer.com/p"
+      ],
+      "js": [
+        "preset.js",
+        "share.js"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "icons": {

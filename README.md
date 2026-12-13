@@ -39,6 +39,7 @@ One folder runs in Safari, Chrome and Firefox.
 | Audio output device picker | Where the browser allows | Where the browser allows |
 | On-player display: codec, true level, speed and buffer, on the video | Yes | Yes |
 | Tone: B-Mode bass, Harmonics (300B, 845, 6SN7, 12AU7, tape, vinyl or your own 2nd to 6th), crossfeed, convolution with your own impulse response, in any order; clip guard | Yes | Untested |
+| Presets: Tone's settings saved under a name, shared as a link that asks before adding them | Yes | Yes |
 | Customize: speed 0.25x to 3x, with or without pitch correction; audio path (experimental) | Yes | Yes |
 
 The toolbar icon turns green while Purist is on, amber while Harmonics is on, and blue while
@@ -61,6 +62,14 @@ that leaves the browser: the media element's volume, plus padded bits, minus B-M
 listed. Crossfeed has its own row: it leaves centred sound alone and turns sound panned to
 one side down by 2.5 dB (light), 3.5 dB (medium) or 4.1 dB (strong). **Player asked** is the
 level the site's player tried to set: your slider and any normalization.
+
+### Presets
+
+In the Presets card, name the current Tone settings and press Save. **Copy link** gives a link like
+`https://bestaudioenhancer.com/p#v=1&n=Late+Night&tube=300b&td=3&xf=light`: anyone with BAE who
+opens it is asked, by the preset's name, whether to add it, and on yes BAE saves it and switches to it.
+A link holds only the settings that differ from the defaults; convolution, gain, speed and the output
+device stay out. `node test/preset.js` checks the format.
 
 ### Speed without the popup
 
@@ -121,6 +130,8 @@ Removed when Firefox quits; a permanent install needs signing at addons.mozilla.
 | `background.js` | The extension's background | Colours the toolbar icon: green for Purist, amber for Harmonics, blue while something else changes the sound |
 | `bridge.js` | The extension's isolated world | Passes settings to `page.js` and answers the popup |
 | `popup.html`, `popup.js` | The toolbar popup | The controls and readouts |
+| `preset.js` | The popup and `share.js` | Turns Tone's settings into a share link and back, keeping only known settings in range |
+| `share.js` | bestaudioenhancer.com/p | Opens a preset link: asks by the preset's name, then saves it and switches to it |
 
 The extension collects no data and sends nothing anywhere. Its only request is for the start of the file or playlist the page is already playing, to read its format. It has no dependencies.
 
