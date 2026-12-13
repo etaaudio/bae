@@ -12,7 +12,7 @@ const DEFAULTS = {
   outputId: '', outputLabel: '',
   feedDb: '6', feedHz: '700', feedUs: '280', feedRes: '6', feedSrc: '0', order: 'beef,tube,feed,conv,pad,guard',
   convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
-  tube: 'off', tubeDrive: '0', tubeMix: '100', tubeHp: '150',
+  tube: 'off', tubeDrive: '0', tubeMix: '40', tubeHp: '150', // the 300B's 1% (HARMONICS_1PCT); preset links keep their own defaults (preset.js)
   tubeName: '300b', feedName: 'medium', tubeCustom: '-40,-58,-73,-86,-98', tubePhase: '1,1,1,1,1', tubeBase: '300b', // Custom: levels, phases, base model; tube/crossfeed picks kept while off
   irName: '', irInfo: '', // irData is stored apart: it can be megabytes
   toneLast: '' // Tone's effects as they were when its button turned Tone off (JSON), for turning it back on
@@ -1621,6 +1621,12 @@ async function switchItem(key) {
 for (const button of document.querySelectorAll('[data-item]')) {
   button.addEventListener('click', () => switchItem(button.dataset.item));
 }
+// Each model starts at 1% total harmonic at full level (tubeHarmonics' "Total harmonic"): drive and mix
+// per model, worked out with tubeHarmonics itself. Custom takes its base model's.
+const HARMONICS_1PCT = {
+  '300b': ['0', '40'], 845: ['0', '19'], '6sn7': ['0', '26'], '12au7': ['0', '30'], tape: ['0', '34'], vinyl: ['0', '39'],
+  soft: ['0', '14'], hard: ['0.5', '52'], asym: ['0', '9'], gentle: ['0', '23']
+};
 tubePick.addEventListener('change', () => {
   // Custom starts from the previous model, as it sounds at full swing.
   if (tubePick.value === 'custom' && settings.tubeName !== 'custom') {
@@ -1628,8 +1634,11 @@ tubePick.addEventListener('change', () => {
     settings.tubeCustom = customBase().join(',');
     settings.tubePhase = customModel().phases.join(',');
   }
+  const base = TUBE_CURVES[settings.tubeBase] ? settings.tubeBase : '300b';
+  [settings.tubeDrive, settings.tubeMix] = HARMONICS_1PCT[tubePick.value === 'custom' ? base : tubePick.value];
   settings.tubeName = tubePick.value;
   if (TUBE_NAMES[settings.tube]) settings.tube = settings.tubeName;
+  showKnobs();
   showSatControls();
   drawTubeGraph();
   saveTone();
