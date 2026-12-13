@@ -424,6 +424,14 @@
   .plain { border-radius: 999px; border-width: 1.5px; }
   .presets button { border-radius: 999px; }
   .bar { border-radius: 4px; }
+  .preset-save { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+  .preset-save input { flex: 1; min-width: 0; padding: 6px 10px; border: 1px solid var(--groove); border-radius: 10px; background: none; color: var(--ink); font: inherit; }
+  .preset-save .plain { margin-top: 0; flex: none; width: auto; padding: 6px 14px; }
+  .preset-list { list-style: none; margin: 8px 0 0; padding: 0; }
+  .preset-list li { display: flex; gap: 6px; align-items: center; padding: 6px 0; border-top: 1px solid var(--groove); }
+  .preset-list li > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .preset-list button { border: 1px solid var(--groove); border-radius: 999px; background: none; color: var(--soft); font: inherit; font-size: 12px; padding: 2px 8px; cursor: pointer; }
+  .preset-list button:focus-visible, .preset-save input:focus-visible { outline: 2px solid var(--calm); outline-offset: 2px; }
 </style>
 </head>
 <body>
@@ -622,6 +630,19 @@
     </details>
   </section>
 
+  <section data-group="presets">
+    <details>
+      <summary><h2>Presets</h2><span class="peek" id="peek-presets"></span></summary>
+    <form class="preset-save" id="presetForm">
+      <input id="presetName" maxlength="40" placeholder="Name this sound" aria-label="Preset name" autocomplete="off" required>
+      <button class="plain" type="submit">Save</button>
+    </form>
+    <ul class="preset-list" id="presetList"></ul>
+    <p class="line" id="presetNote" role="status"></p>
+    <p class="line help">Save stores Tone's settings under a name. Copy link copies a link anyone with BAE can open to add the preset; it shows them the name and asks first. Convolution and gain aren't part of a preset.</p>
+    </details>
+  </section>
+
   <section class="custom">
     <details id="customize">
       <summary><h2>Customize</h2><span class="peek" id="peek-customize"></span></summary>
@@ -718,6 +739,7 @@
 
   <script src="tube.js"></script>
   <script src="harmonics.js"></script>
+  <script src="preset.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

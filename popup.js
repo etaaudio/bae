@@ -1756,3 +1756,67 @@ async function siteAllowed(tab) {
   check();
   setInterval(check, 1000);
 })();
+
+// Presets: Tone's settings saved under a name, each with a share link (preset.js). Newest first, at most 50.
+const presetList = el('presetList');
+const presetNote = el('presetNote');
+let savedPresets = [];
+function showPresets() {
+  presetList.replaceChildren(...savedPresets.map((preset, i) => {
+    const row = document.createElement('li');
+    const name = document.createElement('span');
+    name.textContent = preset.name; // names come from links anyone can write: text only
+    const read = Preset.read(preset.link);
+    name.title = read ? Preset.describe(read.values).join('\n') : '';
+    const button = (text, label, run) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = text;
+      b.setAttribute('aria-label', label + ' ' + preset.name);
+      b.addEventListener('click', run);
+      return b;
+    };
+    row.append(name,
+      button('Use', 'Use', () => usePreset(preset)),
+      button('Copy link', 'Copy the link for', () => copyPreset(preset)),
+      button('×', 'Delete', () => savePresets(savedPresets.filter((_, j) => j !== i), 'Deleted “' + preset.name + '”.')));
+    return row;
+  }));
+  el('peek-presets').textContent = savedPresets.length ? String(savedPresets.length) : '';
+}
+async function savePresets(list, note) {
+  savedPresets = list.slice(0, 50);
+  showPresets();
+  presetNote.textContent = note;
+  try { await api.storage.local.set({ presets: savedPresets }); } catch (_) { presetNote.textContent = 'Couldn’t save the presets.'; }
+}
+async function usePreset(preset) {
+  const read = Preset.read(preset.link);
+  if (!read) { presetNote.textContent = 'This preset can’t be read.'; return; }
+  try { await api.storage.local.set({ ...read.values, unity: false, unityAt: Date.now() }); } catch (_) { return; }
+  location.reload(); // every card redraws from the new settings
+}
+async function copyPreset(preset) {
+  try {
+    await navigator.clipboard.writeText(preset.link);
+    presetNote.textContent = 'Link for “' + preset.name + '” copied.';
+  } catch (_) {
+    presetNote.textContent = preset.link; // no clipboard: show it to copy by hand
+  }
+}
+el('presetForm').addEventListener('submit', event => {
+  event.preventDefault();
+  const name = Preset.cleanName(el('presetName').value);
+  if (!name) return;
+  const link = Preset.link(name, settings);
+  const replaced = savedPresets.some(p => p.name === name);
+  savePresets([{ name, link }, ...savedPresets.filter(p => p.name !== name)], (replaced ? 'Updated “' : 'Saved “') + name + '”.');
+  el('presetName').value = '';
+});
+api.storage.local.get({ presets: [] }).then(got => {
+  savedPresets = Array.isArray(got.presets) ? got.presets.filter(p => p && typeof p.name === 'string' && typeof p.link === 'string') : [];
+  showPresets();
+}, () => {});
+api.storage.onChanged.addListener((changes, area) => { // added from a link while this is open
+  if (area === 'local' && changes.presets && Array.isArray(changes.presets.newValue)) { savedPresets = changes.presets.newValue; showPresets(); }
+});
