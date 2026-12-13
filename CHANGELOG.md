@@ -4,6 +4,15 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 5.2.1 (2026-12-12)
+
+### Changed
+- **Preset links open in BAE's own window,** with the preset's name, what it does, and Add and switch or
+  Cancel, instead of the browser's plain dialog.
+- **Chrome no longer asks for access to bestaudioenhancer.com.** The link page now hands the link to BAE
+  directly, so updating from 5.1 adds no permission and Chrome doesn't pause BAE. Firefox and Safari still
+  pick links up with a script on that one page.
+
 ## 5.2 (2026-12-12)
 
 ### Added
