@@ -53,6 +53,7 @@
     font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
     -webkit-font-smoothing: antialiased;
   }
+  .panel body { width: auto; max-height: 100vh; } /* Chrome's side panel: its width, its full height */
   h2 {
     margin: 0 0 8px;
     font: 400 10.5px var(--mono);
@@ -173,6 +174,22 @@
   .sub { display: block; color: var(--soft); font-size: 11px; font-weight: 400; }
   input[type="range"] { width: 100%; margin: 8px 0 0; accent-color: var(--calm); }
   .presets { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin-top: 8px; }
+  #satMode { grid-template-columns: repeat(3, 1fr); }
+  #xoGraph { touch-action: none; cursor: ew-resize; }
+  #xoGraph .xo-handle { fill: var(--paper); stroke: var(--ink); stroke-width: 1.5; }
+  .sat-bands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+  .sat-band { display: grid; gap: 4px; min-width: 0; padding: 6px; border: 1px solid var(--groove); border-radius: 6px; text-align: center; }
+  /* Fixed sizes: a value or line changing length while a slider drags must not move anything */
+  .sat-band .range { color: var(--soft); font-size: 10px; line-height: 12px; height: 24px; overflow: hidden; }
+  .sat-band select { padding: 3px 2px; font-size: 11px; }
+  .sat-band svg { width: 100%; }
+  .sat-band .line { margin: 0; font-size: 10px; line-height: 12px; height: 36px; overflow: hidden; }
+  .sat-sliders { display: flex; justify-content: space-around; }
+  .sat-sliders label { display: grid; justify-items: center; gap: 2px; font-size: 10px; color: var(--soft); }
+  .sat-sliders input[type="range"] { writing-mode: vertical-lr; direction: rtl; width: 20px; height: 84px; margin: 0; }
+  .sat-sliders label { width: 50%; min-width: 0; }
+  input.typed { width: 4.2em; padding: 1px 2px; font: inherit; font-size: 11px; text-align: center; font-variant-numeric: tabular-nums; }
+  .sat-sliders output, .sat-sliders input.typed { width: 100%; text-align: center; white-space: nowrap; color: var(--ink); font-variant-numeric: tabular-nums; }
   .presets button {
     -webkit-appearance: none;
     appearance: none;
@@ -444,6 +461,7 @@
       <span id="puristLabel">Purist</span>
       <span class="track" aria-hidden="true"></span>
     </button>
+    <button class="plain" type="button" id="openPanel" hidden title="Keeps BAE open beside the page while you browse">Open in side panel ⇥</button>
     <p class="line" id="lyteNote" hidden>Shared with Lyte: switching it here or in Lyte switches both.</p>
     <p class="line help">Plays at full digital level with speed, pitch, attenuation, gain and every Tone effect switched off, whatever they are set to. Codec choice, output and the on-player display still work.</p>
   </section>
@@ -535,25 +553,16 @@
           <option value="tape">Tape</option>
           <option value="vinyl">Vinyl</option>
         </optgroup>
-        <optgroup label="Saturator">
-          <option value="soft">Soft</option>
-          <option value="hard">Hard</option>
-          <option value="asym">Asymmetric</option>
-          <option value="gentle">Gentle</option>
-        </optgroup>
-        <optgroup label="Your own">
-          <option value="custom">Custom (drag the bars)</option>
-        </optgroup>
       </select>
     </label>
-    <div class="knobs">
-      <label class="knob"><span>Drive</span><input type="range" data-set="tubeDrive" min="0" max="5" step="0.5" data-unit=" dB"><output></output></label>
-      <label class="knob" id="tubeHpKnob" hidden><span>High-pass</span><input type="range" data-set="tubeHp" min="60" max="1200" step="10" data-unit=" Hz"><output></output></label>
+    <div class="knobs" id="tubeKnobs">
+      <label class="knob"><span>Drive (dB)</span><input type="range" data-set="tubeDrive" min="0" max="12" step="0.5" data-unit=" dB"><input type="number" class="typed" min="0" max="12" step="0.5" aria-label="Drive, dB"></label>
       <label class="knob"><span>Mix</span><input type="range" data-set="tubeMix" min="0" max="100" step="1" data-unit="%"><output></output></label>
     </div>
     <svg class="tube-graph" id="tubeGraph" viewBox="0 0 300 152" role="img" aria-label="Harmonics added at full level"></svg>
+    <p class="line" id="tubeThd"></p>
     <p class="line" id="tubeNote"></p>
-    <p class="line help">Harmonics adds the harmonics real equipment puts on music. The 300B is modelled from Western Electric's 1939 data sheet, the 845, 6SN7 and 12AU7 from theirs. Tape is mostly 3rd harmonic, Vinyl mostly 2nd. Custom starts from the model you had: a bar up adds up to 10 dB to that harmonic, a bar down adds as much with its phase flipped. Drive pushes harder into the curve without changing the level: gently, the levels shown; past full level, odd harmonics rise. Mix blends it with the original. Saturator: Soft rounds peaks off, Hard cuts them flat, Asymmetric bends one side sooner (adding 2nd and 4th), Gentle never hits an edge. Drive goes to +24 dB; High-pass (60 to 1,200 Hz, 150 to start) keeps the bass out of it and adds it back clean.</p>
+    <p class="line help">Harmonics adds the harmonics real equipment puts on music. The 300B is modelled from Western Electric's 1939 data sheet, the 845, 6SN7 and 12AU7 from theirs. Tape is mostly 3rd harmonic, Vinyl mostly 2nd. Drive (up to +12 dB; drag it or type a value) pushes harder into the curve without changing the level: gently, the levels shown; past full level, odd harmonics rise. Mix blends it with the original. It works on the track as mastered, so your volume and the site's loudness normalization don't change it. For a saturator, see Customize > Experimental.</p>
     </div>
     </div>
     <div class="item" id="item-feed">
@@ -586,6 +595,31 @@
     </div>
     </div>
     <p class="line" id="engineNote"></p>
+    <div class="item" id="item-speed">
+    <button class="switch lead" type="button" role="switch" aria-checked="false" data-item="speed">
+      <span class="bubble" aria-hidden="true"></span><span class="track" aria-hidden="true"></span><span>Speed <small class="sub" id="sub-speed"></small></span>
+    </button>
+    <div class="menu" id="menu-speed">
+    <div class="speed" id="speedZone">
+      <p class="big" id="speedNow">1×</p>
+    </div>
+    <input type="range" id="speed" min="0.25" max="3" step="0.05" value="1" aria-label="Playback speed">
+    <div class="presets" role="group" aria-label="Speed presets">
+      <button type="button" data-speed="0.5">0.5×</button>
+      <button type="button" data-speed="0.75">0.75×</button>
+      <button type="button" data-speed="1">1×</button>
+      <button type="button" data-speed="1.25">1.25×</button>
+      <button type="button" data-speed="1.5">1.5×</button>
+      <button type="button" data-speed="2">2×</button>
+    </div>
+    <p class="line" id="speedNote"></p>
+    <p class="line help">Without opening this: hold Option (Alt) and scroll over the video, or press Option + ↑ / ↓. Option + 0 resets to 1×.</p>
+    <button class="switch main" type="button" role="switch" aria-checked="true" data-key="pitchCorrection">
+      <span>Pitch correction</span>
+      <span class="track" aria-hidden="true"></span>
+    </button>
+    </div>
+    </div>
     </details>
     <div class="tone-list" id="toneList" hidden></div>
   </section>
@@ -623,13 +657,6 @@
   </section>
   </div>
 
-  <section data-group="speed" id="speedSection" hidden>
-    <details>
-      <summary><h2>Speed</h2><span class="peek" id="peek-speed"></span></summary>
-    <div id="speedMain"></div>
-    </details>
-  </section>
-
   <section data-group="presets">
     <details>
       <summary><h2>Presets</h2><span class="peek" id="peek-presets"></span></summary>
@@ -646,31 +673,55 @@
   <section class="custom">
     <details id="customize">
       <summary><h2>Customize</h2><span class="peek" id="peek-customize"></span></summary>
-      <h3 class="subhead">Speed</h3>
-      <div id="speedCustom"><div id="speedBlock">
-    <div class="speed" id="speedZone">
-      <p class="big" id="speedNow">1×</p>
-    </div>
-    <input type="range" id="speed" min="0.25" max="3" step="0.05" value="1" aria-label="Playback speed">
-    <div class="presets" role="group" aria-label="Speed presets">
-      <button type="button" data-speed="0.5">0.5×</button>
-      <button type="button" data-speed="0.75">0.75×</button>
-      <button type="button" data-speed="1">1×</button>
-      <button type="button" data-speed="1.25">1.25×</button>
-      <button type="button" data-speed="1.5">1.5×</button>
-      <button type="button" data-speed="2">2×</button>
-    </div>
-    <p class="line" id="speedNote"></p>
-    <p class="line help">Without opening this: hold Option (Alt) and scroll over the video, or press Option + ↑ / ↓. Option + 0 resets to 1×.</p>
-    <button class="switch main" type="button" role="switch" aria-checked="true" data-key="pitchCorrection">
-      <span>Pitch correction</span>
-      <span class="track" aria-hidden="true"></span>
+      <h3 class="subhead">Experimental</h3>
+      <div id="satHome">
+    <div class="item" id="item-sat">
+    <button class="switch lead" type="button" role="switch" aria-checked="false" data-key="satOn">
+      <span class="bubble" aria-hidden="true"></span><span class="track" aria-hidden="true"></span><span>Saturator <small class="sub" id="sub-sat"></small></span>
     </button>
-      </div></div>
-      <button class="switch" type="button" role="switch" aria-checked="false" id="speedOut">
-        <span>Show speed in the main panel</span>
-        <span class="track" aria-hidden="true"></span>
-      </button>
+    <div class="menu" id="menu-sat">
+      <div class="presets" id="satMode" role="group" aria-label="What goes through the bands">
+        <button type="button" data-satmode="stereo" aria-pressed="true">Stereo</button>
+        <button type="button" data-satmode="mid" aria-pressed="false">Mid</button>
+        <button type="button" data-satmode="side" aria-pressed="false">Side</button>
+      </div>
+      <p class="line" id="satModeHint"></p>
+      <svg class="tube-graph" id="xoGraph" viewBox="0 0 300 106" role="img" aria-label="Crossovers: drag a handle to move it"></svg>
+      <div class="sat-bands">
+      <div class="sat-band" id="satBand0"><b>Bass</b><small class="range"></small>
+        <select aria-label="Bass shape"><option value="off">Off</option><optgroup label="Saturator"><option value="soft">Soft</option><option value="hard">Hard</option><option value="asym">Asymmetric</option><option value="gentle">Gentle</option></optgroup><optgroup label="Tube"><option value="300b">300B</option><option value="845">845</option><option value="6sn7">6SN7</option><option value="12au7">12AU7</option></optgroup><optgroup label="Media"><option value="tape">Tape</option><option value="vinyl">Vinyl</option></optgroup></select>
+        <div class="sat-sliders">
+          <label><input type="range" name="drive" min="0" max="12" step="0.5" aria-label="Bass drive"><input type="number" class="typed" min="0" max="12" step="0.5" aria-label="Bass drive, dB"><span>Drive</span></label>
+          <label><input type="range" name="mix" min="0" max="100" step="1" aria-label="Bass mix"><output></output><span>Mix</span></label>
+        </div>
+        <svg viewBox="0 0 80 46" role="img" aria-label="Bass: 2nd to 6th harmonic"></svg>
+        <p class="line"></p>
+      </div>
+      <div class="sat-band" id="satBand1"><b>Mid</b><small class="range"></small>
+        <select aria-label="Mid shape"><option value="off">Off</option><optgroup label="Saturator"><option value="soft">Soft</option><option value="hard">Hard</option><option value="asym">Asymmetric</option><option value="gentle">Gentle</option></optgroup><optgroup label="Tube"><option value="300b">300B</option><option value="845">845</option><option value="6sn7">6SN7</option><option value="12au7">12AU7</option></optgroup><optgroup label="Media"><option value="tape">Tape</option><option value="vinyl">Vinyl</option></optgroup></select>
+        <div class="sat-sliders">
+          <label><input type="range" name="drive" min="0" max="12" step="0.5" aria-label="Mid drive"><input type="number" class="typed" min="0" max="12" step="0.5" aria-label="Mid drive, dB"><span>Drive</span></label>
+          <label><input type="range" name="mix" min="0" max="100" step="1" aria-label="Mid mix"><output></output><span>Mix</span></label>
+        </div>
+        <svg viewBox="0 0 80 46" role="img" aria-label="Mid: 2nd to 6th harmonic"></svg>
+        <p class="line"></p>
+      </div>
+      <div class="sat-band" id="satBand2"><b>Treble</b><small class="range"></small>
+        <select aria-label="Treble shape"><option value="off">Off</option><optgroup label="Saturator"><option value="soft">Soft</option><option value="hard">Hard</option><option value="asym">Asymmetric</option><option value="gentle">Gentle</option></optgroup><optgroup label="Tube"><option value="300b">300B</option><option value="845">845</option><option value="6sn7">6SN7</option><option value="12au7">12AU7</option></optgroup><optgroup label="Media"><option value="tape">Tape</option><option value="vinyl">Vinyl</option></optgroup></select>
+        <div class="sat-sliders">
+          <label><input type="range" name="drive" min="0" max="12" step="0.5" aria-label="Treble drive"><input type="number" class="typed" min="0" max="12" step="0.5" aria-label="Treble drive, dB"><span>Drive</span></label>
+          <label><input type="range" name="mix" min="0" max="100" step="1" aria-label="Treble mix"><output></output><span>Mix</span></label>
+        </div>
+        <svg viewBox="0 0 80 46" role="img" aria-label="Treble: 2nd to 6th harmonic"></svg>
+        <p class="line"></p>
+      </div>
+      </div>
+    <p class="line" id="satNote"></p>
+    <p class="line help">A saturator in three bands: drag the two handles to set where Bass, Mid and Treble meet. Each band has its own shape: a saturator (Soft rounds peaks off, Hard cuts them flat, Asymmetric bends one side sooner, adding 2nd and 4th, Gentle never hits an edge), one of Harmonics' tubes, Tape or Vinyl, or Off to leave it clean. Drive goes up to +12 dB; drag it or type a value. Mix blends each band with the original. Stereo puts left and right through the bands; Mid only the middle of the stereo picture, Side only its edges, the rest passing clean. It works on the track as mastered, so your volume and the site's loudness normalization don't change how hard it drives. It runs after Harmonics; move it in Sound path.</p>
+    </div>
+    </div>
+      </div>
+      <p class="line" id="satAway" hidden>On: it is in Tone, in its place in the sound path.</p>
       <h3 class="subhead">Convolution</h3>
       <div id="convHome">
     <div class="item" id="item-conv">
