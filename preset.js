@@ -6,11 +6,12 @@
 const Preset = (() => {
   const LINK = 'https://bestaudioenhancer.com/p#';
   const NAME_MAX = 40;
-  const TUBES = { '300b': '300B', 845: '845', '6sn7': '6SN7', '12au7': '12AU7', tape: 'Tape', vinyl: 'Vinyl', custom: 'Custom',
-    soft: 'Soft saturator', hard: 'Hard saturator', asym: 'Asymmetric saturator', gentle: 'Gentle saturator' };
+  const TUBES = { '300b': '300B', 845: '845', '6sn7': '6SN7', '12au7': '12AU7', tape: 'Tape', vinyl: 'Vinyl' };
+  const OLD_SATURATORS = ['soft', 'hard', 'asym', 'gentle']; // 5.2's, now shapes in the Saturator's bands
+  const MODES = { stereo: 'stereo', mid: 'mid only', side: 'side only' };
   const FEEDS = { light: 'Light', medium: 'Medium', strong: 'Strong', custom: 'Custom', mono: 'Mono', resistor: 'Resistor' };
   const GUARDS = { limiter: 'Intelligent', cap: 'Gain limit', off: 'Off' };
-  const STAGES = ['beef', 'tube', 'feed', 'conv', 'pad', 'guard'];
+  const STAGES = ['beef', 'tube', 'sat', 'feed', 'conv', 'pad', 'guard'];
 
   // A number setting: its link key, range and step (the popup's sliders).
   const num = (key, lo, hi, step) => ({ key, ok: v => { const n = Number(v); return v !== '' && n >= lo && n <= hi && Math.abs(n / step - Math.round(n / step)) < 1e-9; } });
@@ -19,9 +20,12 @@ const Preset = (() => {
   // setting -> link key and check. Values stay strings, as storage keeps them.
   const FIELDS = {
     tube: { key: 'tube', ok: v => v === 'off' || pick('', TUBES).ok(v) },
-    tubeDrive: num('td', 0, 24, 0.5), tubeMix: num('tm', 0, 100, 1), tubeHp: num('hp', 60, 1200, 10),
-    tubeCustom: list('tc', v => v !== '' && Number(v) >= -130 && Number(v) <= -10),
-    tubePhase: list('tp', v => v === '1' || v === '-1'),
+    tubeDrive: num('td', 0, 12, 0.5), tubeMix: num('tm', 0, 100, 1),
+    // Saturator (on stored as true/false), as harmonics.js keeps it: shape:drive:mix for bass, mid, treble; two crossovers; stereo, mid or side
+    satOn: { key: 'sat', ok: v => v === 'true' || v === 'false' },
+    satBands: { key: 'sb', ok: v => { const l = String(v).split(','); return l.length === 3 && l.every(b => /^(off|soft|hard|asym|gentle|300b|845|6sn7|12au7|tape|vinyl):\d{1,2}(\.5)?:\d{1,3}$/.test(b) && Number(b.split(':')[1]) <= 12 && Number(b.split(':')[2]) <= 100); } },
+    satXo: { key: 'sx', ok: v => { const [lo, hi] = String(v).split(',').map(Number); return /^\d+,\d+$/.test(v) && lo >= 60 && lo <= 1000 && hi >= 1000 && hi <= 10000 && hi >= 2 * lo; } },
+    satMode: pick('sm', MODES),
     crossfeed: { key: 'xf', ok: v => v === 'off' || pick('', FEEDS).ok(v) },
     feedDb: num('fdb', 1, 15, 0.5), feedHz: num('fhz', 300, 2000, 10), feedUs: num('fus', 100, 700, 10),
     feedRes: num('fres', 0, 6, 1), feedSrc: num('fsrc', -1, 3, 1),
@@ -30,9 +34,9 @@ const Preset = (() => {
     order: { key: 'order', ok: v => String(v).split(',').sort().join() === STAGES.slice().sort().join() }
   };
   const DEFAULTS = {
-    tube: 'off', tubeDrive: '0', tubeMix: '100', tubeHp: '150', tubeCustom: '-40,-58,-73,-86,-98', tubePhase: '1,1,1,1,1',
+    tube: 'off', tubeDrive: '0', tubeMix: '100', satOn: 'false', satBands: 'asym:6:100,soft:3:100,off:0:100', satXo: '250,2500', satMode: 'stereo',
     crossfeed: 'off', feedDb: '6', feedHz: '700', feedUs: '280', feedRes: '6', feedSrc: '0',
-    beef: 'off', beefDb: '12', guardMode: 'limiter', order: 'beef,tube,feed,conv,pad,guard'
+    beef: 'off', beefDb: '12', guardMode: 'limiter', order: 'beef,tube,sat,feed,conv,pad,guard'
   };
 
   // Names are shown as text only; spaces collapse, control and direction characters go, and they're cut to NAME_MAX.
@@ -58,10 +62,24 @@ const Preset = (() => {
     const name = cleanName(params.get('n'));
     if (!name) return null;
     const values = { ...DEFAULTS };
+    const order = (params.get('order') || '').split(',');
+    if (order.length === 6 && !order.includes('sat') && order.includes('tube')) { // a 5.2 order: the Saturator after Harmonics
+      order.splice(order.indexOf('tube') + 1, 0, 'sat');
+      params.set('order', order.join(','));
+    }
     for (const [setting, field] of Object.entries(FIELDS)) {
       const value = params.get(field.key);
       if (value != null && field.ok(value)) values[setting] = value;
     }
+    // A 5.2 link with a saturator: the Saturator with that shape above its high-pass (harmonics.js's upgradeSaturator).
+    const old = params.get('tube');
+    if (OLD_SATURATORS.includes(old)) {
+      const drive = num('', 0, 24, 0.5).ok(params.get('td')) ? params.get('td') : '0';
+      const hp = num('', 60, 1000, 10).ok(params.get('hp')) ? params.get('hp') : '150';
+      const band = old + ':' + Math.min(12, Number(drive)) + ':' + values.tubeMix; // 5.2 went to +24
+      Object.assign(values, { tube: 'off', tubeDrive: '0', tubeMix: '100', satOn: 'true', satBands: 'off:0:100,' + band + ',' + band, satXo: hp + ',2500' });
+    }
+    values.satOn = values.satOn === 'true'; // stored as a switch
     // The popup keeps the last tube and crossfeed picks while they're off; set them to what this preset uses.
     if (values.tube !== 'off') values.tubeName = values.tube;
     if (values.crossfeed !== 'off') values.feedName = values.crossfeed;
@@ -73,6 +91,7 @@ const Preset = (() => {
   function describe(values) {
     const lines = [];
     if (values.tube !== 'off') lines.push('Harmonics: ' + TUBES[values.tube] + (Number(values.tubeDrive) ? ', drive +' + values.tubeDrive + ' dB' : '') + (values.tubeMix !== '100' ? ', mix ' + values.tubeMix + '%' : ''));
+    if (values.satOn) lines.push('Saturator: ' + MODES[values.satMode] + ', ' + values.satBands.split(',').map((b, i) => ['bass', 'mid', 'treble'][i] + ' ' + (TUBES[b.split(':')[0]] || b.split(':')[0])).join(', '));
     if (values.crossfeed !== 'off') lines.push('Crossfeed: ' + FEEDS[values.crossfeed]);
     if (values.beef !== 'off') lines.push('B-Mode: ' + (values.beefDb > 0 ? '+' : '') + values.beefDb + ' dB at ' + values.beef + ' Hz');
     if (values.guardMode !== 'limiter') lines.push('Peak guard: ' + GUARDS[values.guardMode]);
