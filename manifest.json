@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
   "name": "BAE",
-  "version": "5.2.1",
+  "version": "5.3",
   "description": "B-audio Enhancer. Purist playback, codec choice, speed and output control for web media players.",
   "permissions": [
     "storage",
     "scripting",
     "activeTab",
     "declarativeNetRequestWithHostAccess",
-    "unlimitedStorage"
+    "unlimitedStorage",
+    "sidePanel"
   ],
   "host_permissions": [
     "https://*.youtube.com/*",
@@ -23,6 +24,9 @@
       "32": "icons/icon-32.png",
       "48": "icons/icon-48.png"
     }
+  },
+  "side_panel": {
+    "default_path": "popup.html?panel"
   },
   "background": {
     "service_worker": "background.js",

@@ -35,9 +35,9 @@
     trueVolume: false, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
     speed: 1, pitchCorrection: true, unity: false, unityAt: 0, crossfeed: 'off', beef: 'off', beefDb: '12', guardMode: 'limiter', audioPath: 'tap',
     outputId: '', outputLabel: '',
-    feedDb: '6', feedHz: '700', feedUs: '280', feedRes: '6', feedSrc: '0', order: 'beef,tube,feed,conv,pad,guard',
+    feedDb: '6', feedHz: '700', feedUs: '280', feedRes: '6', feedSrc: '0', order: 'beef,tube,sat,feed,conv,pad,guard',
     convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
-    tube: 'off', tubeDrive: '0', tubeMix: '100', tubeHp: '150', tubeCustom: '-40,-58,-73,-86,-98', tubePhase: '1,1,1,1,1'
+    tube: 'off', tubeDrive: '0', tubeMix: '40', satOn: false, ...SAT_DEFAULTS
   };
   // setting -> attribute / localStorage name for page.js
   const NAMES = {
@@ -49,6 +49,7 @@
     pitchCorrection: 'yta-pitch',
     unity: 'yta-unity',
     convOn: 'yta-conv',
+    satOn: 'yta-saton',
     convNorm: 'yta-convnorm'
   };
   const isTop = window === window.top;
@@ -76,11 +77,12 @@
     ['feedUs', 'yta-feedus', /^\d{3}$/],
     ['feedRes', 'yta-feedres', /^\d$/],
     ['feedSrc', 'yta-feedsrc', /^-?\d$/],
-    ['order', 'yta-order', /^[a-z]{3,5}(,[a-z]{3,5}){5}$/],
-    ['tube', 'yta-tube', [...Object.keys(TUBE_CURVES), ...Object.keys(SATURATORS), 'custom']],
+    ['order', 'yta-order', /^[a-z]{3,5}(,[a-z]{3,5}){6}$/],
+    ['tube', 'yta-tube', Object.keys(TUBE_CURVES)],
     ['tubeDrive', 'yta-tubedrive', /^\d{1,2}(\.5)?$/], // page.js clamps these
     ['tubeMix', 'yta-tubemix', /^\d{1,3}$/],
-    ['tubeHp', 'yta-tubehp', /^\d{1,4}$/],
+    ['satXo', 'yta-satxo', /^\d{2,4},\d{4,5}$/], // page.js checks the ranges
+    ['satMode', 'yta-satmode', SAT_MODES],
     ['convMix', 'yta-convmix', /^\d{1,3}$/],
     ['convTrim', 'yta-convtrim', /^-?\d{1,2}(\.5)?$/],
     ['convDelay', 'yta-convdelay', /^\d{1,2}$/],
@@ -99,7 +101,7 @@
   // Safari keeps streamed video sound from the engine on Tap: YouTube effects use Rebuild.
   const SAFARI = /^((?!chrome|chromium|android).)*safari/i.test(navigator.userAgent);
   const YOUTUBE = /(^|\.)youtube(-nocookie)?\.com$/.test(location.hostname);
-  const effectsOn = s => [s.beef, s.tube, s.crossfeed].some(v => v && v !== 'off') || !!(s.convOn && s.irName);
+  const effectsOn = s => [s.beef, s.tube, s.crossfeed].some(v => v && v !== 'off') || !!s.satOn || !!(s.convOn && s.irName);
   const engineAttached = () => { try { return !!JSON.parse(pageStatus() || '{}').padOn; } catch (_) { return false; } };
   const reloadPage = () => {
     if (document.visibilityState === 'visible') location.reload();
@@ -107,7 +109,7 @@
   };
   const push = all => {
     const site = (all.codecs && all.codecs[HOST]) || {};
-    const settings = { ...all, audioCodec: site.audioCodec, videoCodec: site.videoCodec };
+    const settings = { ...all, ...upgradeSaturator(all), audioCodec: site.audioCodec, videoCodec: site.videoCodec }; // popup.js saves the upgrade
     if (settings.unity && settings.audioPath !== 'tap') {
       settings.audioPath = 'tap';
       Promise.resolve(api.storage.local.set({ audioPath: 'tap' })).catch(() => {});
@@ -134,8 +136,7 @@
     }
     publish('yta-output', typeof settings.outputId === 'string' ? settings.outputId : '');
     publish('yta-unity-at', String(Number(settings.unityAt) || 0));
-    if (SATURATORS[settings.tube]) sendSaturator(settings.tube, Math.min(24, Math.max(0, Number(settings.tubeDrive) || 0)));
-    else sendCustom(settings.tubeCustom + '|' + settings.tubePhase);
+    sendSat(settings.satBands);
     document.dispatchEvent(new Event('yta-settings'));
   };
 
@@ -240,29 +241,16 @@
   const sendCurves = () => document.dispatchEvent(new CustomEvent('yta-tube-curves', { detail: JSON.stringify({ span: TUBE_SPAN, curves: TUBE_CURVES }) }));
   document.addEventListener('yta-tube-query', sendCurves);
   sendCurves();
-  // Custom: built from the harmonic levels (harmonics.js).
-  let customSent = '';
-  function sendCustom(text, again) { // text: "levels|phases"
-    const [levelText, phaseText] = String(text).split('|');
-    const levels = parseHarmonics(levelText) || parseHarmonics(DEFAULTS.tubeCustom);
-    const phases = parsePhases(phaseText);
-    const key = levels.join(',') + '|' + phases.join(',');
-    if (key === customSent && !again) return;
-    customSent = key;
-    document.dispatchEvent(new CustomEvent('yta-tube-custom', { detail: JSON.stringify(harmonicsCurve(levels, TUBE_SPAN, phases)) }));
+  // Saturator: a curve per band, bass, mid and treble, each with its drive and mix in (harmonics.js).
+  let satSent = '';
+  function sendSat(text, again) {
+    const bands = parseBands(text);
+    const key = bandsText(bands);
+    if (key === satSent && !again) return;
+    satSent = key;
+    document.dispatchEvent(new CustomEvent('yta-sat-curves', { detail: JSON.stringify({ bands: bands.map(band => bandCurve(band, TUBE_SPAN)) }) }));
   }
-  // A saturator rides in Custom's slot, its curve drawn at the drive asked for.
-  function sendSaturator(name, driveDb) {
-    const key = name + '@' + driveDb;
-    if (key === customSent) return;
-    customSent = key;
-    document.dispatchEvent(new CustomEvent('yta-tube-custom', { detail: JSON.stringify(saturatorCurve(name, driveDb, TUBE_SPAN)) }));
-  }
-  document.addEventListener('yta-tube-query', () => {
-    const name = current && current.tube;
-    if (SATURATORS[name]) { customSent = ''; sendSaturator(name, Math.min(24, Math.max(0, Number(current.tubeDrive) || 0))); }
-    else sendCustom(customSent && !customSent.includes('@') ? customSent : DEFAULTS.tubeCustom, true);
-  });
+  document.addEventListener('yta-tube-query', () => sendSat(satSent || SAT_DEFAULTS.satBands, true));
 
   // Bandcamp file parts page.js can't read (Safari); background.js fetches them.
   // bcbits.com only, checked there too.

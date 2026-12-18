@@ -658,6 +658,7 @@
     settings.feedCustom = readFeedCustom();
     settings.conv = readConv();
     settings.tube = readTube();
+    settings.sat = readSat();
     settings.order = readOrder();
     settings.beef = readBeef();
     settings.beefDb = readBeefDb();
@@ -702,6 +703,7 @@
       status.crossfeed = settings.crossfeed;
       status.convOn = effConv();
       status.tubeReady = !!(padded.has(media) && padded.get(media).shaper);
+      status.satReady = !!(padded.has(media) && padded.get(media).satShapers);
       status.convReady = !!(padded.has(media) && padded.get(media).convolver);
       status.order = settings.order.join(',');
       status.beef = settings.beef;
@@ -960,23 +962,33 @@
     } catch (_) { tubeCurves = null; }
     retuneAll();
   });
-  let tubeCustom = null; // Custom curve, built by bridge.js from the user's five harmonic levels
-  let tubeStamp = 0;     // bumps per Custom curve so the shaper redraws
-  document.addEventListener('yta-tube-custom', event => {
-    try { tubeCustom = JSON.parse(event.detail); } catch (_) { tubeCustom = null; }
-    tubeStamp++;
+  let satCurves = null; // Saturator's three curves from bridge.js, bass, mid and treble (harmonics.js)
+  let satStamp = 0;      // bumps per new set so the shapers redraw
+  document.addEventListener('yta-sat-curves', event => {
+    try {
+      const got = JSON.parse(event.detail);
+      satCurves = Array.isArray(got.bands) && got.bands.length === 3 ? got.bands : null;
+    } catch (_) { satCurves = null; }
+    satStamp++;
     retuneAll();
   });
-  const SATURATORS = new Set(['soft', 'hard', 'asym', 'gentle']); // harmonics.js draws these, drive included
-  const curveOf = name => (name === 'custom' || SATURATORS.has(name) ? tubeCustom : tubeCurves && tubeCurves[name]);
+  const curveOf = name => tubeCurves && tubeCurves[name];
+  const readXo = () => { // Saturator's crossovers, Hz; as harmonics.js's parseXo
+    const [lo, hi] = readText('yta-satxo').split(',').map(Number);
+    return lo >= 60 && lo <= 1000 && hi >= 1000 && hi <= 10000 && hi >= 2 * lo ? [lo, hi] : [250, 2500];
+  };
   document.dispatchEvent(new Event('yta-tube-query'));
   const readTube = () => ({
     curve: /^[a-z0-9]{2,8}$/.test(readText('yta-tube')) ? readText('yta-tube') : 'auto', // any tube in tube.js
-    drive: clampNum(readText('yta-tubedrive'), 0, 5, 0), // past +5 dB it stops sounding like a tube and starts sounding broken
-    mix: clampNum(readText('yta-tubemix'), 0, 100, 100) / 100,
-    hp: clampNum(readText('yta-tubehp'), 60, 1200, 150) // Saturator: below this skips the shaper; always on
+    drive: clampNum(readText('yta-tubedrive'), 0, 12, 0), // past +5 dB the odd harmonics take over: up to +12 for those who want it
+    mix: clampNum(readText('yta-tubemix'), 0, 100, 100) / 100
   });
-  const STAGES = ['beef', 'tube', 'feed', 'conv', 'pad', 'guard'];
+  const readSat = () => ({
+    on: readOff('yta-saton'),
+    mode: readChoice('yta-satmode', ['stereo', 'mid', 'side'], 'stereo'), // what goes through the bands
+    xo: readXo()
+  });
+  const STAGES = ['beef', 'tube', 'sat', 'feed', 'conv', 'pad', 'guard'];
   const readOrder = () => {
     const list = readText('yta-order').split(',');
     return list.length === STAGES.length && STAGES.every(stage => list.includes(stage)) ? list : STAGES.slice();
@@ -984,6 +996,7 @@
   settings.feedCustom = readFeedCustom();
   settings.conv = readConv();
   settings.tube = readTube();
+  settings.sat = readSat();
   settings.order = readOrder();
 
   // IR arrives as base64 WAV; decoded once an engine exists.
@@ -1070,15 +1083,16 @@
   const effBeef = () => (settings.unity || !settings.beefDb ? 'off' : settings.beef);
   const effConv = () => !settings.unity && settings.conv.on && !!irBytes;
   const effTube = () => (settings.unity || settings.tube.curve === 'auto' ? 'off' : settings.tube.curve);
-  const wantsEngine = () => effPad() !== 0 || effFeed() !== 'off' || effBeef() !== 'off' || effConv() || effTube() !== 'off';
+  const effSat = () => !settings.unity && settings.sat.on && !!satCurves;
+  const wantsEngine = () => effPad() !== 0 || effFeed() !== 'off' || effBeef() !== 'off' || effConv() || effTube() !== 'off' || effSat();
   // dB a full-level signal could exceed full scale (a B-Mode cut can't).
   const beefLifts = () => effBeef() !== 'off' && settings.beefDb > 0;
   const TUBE_OVER_DB = 0.5; // a full swing comes out up to 6% (0.5 dB) above full scale (bae_tubes.py prints each peak)
-  // Saturators, measured on a mastered track: +1.5 dB; with the high-pass the clean bass is added back on top
-  // of a band driven to full scale, up to +6.5 dB (6.4 dB at +24 dB drive).
-  const tubeOverDb = () => (!SATURATORS.has(effTube()) ? TUBE_OVER_DB : settings.tube.hp ? 6.5 : 1.5);
+  // ponytail: the Saturator's three bands each come out at up to full scale; measured on a mastered track the 5.2
+  // one-band saturator with its clean bass added back peaked +6.5 dB, so the same allowance. Measure this one if the guard pumps.
+  const SAT_OVER_DB = 6.5;
   const overshootDb = () => Math.max(0, effPad()) + (beefLifts() ? BEEF_OVER_DB : 0) + (effConv() ? Math.max(0, settings.conv.trim) : 0) +
-    (effTube() !== 'off' ? tubeOverDb() : 0);
+    (effTube() !== 'off' ? TUBE_OVER_DB : 0) + (effSat() ? SAT_OVER_DB : 0);
   const effGuard = () => settings.guard === 'limiter' && overshootDb() > 0;
 
   // The cap: sound arrives already turned down by element volume and can't exceed full level,
@@ -1209,13 +1223,83 @@
     try { if (node && typeof node.disconnect === 'function') node.disconnect(); } catch (_) { /* already apart */ }
   }
 
-  // Six stages, each with an in and out, joined in settings.order (see wire):
+  // Saturator's mid/side: three 2x2 mixes of the channels, [out][in], as gains (glided, so switching
+  // doesn't click). Through the bands (P), round them clean (C), then back to left and right (D).
+  // Mid is (L+R)/2 and side (L-R)/2, so L = mid + side and R = mid - side.
+  const I2 = [[1, 0], [0, 1]], O2 = [[0, 0], [0, 0]], LR = [[1, 1], [1, -1]];
+  const MS_MATRICES = {
+    stereo: [I2, O2, I2],
+    mid: [[[0.5, 0.5], [0, 0]], [[0, 0], [0.5, -0.5]], LR],
+    side: [[[0, 0], [0.5, -0.5]], [[0.5, 0.5], [0, 0]], LR],
+    none: [O2, O2, I2]
+  };
+  //   satDrive -> msIn -+-> P -> crossover -> bass / mid / treble shapers -+-> msSum -> D -> msOut -> satOut
+  //                      +-> C -> clean (a straight-line 4x shaper, as late) -+
+  // Crossover: xLp and xHp, Butterworth; mid is in - xLp - xHp, so unshaped the bands add back to exactly the input.
+  function buildBands(chain) {
+    const stereo = () => { // two channels whatever comes in: mono plays in both
+      const made = engine.createGain();
+      made.channelCount = 2;
+      made.channelCountMode = 'explicit';
+      made.channelInterpretation = 'speakers';
+      return made;
+    };
+    const matrix = (from, to) => {
+      const split = engine.createChannelSplitter(2), merge = engine.createChannelMerger(2);
+      from.connect(split);
+      merge.connect(to);
+      return [0, 1].map(o => [0, 1].map(i => {
+        const gain = engine.createGain();
+        gain.gain.value = 0;
+        split.connect(gain, i);
+        gain.connect(merge, 0, o);
+        return gain;
+      }));
+    };
+    const filter = type => {
+      const made = engine.createBiquadFilter();
+      made.type = type;
+      made.Q.value = -3.0103; // in dB here: Butterworth
+      return made;
+    };
+    chain.msIn = stereo();
+    chain.bandIn = stereo();
+    chain.cleanIn = stereo();
+    chain.msSum = stereo();
+    chain.msOut = engine.createGain();
+    chain.msOut.gain.value = 0;
+    chain.satDrive.connect(chain.msIn);
+    chain.msP = matrix(chain.msIn, chain.bandIn);
+    chain.msC = matrix(chain.msIn, chain.cleanIn);
+    chain.msD = matrix(chain.msSum, chain.msOut);
+    chain.msOut.connect(chain.satOut);
+    chain.xLp = filter('lowpass');
+    chain.xHp = filter('highpass');
+    chain.xMid = engine.createGain();
+    for (const band of [chain.xLp, chain.xHp]) {
+      const minus = engine.createGain();
+      minus.gain.value = -1;
+      chain.bandIn.connect(band);
+      band.connect(minus);
+      minus.connect(chain.xMid);
+    }
+    chain.bandIn.connect(chain.xMid);
+    const clean = engine.createWaveShaper();
+    clean.curve = new Float32Array([-tubeSpan, tubeSpan]);
+    clean.oversample = '4x';
+    chain.cleanIn.connect(clean);
+    clean.connect(chain.msSum);
+  }
+
+  // Seven stages, each with an in and out, joined in settings.order (see wire):
   //
   //   beef   pre -+-> flat ----------+-> beefOut
   //               +-> shelf -> out --+
   //   feed   feedIn -> split L/R -> (direct + crossfed) -> merge -> feedOut
   //   tube   tubeIn -+-> tubeThru ----------------------------+-> tubeOut
   //                  +-> tubeDrive -> shaper -> tubeMakeup ----+
+  //   sat    satIn -+-> satThru -------------------------------+-> satOut
+  //                 +-> satDrive -> mid/side and three bands ---+  (see buildBands, built when first on)
   //   conv   convIn -+-> dry ----------------------------------+-> convOut
   //                  +-> delay -> convolver -> wet -> convTrim -+
   //   pad    gain
@@ -1230,7 +1314,7 @@
     const gain = engine.createGain();
     const chain = { gain, direct: [], cross: [], filters: [], delays: [], feedHz: FEED_CUTOFF_HZ, split, pre: null, flat: null, shelf: null, shelfOut: null,
       beef: 'off', thru: null, limiter: null, trim: null, guarded: false, media, source, head: null, order: '',
-      convolver: null, convKey: '', shaper: null, tubeKey: '' };
+      convolver: null, convKey: '', shaper: null, tubeKey: '', satShapers: null, satKey: '' };
     for (const side of [0, 1]) {
       const direct = engine.createGain();
       split.connect(direct, side);
@@ -1284,6 +1368,15 @@
     chain.tubeThru.connect(chain.tubeOut);
     chain.tubeIn.connect(chain.tubeDrive);
     chain.tubeMakeup.connect(chain.tubeOut);
+    // sat
+    chain.satIn = node();
+    chain.satThru = node();
+    chain.satDrive = node();
+    chain.satOut = node();
+    chain.satIn.connect(chain.satThru);
+    chain.satThru.connect(chain.satOut);
+    chain.satIn.connect(chain.satDrive);
+    media.addEventListener('volumechange', () => curveLevels(chain)); // the player's turn-down, kept up (see curveLevels)
     // guard
     chain.guardIn = node();
     chain.thru = node();
@@ -1291,7 +1384,7 @@
     chain.guardIn.connect(chain.thru);
     chain.thru.connect(chain.guardOut);
     chain.stages = {
-      beef: [chain.pre, chain.beefOut], feed: [chain.feedIn, chain.feedOut], tube: [chain.tubeIn, chain.tubeOut], conv: [chain.convIn, chain.convOut],
+      beef: [chain.pre, chain.beefOut], feed: [chain.feedIn, chain.feedOut], tube: [chain.tubeIn, chain.tubeOut], sat: [chain.satIn, chain.satOut], conv: [chain.convIn, chain.convOut],
       pad: [gain, gain], guard: [chain.guardIn, chain.guardOut]
     };
     wire(chain);
@@ -1324,6 +1417,24 @@
     from.connect(engine.destination);
     chain.head = chain.stages[settings.order[0]][0];
     chain.order = order;
+  }
+
+  // Harmonics and the Saturator work on the track as mastered: sound reaches the chain already turned
+  // down by the player (its volume and loudness normalization), so it comes up by that much into the
+  // curves and goes back down after. Without this a turned-down track barely reaches them.
+  // ponytail: capped at 30 dB of turn-down; below that the volume is near silent anyway
+  function playerLevel(media) {
+    let level = 1;
+    try { level = patchable ? rawGet(media) : media.volume; } catch (_) { level = 1; }
+    return level > 0 ? Math.min(1, Math.max(0.0316, level)) : 1; // turned right down: nothing to hear either way
+  }
+  function curveLevels(chain) {
+    const level = playerLevel(chain.media);
+    const tubeOn = !!chain.shaper, driveGain = Math.pow(10, settings.tube.drive / 20);
+    glide(chain.tubeDrive.gain, driveGain / (tubeSpan * level)); // the curves run over +-tubeSpan
+    glide(chain.tubeMakeup.gain, tubeOn ? level / driveGain : 0);
+    glide(chain.satDrive.gain, 1 / (tubeSpan * level)); // the Saturator's drive is in its curves
+    if (chain.msOut) glide(chain.msOut.gain, chain.satShapers ? level : 0);
   }
 
   function tune(chain) {
@@ -1377,7 +1488,13 @@
 
     // Tube: curve redrawn when curve or mix changes; removed when off.
     const tube = curveOf(effTube()) ? effTube() : 'off';
-    const tubeKey = tube === 'off' ? '' : tube + '/' + settings.tube.mix + '/' + tubeStamp;
+    const tubeKey = tube === 'off' ? '' : tube + '/' + settings.tube.mix;
+    const shaper = to => {
+      const made = engine.createWaveShaper();
+      made.oversample = '4x'; // keeps the harmonics of high notes from folding back down
+      made.connect(to);
+      return made;
+    };
     if (chain.tubeKey !== tubeKey) {
       if (tube === 'off') {
         const old = chain.shaper; // faded out below, taken apart once silent
@@ -1389,13 +1506,10 @@
       } else {
         try {
           if (!chain.shaper) {
-            chain.shaper = engine.createWaveShaper();
-            chain.shaper.oversample = '4x'; // keeps the harmonics of high notes from folding back down
+            chain.shaper = shaper(chain.tubeMakeup);
             chain.tubeDrive.connect(chain.shaper);
-            chain.shaper.connect(chain.tubeMakeup);
           }
-          const points = curveOf(tube);
-          const mix = settings.tube.mix;
+          const points = curveOf(tube), mix = settings.tube.mix;
           const curve = new Float32Array(points.length);
           for (let i = 0; i < points.length; i++) curve[i] = mix * points[i] + (1 - mix) * tubeSpan * (2 * i / (points.length - 1) - 1);
           chain.shaper.curve = curve;
@@ -1403,43 +1517,45 @@
       }
       chain.tubeKey = tubeKey;
     }
-    const tubeOn = !!chain.shaper;
-    const driveGain = SATURATORS.has(tube) ? 1 : Math.pow(10, settings.tube.drive / 20);
-    // Saturator high-pass (12 dB/oct): the band below goes round the shaper and back in clean as
-    // in - highpass(in), exact at any slope, through a straight-line 4x shaper so both run equally late.
-    const satHz = SATURATORS.has(tube) ? settings.tube.hp : 0;
-    if (satHz && !chain.tubeHp) {
-      chain.tubeHp = engine.createBiquadFilter();
-      chain.tubeHp.type = 'highpass';
-      chain.tubeHp.Q.value = -3.0103; // Web Audio reads a high-pass's Q in dB: -3 dB is Butterworth, flat
-      chain.tubeInv = engine.createGain();
-      chain.tubeInv.gain.value = -1;
-      chain.tubeLow = engine.createGain();
-      chain.tubeLow.gain.value = 0.25; // headroom: in - highpass(in) peaks above full level near the cutoff
-      chain.tubeLowShaper = engine.createWaveShaper();
-      chain.tubeLowShaper.curve = new Float32Array([-4, 4]); // undoes the 0.25: a straight line up to 4x full level
-      chain.tubeLowShaper.oversample = '4x';
-      chain.tubeLowOut = engine.createGain();
-      chain.tubeLowOut.gain.value = 0;
-      chain.tubeHp.connect(chain.tubeInv);
-      chain.tubeInv.connect(chain.tubeLow);
-      chain.tubeIn.connect(chain.tubeLow);
-      chain.tubeLow.connect(chain.tubeLowShaper);
-      chain.tubeLowShaper.connect(chain.tubeLowOut);
-      chain.tubeLowOut.connect(chain.tubeOut);
+    glide(chain.tubeThru.gain, chain.shaper ? 0 : 1);
+
+    // Saturator: three shapers (bass, mid, treble), each curve with its drive and mix in; removed when off.
+    const satKey = effSat() ? String(satStamp) : '';
+    if (chain.satKey !== satKey) {
+      if (!satKey) {
+        const old = chain.satShapers; // faded out below, taken apart once silent
+        chain.satShapers = null;
+        if (old) {
+          setTimeout(() => {
+            [chain.xLp, chain.xMid, chain.xHp].forEach((from, i) => { try { from.disconnect(old[i]); } catch (_) { /* already apart */ } });
+            old.forEach(cut);
+          }, 250);
+        }
+      } else {
+        try {
+          if (!chain.msIn) buildBands(chain);
+          if (!chain.satShapers) {
+            chain.satShapers = [chain.xLp, chain.xMid, chain.xHp].map(from => {
+              const made = shaper(chain.msSum);
+              from.connect(made);
+              return made;
+            });
+          }
+          chain.satShapers.forEach((made, i) => { made.curve = new Float32Array(satCurves[i]); });
+        } catch (error) { noteError('sat', error); }
+      }
+      chain.satKey = satKey;
     }
-    if (chain.tubeHp && !!satHz !== !!chain.tubeSplit) { // tubes go straight in; saturators through the high-pass
-      try { chain.tubeIn.disconnect(chain.tubeHp); } catch (_) { /* not joined */ }
-      try { chain.tubeHp.disconnect(chain.tubeDrive); } catch (_) { /* not joined */ }
-      try { chain.tubeIn.disconnect(chain.tubeDrive); } catch (_) { /* not joined */ }
-      if (satHz) { chain.tubeIn.connect(chain.tubeHp); chain.tubeHp.connect(chain.tubeDrive); } else chain.tubeIn.connect(chain.tubeDrive);
-      chain.tubeSplit = !!satHz;
+    const satOn = !!chain.satShapers;
+    glide(chain.satThru.gain, satOn ? 0 : 1);
+    curveLevels(chain);
+    if (chain.msIn) { // built once on this page: its crossovers, and what goes through the bands
+      glide(chain.xLp.frequency, settings.sat.xo[0]);
+      glide(chain.xHp.frequency, settings.sat.xo[1]);
+      MS_MATRICES[satOn ? settings.sat.mode : 'none'].forEach((m, k) => {
+        [chain.msP, chain.msC, chain.msD][k].forEach((row, o) => row.forEach((gain, i) => glide(gain.gain, m[o][i])));
+      });
     }
-    if (satHz) glide(chain.tubeHp.frequency, satHz);
-    if (chain.tubeLowOut) glide(chain.tubeLowOut.gain, tubeOn && satHz ? 1 : 0);
-    glide(chain.tubeThru.gain, tubeOn ? 0 : 1);
-    glide(chain.tubeDrive.gain, driveGain / tubeSpan);
-    glide(chain.tubeMakeup.gain, tubeOn ? 1 / driveGain : 0);
 
     const beef = effBeef();
     const shape = beef === 'off' ? 'off' : beef + '/' + settings.beefDb; // a new amount needs a new shelf too
@@ -2626,9 +2742,10 @@
       }
       if (effFeed() !== 'off') lines.push('Crossfeed  ' + effFeed());
       if (effTube() !== 'off') {
-        const named = { tape: 'Tape', vinyl: 'Vinyl', custom: 'Custom' }[effTube()] || effTube().toUpperCase();
+        const named = { tape: 'Tape', vinyl: 'Vinyl' }[effTube()] || effTube().toUpperCase();
         lines.push('Harmonics  ' + named + (settings.tube.drive ? ', drive +' + settings.tube.drive + ' dB' : ''));
       }
+      if (effSat()) lines.push('Saturator  ' + settings.sat.mode);
       if (effBeef() !== 'off') lines.push('B-Mode  ' + signed(settings.beefDb) + ' at ' + effBeef() + ' Hz');
     }
     if (settings.showAttenuation && guardDb(media) >= 0.1) {
