@@ -4,74 +4,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// harmonics.js: builds a curve for the Harmonics stage from the level of each
-// harmonic, for the Custom setting. Loaded with bridge.js (which sends page.js
-// the curve) and with the popup (which draws it). Vinyl in tube.js is built the
-// same way, by from_levels in bae/saturation/bae_tubes.py: keep the two alike.
+// harmonics.js: the Saturator, a saturator in three bands. Loaded with bridge.js (which sends
+// page.js each band's curve) and with the popup (which draws each band's harmonics).
 //
-// The curve is x plus one Chebyshev term per harmonic: a full swing (x from -1
-// to 1) through T_k comes out as exactly the kth harmonic, so the levels are
-// what a full swing gets. Signs alternate in pairs so the curve keeps rising,
-// like a tube's; if the levels asked for would still make it fold back, they
-// are all toned down together until it doesn't. Then unity gain at 0, and past
-// a full swing it rounds off with a tanh, both ways (tube.js's grid swing span).
-
-const HARMONIC_SIGNS = [-1, -1, 1, 1, -1]; // 2nd..6th
-const HARMONIC_SOFT = 0.12;
-
-// levels: dB below the tone at a full swing, for the 2nd to 6th harmonic.
-// phases: 1 or -1 each; -1 turns that harmonic upside down (Custom's lower half).
-// eslint-disable-next-line no-unused-vars
-function harmonicsCurve(levels, span, phases, points) {
-  const n = points || 4097;
-  const x = i => span * (2 * i / (n - 1) - 1);
-  const amp = levels.map((db, i) => HARMONIC_SIGNS[i] * (phases ? phases[i] : 1) * Math.pow(10, db / 20));
-  const terms = v => { // sum of a_k T_k(v), |v| <= 1, by the recurrence
-    let t0 = 1, t1 = v, sum = 0;
-    for (let k = 2; k <= 6; k++) {
-      const t2 = 2 * v * t1 - t0;
-      sum += amp[k - 2] * t2;
-      t0 = t1; t1 = t2;
-    }
-    return sum;
-  };
-  const inner = [];
-  for (let i = 0; i < n; i++) if (Math.abs(x(i)) <= 1) inner.push(i);
-  const rises = scale => inner.every((i, j) => j === 0 || x(i) + scale * terms(x(i)) > x(inner[j - 1]) + scale * terms(x(inner[j - 1])));
-  let scale = 1;
-  if (!rises(1)) {
-    let lo = 0, hi = 1;
-    for (let k = 0; k < 30; k++) { scale = (lo + hi) / 2; if (rises(scale)) lo = scale; else hi = scale; }
-    scale = lo;
-  }
-  const y = new Array(n);
-  for (const i of inner) y[i] = x(i) + scale * terms(x(i));
-  const mid = (n - 1) / 2;
-  const zero = y[mid];
-  const slope = (y[mid + 1] - y[mid - 1]) / (x(mid + 1) - x(mid - 1));
-  for (const i of inner) y[i] = (y[i] - zero) / slope;
-  const i1 = inner[inner.length - 1], i0 = inner[0];
-  const s1 = (y[i1] - y[i1 - 8]) / (x(i1) - x(i1 - 8));
-  const s0 = (y[i0 + 8] - y[i0]) / (x(i0 + 8) - x(i0));
-  for (let i = 0; i < n; i++) {
-    if (x(i) > 1) y[i] = y[i1] + HARMONIC_SOFT * Math.tanh((x(i) - 1) * s1 / HARMONIC_SOFT);
-    else if (x(i) < -1) y[i] = y[i0] - HARMONIC_SOFT * Math.tanh((-1 - x(i)) * s0 / HARMONIC_SOFT);
-  }
-  return y;
-}
-
-// The Custom setting as saved: five whole dB, 2nd to 6th, e.g. "-40,-58,-73,-86,-98",
-// and five phases, e.g. "1,1,-1,1,1".
-// eslint-disable-next-line no-unused-vars
-const parseHarmonics = text => {
-  const list = String(text).split(',').map(Number);
-  return list.length === 5 && list.every(v => Number.isFinite(v)) ? list.map(v => Math.min(-10, Math.max(-130, v))) : null;
-};
-// eslint-disable-next-line no-unused-vars
-const parsePhases = text => {
-  const list = String(text).split(',').map(Number);
-  return list.length === 5 && list.every(v => v === 1 || v === -1) ? list : [1, 1, 1, 1, 1];
-};
+// It splits the sound at two crossovers (satXo) into bass, mid and treble; each band has its own
+// shape, drive and mix (satBands). satMode picks what goes through them: left and right (stereo),
+// or only the mid (L+R) or only the side (L-R), the other passing clean.
 
 // Saturator shapes: unity slope at 0, x in, y out. Drive is built into the curve (f(kx) over its own
 // peak), so a full swing still comes out at full scale and quieter sound comes up to meet it.
@@ -81,9 +19,83 @@ const SATURATORS = {
   asym: x => Math.tanh(x + 0.35) - Math.tanh(0.35), // one side bends sooner: 2nd and 4th too
   gentle: x => (Math.abs(x) >= 1.5 ? Math.sign(x) : x - 4 * x * x * x / 27) // a cubic with no hard edge
 };
-// eslint-disable-next-line no-unused-vars
 function saturatorCurve(name, driveDb, span, points) {
   const n = points || 4097, f = SATURATORS[name], k = Math.pow(10, driveDb / 20);
   const peak = Math.max(Math.abs(f(k)), Math.abs(f(-k)));
   return Array.from({ length: n }, (_, i) => f(k * span * (2 * i / (n - 1) - 1)) / peak);
+}
+
+// As saved: "shape:drive:mix" for bass, mid and treble, e.g. "asym:6:100,soft:3:100,off:0:100";
+// crossovers "250,2500" (Hz); mode "stereo", "mid" or "side".
+const SAT_DEFAULTS = { satBands: 'asym:6:100,soft:3:100,off:0:100', satXo: '250,2500', satMode: 'stereo' };
+// A band's shape: a saturator above, or one of Harmonics' models (tube.js), drive ahead of its curve.
+const TUBE_SHAPES = ['300b', '845', '6sn7', '12au7', 'tape', 'vinyl'];
+const SAT_BAND = /^(off|soft|hard|asym|gentle|300b|845|6sn7|12au7|tape|vinyl):\d{1,2}(\.5)?:\d{1,3}$/;
+const SAT_DRIVE_MAX = 12; // dB
+const SAT_XO = [[60, 1000], [1000, 10000]]; // each crossover's range; treble starts at least an octave above bass
+// eslint-disable-next-line no-unused-vars
+const SAT_MODES = ['stereo', 'mid', 'side'];
+const parseBands = text => {
+  const bands = String(text).split(',');
+  const ok = bands.length === 3 && bands.every(band => SAT_BAND.test(band));
+  return (ok ? bands : SAT_DEFAULTS.satBands.split(',')).map(band => {
+    const [shape, drive, mix] = band.split(':');
+    return { shape, drive: Math.min(SAT_DRIVE_MAX, Number(drive)), mix: Math.min(100, Number(mix)) };
+  });
+};
+// eslint-disable-next-line no-unused-vars
+const bandsText = bands => bands.map(b => b.shape + ':' + b.drive + ':' + b.mix).join(',');
+// eslint-disable-next-line no-unused-vars
+const parseXo = text => {
+  const [lo, hi] = String(text).split(',').map(Number);
+  const ok = lo >= SAT_XO[0][0] && lo <= SAT_XO[0][1] && hi >= SAT_XO[1][0] && hi <= SAT_XO[1][1] && hi >= 2 * lo;
+  return ok ? [lo, hi] : SAT_DEFAULTS.satXo.split(',').map(Number);
+};
+
+// A model at a drive, as page.js runs Harmonics: gain k into the curve (held past its ends), 1/k after.
+function tubeCurve(name, driveDb, span, points) {
+  const n = points || 4097, table = TUBE_CURVES[name], last = table.length - 1, k = Math.pow(10, driveDb / 20);
+  return Array.from({ length: n }, (_, i) => {
+    const at = Math.min(last, Math.max(0, (k * span * (2 * i / (n - 1) - 1) / TUBE_SPAN + 1) / 2 * last));
+    const j = Math.min(last - 1, Math.floor(at));
+    return (table[j] + (table[j + 1] - table[j]) * (at - j)) / k;
+  });
+}
+
+// A band's curve with its mix in. Off is a straight line: it still runs through a shaper, so it
+// stays in step with the bands that don't.
+// eslint-disable-next-line no-unused-vars
+function bandCurve(band, span, points) {
+  const n = points || 4097;
+  const sat = band.shape === 'off' ? null : SATURATORS[band.shape] ? saturatorCurve(band.shape, band.drive, span, n) : tubeCurve(band.shape, band.drive, span, n);
+  const mix = sat ? band.mix / 100 : 0;
+  return Array.from({ length: n }, (_, i) => {
+    const x = span * (2 * i / (n - 1) - 1);
+    return sat ? mix * sat[i] + (1 - mix) * x : x;
+  });
+}
+
+// 5.3: the saturator left Harmonics for a stage of its own. A 5.2 saturator turns the Saturator on
+// with its shape in mid and treble and the bass below its old high-pass clean; Harmonics goes back
+// to a model (5.2's own Custom went with it). An order without the new stage gets it after Harmonics.
+// Returns only what changes.
+// eslint-disable-next-line no-unused-vars
+function upgradeSaturator(settings) {
+  const out = {};
+  const order = typeof settings.order === 'string' ? settings.order.split(',') : null;
+  if (order && order.length === 6 && !order.includes('sat') && order.includes('tube')) {
+    order.splice(order.indexOf('tube') + 1, 0, 'sat');
+    out.order = order.join(',');
+  }
+  const old = name => !!SATURATORS[name] || name === 'custom';
+  if (!old(settings.tube) && !old(settings.tubeName)) return out;
+  const was = SATURATORS[settings.tubeName] ? settings.tubeName : SATURATORS[settings.tube] ? settings.tube : '';
+  Object.assign(out, { tubeName: '300b', tubeDrive: '0', tubeMix: '40' }); // the 300B at 1% (popup.js's HARMONICS_1PCT)
+  if (old(settings.tube)) out.tube = 'off';
+  if (!was) return out;
+  const drive = Math.round(Math.min(SAT_DRIVE_MAX, Math.max(0, Number(settings.tubeDrive) || 0)) * 2) / 2; // 5.2 went to +24
+  const mix = Number.isFinite(Number(settings.tubeMix)) ? Math.round(Math.min(100, Math.max(0, Number(settings.tubeMix)))) : 100;
+  const band = was + ':' + drive + ':' + mix;
+  const hp = Math.round(Math.min(1000, Math.max(60, Number(settings.tubeHp) || 150)) / 10) * 10;
+  return Object.assign(out, { satOn: !!SATURATORS[settings.tube], satBands: 'off:0:100,' + band + ',' + band, satXo: hp + ',2500' });
 }

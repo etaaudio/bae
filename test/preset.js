@@ -26,7 +26,7 @@ assert.strictEqual(bad.values.tube, 'off');
 assert.strictEqual(bad.values.tubeDrive, '0');
 assert.strictEqual(bad.values.crossfeed, 'off');
 assert.strictEqual(bad.values.beef, 'off');
-assert.strictEqual(bad.values.order, 'beef,tube,feed,conv,pad,guard');
+assert.strictEqual(bad.values.order, 'beef,tube,sat,feed,conv,pad,guard');
 assert.strictEqual(Preset.read('#v=2&n=X'), null, 'a later version');
 assert.strictEqual(Preset.read('#v=1&n=%20%0A'), null, 'no name');
 assert.strictEqual(Preset.read('https://bestaudioenhancer.com/p'), null, 'no #');
@@ -35,8 +35,20 @@ assert.strictEqual(Preset.read('#v=1&n=' + 'x'.repeat(3000)), null, 'too long');
 // Names: control and direction characters out, cut to 40.
 assert.strictEqual(Preset.read('#v=1&n=' + encodeURIComponent('A‮B\n\tC')).name, 'AB C');
 assert.strictEqual(Preset.read('#v=1&n=' + 'y'.repeat(60)).name.length, 40);
-// Custom harmonics keep their levels and phases.
-const custom = Preset.read(Preset.link('Bars', { tube: 'custom', tubeCustom: '-30,-50,-70,-90,-110', tubePhase: '1,-1,1,-1,1' }));
-assert.strictEqual(custom.values.tubeCustom, '-30,-50,-70,-90,-110');
-assert.strictEqual(custom.values.tubePhase, '1,-1,1,-1,1');
+// Saturator: on, its bands, crossovers and mode travel; bad ones are dropped.
+const custom = Preset.read(Preset.link('Bands', { satOn: true, satBands: 'hard:12:50,6sn7:0:100,gentle:3.5:100', satXo: '120,4000', satMode: 'side' }));
+assert.strictEqual(custom.values.satBands, 'hard:12:50,6sn7:0:100,gentle:3.5:100');
+assert.strictEqual(custom.values.satXo, '120,4000');
+assert.strictEqual(custom.values.satMode, 'side');
+assert.strictEqual(custom.values.satOn, true);
+assert.deepStrictEqual(Preset.describe(custom.values), ['Saturator: side only, bass hard, mid 6SN7, treble gentle']);
+const junk = Preset.read('#v=1&n=X&sat=yes&sb=evil:1:1,a,b&sx=900,1000&sm=both').values;
+assert.strictEqual(junk.satBands, 'asym:6:100,soft:3:100,off:0:100');
+assert.strictEqual(junk.satXo, '250,2500', 'treble at least an octave above bass');
+assert.strictEqual(junk.satMode, 'stereo');
+assert.strictEqual(junk.satOn, false);
+// A 5.2 link with a saturator turns the Saturator on: that shape above its old high-pass. Its order gains the stage.
+const old = Preset.read('#v=1&n=Old&tube=asym&td=18&tm=80&hp=200&order=tube,beef,feed,conv,pad,guard').values;
+assert.deepStrictEqual([old.tube, old.satOn, old.tubeDrive, old.satBands, old.satXo, old.order],
+  ['off', true, '0', 'off:0:100,asym:12:80,asym:12:80', '200,2500', 'tube,sat,beef,feed,conv,pad,guard']);
 console.log('preset: ok');

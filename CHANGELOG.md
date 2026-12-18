@@ -4,6 +4,45 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 5.3 (2026-12-17)
+
+The saturator becomes a three-band effect of its own, and Harmonics and the Saturator now sound the
+same at any volume.
+
+### Added
+- **Saturator, in three bands.** Customize > Experimental > Saturator. Drag two handles to split the
+  sound into Bass, Mid and Treble; each band gets its own shape, Drive (up to +12 dB; drag it or type
+  a value) and Mix, with its harmonics drawn underneath. Shapes are the four saturators (Soft, Hard,
+  Asymmetric, Gentle), Harmonics' tubes (300B, 845, 6SN7, 12AU7), Tape and Vinyl, or Off to leave the
+  band clean. Stereo runs left and right through the bands; Mid only the centre of the stereo picture,
+  Side only its edges, the rest passing clean. Switched on, it moves into Tone, after Harmonics, and
+  runs alongside a tube; move it in Sound path like any other stage.
+- **Side panel in Chrome.** Open in side panel, at the top of BAE, keeps it open beside the page while
+  you browse; it follows the tab you're on.
+- **Typed drive.** Harmonics' Drive takes a typed value as well as the slider.
+
+### Changed
+- **Harmonics and the Saturator work on the track as mastered.** Sound reaches BAE already turned down
+  by the player's volume and the site's loudness normalization, so at everyday volumes the curves
+  barely bent: Harmonics added far less than it showed, and the saturators mostly made things louder.
+  They now drive the track at its own level and hand it back at yours, so they add what they show
+  whatever the volume.
+- **Harmonics is the six models again.** The saturators left it for the Saturator, and Custom (drag
+  the bars) is gone. Drive now goes to +12 dB, for those who want the odd harmonics past +5.
+- **Every Harmonics model starts at 1%.** Picking one sets its mix so the Total harmonic line reads 1%
+  (the 300B at 40%, the 845 at 19%), a level you hear as warmth rather than distortion; a fresh
+  install starts there too. Preset links keep their own settings, so shared links sound as before.
+- **Speed is in Tone,** with a switch: off is 1×, on brings back the last speed you used. It used to
+  sit in Customize.
+- **Coming from 5.2.** A saturator that was on comes back as the Saturator, on, with its shape in Mid
+  and Treble and the bass below its old high-pass clean; drive above +12 dB becomes +12. Harmonics goes
+  back to the 300B. 5.2 preset links upgrade the same way, and a saved sound path gains the Saturator
+  after Harmonics.
+
+### Tests
+- `test/harmonics.js` checks the Saturator's band settings, its curves (tube shapes included) and the
+  upgrade from 5.2; `test/preset.js` checks its share links.
+
 ## 5.2.1 (2026-12-12)
 
 ### Changed
