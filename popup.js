@@ -8,17 +8,21 @@ const api = globalThis.browser || globalThis.chrome;
 const DEFAULTS = {
   codecs: {}, // per site: { 'youtube.com': { audioCodec, videoCodec } }
   trueVolume: false, showCodec: true, showAttenuation: true, showSpeed: true, showBuffer: false,
-  speed: 1, pitchCorrection: true, unity: false, unityAt: 0, crossfeed: 'off', beef: 'off', beefDb: '12', beefHz: '20', guardMode: 'limiter', audioPath: 'tap',
+  speed: 1, speedLast: 1.25, pitchCorrection: true, unity: false, unityAt: 0, crossfeed: 'off', beef: 'off', beefDb: '12', beefHz: '20', guardMode: 'limiter', audioPath: 'tap',
   outputId: '', outputLabel: '',
-  feedDb: '6', feedHz: '700', feedUs: '280', feedRes: '6', feedSrc: '0', order: 'beef,tube,feed,conv,pad,guard',
+  feedDb: '6', feedHz: '700', feedUs: '280', feedRes: '6', feedSrc: '0', order: 'beef,tube,sat,feed,conv,pad,guard',
   convOn: false, convMix: '100', convTrim: '0', convDelay: '0', convLength: '100', convChannels: 'file', convNorm: true,
-  tube: 'off', tubeDrive: '0', tubeMix: '100', tubeHp: '150',
-  tubeName: '300b', feedName: 'medium', tubeCustom: '-40,-58,-73,-86,-98', tubePhase: '1,1,1,1,1', tubeBase: '300b', // Custom: levels, phases, base model; tube/crossfeed picks kept while off
+  tube: 'off', tubeDrive: '0', tubeMix: '40', satOn: false, // tubeMix: the 300B's 1% (HARMONICS_1PCT); preset links keep their own defaults (preset.js)
+  ...SAT_DEFAULTS, // Saturator: harmonics.js
+  tubeName: '300b', feedName: 'medium', // tube/crossfeed picks kept while off
   irName: '', irInfo: '', // irData is stored apart: it can be megabytes
   toneLast: '' // Tone's effects as they were when its button turned Tone off (JSON), for turning it back on
 };
 const settings = { ...DEFAULTS };
 const el = id => document.getElementById(id);
+// Opened as Chrome's side panel (manifest side_panel): it stays open, so it follows the window's tab.
+const inPanel = new URLSearchParams(location.search).has('panel');
+if (inPanel) document.documentElement.classList.add('panel');
 const switches = Array.from(document.querySelectorAll('.switch[data-key], .zero[data-key]'));
 const percent = value => Math.round(value * 100) + '%';
 const MINUS = '\u2212';
@@ -382,7 +386,9 @@ async function setSpeed(value) {
   const speed = Math.round(Math.min(3, Math.max(0.25, value)) * 100) / 100;
   if (!isFinite(speed) || speed === settings.speed) return;
   settings.speed = speed;
+  if (speed !== 1) settings.speedLast = speed; // what Speed's switch brings back
   showSpeed();
+  showItems();
   await saveApply();
 }
 
@@ -398,6 +404,7 @@ api.storage.onChanged.addListener((changes, area) => {
   if (isFinite(speed) && speed !== settings.speed) {
     settings.speed = speed;
     showSpeed();
+    showItems();
   }
 });
 
@@ -1000,17 +1007,7 @@ function applyLayout() {
   }
   const count = layout.hidden.length;
   el('peek-customize').textContent = count ? count + ' hidden' : '';
-  // Speed lives in Customize unless brought out into the main panel.
-  const out = !!layout.speedOut;
-  el(out ? 'speedMain' : 'speedCustom').append(el('speedBlock'));
-  el('speedSection').hidden = !out;
-  el('speedOut').setAttribute('aria-checked', String(out));
 }
-el('speedOut').addEventListener('click', () => {
-  layout.speedOut = !layout.speedOut;
-  saveLayout();
-  applyLayout();
-});
 
 for (const section of groups) {
   const key = section.dataset.group;
@@ -1061,7 +1058,7 @@ function paintIcon() {
   const tone = (typeof settings.tube === 'string' && settings.tube !== 'off')
     || (typeof settings.crossfeed === 'string' && settings.crossfeed !== 'off')
     || (Number(settings.beef) >= 5 && Number(settings.beef) <= 500 && Number(settings.beefDb) !== 0)
-    || (!!settings.convOn && !!settings.irName);
+    || !!settings.satOn || (!!settings.convOn && !!settings.irName);
   const card = settings.unity ? 'green' : tone ? 'amber' : 'blue';
   document.body.dataset.card = card;
   el('puristLabel').textContent = card === 'amber' ? 'Tone' : 'Purist';
@@ -1078,17 +1075,17 @@ function updatePeeks() {
   const db = text('db');
   el('peek-attenuation').textContent = settings.unity ? '0 dB · purist'
     : (db === '…' || db === '–' ? '' : db + ' · ') + (settings.trueVolume ? 'at 0 dB' : 'off');
-  const toneNames = t => [beefHz(t.beef) ? 'B-Mode' : '', TUBE_NAMES[t.tube] || '', FEED_NAMES[t.crossfeed] ? 'crossfeed' : '',
+  const toneNames = t => [beefHz(t.beef) ? 'B-Mode' : '', TUBE_NAMES[t.tube] || '', t.satOn ? 'saturator' : '', FEED_NAMES[t.crossfeed] ? 'crossfeed' : '',
     t.convOn ? 'convolution' : ''].filter(Boolean);
   let saved = [];
   try { saved = settings.toneLast ? toneNames(JSON.parse(settings.toneLast)) : []; } catch (_) { /* nothing saved */ }
   const nowOn = toneNames(settings);
   // Off: what Tone's button brings back.
   el('peek-tone').textContent = settings.unity ? 'off · purist'
-    : nowOn.length ? nowOn.join(' · ') : saved.length ? 'off · ' + saved.join(' · ') : '';
+    : [nowOn.length ? nowOn.join(' · ') : saved.length ? 'off · ' + saved.join(' · ') : '',
+      speed !== 1 ? times(speed) + (settings.pitchCorrection ? '' : ' pitch free') : ''].filter(Boolean).join(' · ');
   const device = outputSelect.options[outputSelect.selectedIndex];
   el('peek-output').textContent = [settings.audioPath !== 'tap' && PATH_NAMES[settings.audioPath], device && device.textContent].filter(Boolean).join(' · ');
-  el('peek-speed').textContent = times(speed) + (speed !== 1 && !settings.pitchCorrection ? ' pitch free' : '');
 }
 
 /* ------------------------------- plumbing ------------------------------- */
@@ -1135,6 +1132,7 @@ function render(reply) {
   showBeefStatus(status);
   showGuardStatus(status);
   showTubeStatus(status);
+  showSatStatus(status);
   showConvStatus(status);
   showItems();
   showEngineStatus(status);
@@ -1148,9 +1146,10 @@ async function check() {
 
 async function toggle(key) {
   settings[key] = !settings[key];
-  if (key === 'convOn') {
-    if (settings.convOn) delete layout.folded.conv;
-    else if (!el('menu-conv').hidden) layout.folded.conv = false; // switched off: stays open
+  if (MOVERS[key]) {
+    const card = MOVERS[key];
+    if (settings[key]) delete layout.folded[card];
+    else if (!el('menu-' + card).hidden) layout.folded[card] = false; // switched off: stays open
   }
   if (key === 'unity') settings.unityAt = Date.now(); // shared with Lyte: the newest switch wins
   if (key === 'trueVolume' && settings.trueVolume && padDb) setPad(0); // at 0 dB already: no gain on top
@@ -1164,12 +1163,12 @@ for (const button of switches) {
 
 // Tone's button: off saves which effects were on; on brings those back (Harmonics with its last
 // model if nothing was saved, or the saved ones no longer exist).
-const toneIsOn = () => !!TUBE_NAMES[settings.tube] || !!FEED_NAMES[settings.crossfeed] || !!beefHz(settings.beef) || !!settings.convOn;
+const toneIsOn = () => !!TUBE_NAMES[settings.tube] || !!FEED_NAMES[settings.crossfeed] || !!beefHz(settings.beef) || !!settings.satOn || !!settings.convOn;
 async function toggleTone() {
   if (settings.unity) return; // Purist keeps Tone off
   if (toneIsOn()) {
-    settings.toneLast = JSON.stringify({ tube: settings.tube, crossfeed: settings.crossfeed, beef: settings.beef, convOn: settings.convOn });
-    Object.assign(settings, { tube: 'off', crossfeed: 'off', beef: 'off', convOn: false });
+    settings.toneLast = JSON.stringify({ tube: settings.tube, crossfeed: settings.crossfeed, beef: settings.beef, satOn: settings.satOn, convOn: settings.convOn });
+    Object.assign(settings, { tube: 'off', crossfeed: 'off', beef: 'off', satOn: false, convOn: false });
   } else {
     let last = null;
     try { last = JSON.parse(settings.toneLast); } catch (_) { /* nothing saved */ }
@@ -1177,6 +1176,7 @@ async function toggleTone() {
       tube: TUBE_NAMES[last.tube] ? last.tube : 'off',
       crossfeed: FEED_NAMES[last.crossfeed] ? last.crossfeed : 'off',
       beef: beefHz(last.beef) ? last.beef : 'off',
+      satOn: !!last.satOn,
       convOn: !!last.convOn && !!settings.irName,
     } : {};
     Object.assign(settings, back);
@@ -1209,17 +1209,30 @@ el('toneList').addEventListener('click', event => {
 const knobs = Array.from(document.querySelectorAll('[data-set]'));
 const knobText = input => input.hasAttribute('data-ohms') ? OHMS[input.value] : (input.hasAttribute('data-minus') ? MINUS : '') +
   String(input.value).replace('-', MINUS) + (input.dataset.unit || '');
+// A slider's readout: text, or a box to type in (input.typed), which the slider itself rounds and clamps.
+const showOut = (range, text = knobText(range)) => {
+  const out = range.nextElementSibling;
+  if (out.matches('input.typed')) { if (document.activeElement !== out) out.value = range.value; } else out.textContent = text;
+};
+for (const box of document.querySelectorAll('input.typed')) {
+  box.addEventListener('change', () => {
+    const range = box.previousElementSibling;
+    if (box.value !== '' && Number.isFinite(Number(box.value))) range.value = box.value;
+    box.value = range.value;
+    range.dispatchEvent(new Event('input'));
+  });
+}
 function showKnobs() {
   for (const input of knobs) {
     input.value = settings[input.dataset.set];
-    if (input.type === 'range') input.nextElementSibling.textContent = knobText(input);
+    if (input.type === 'range') showOut(input);
   }
 }
 let knobSave = null;
 for (const input of knobs) {
   input.addEventListener(input.type === 'range' ? 'input' : 'change', () => {
     settings[input.dataset.set] = String(input.value);
-    if (input.type === 'range') input.nextElementSibling.textContent = knobText(input);
+    if (input.type === 'range') showOut(input);
     if (input.dataset.set === 'tubeDrive' || input.dataset.set === 'tubeMix') drawTubeGraph();
     if (/^feed(Db|Hz|Us)$/.test(input.dataset.set) && settings.feedName !== 'custom') { // a preset, moved: now Custom
       settings.feedName = 'custom';
@@ -1252,59 +1265,10 @@ function showConvStatus(status) {
   else say('convNote', 'Convolution is on.', 'good');
 }
 
-// Harmonics note: H2/H3 of a full-level tone at the set drive and mix,
-// odd vs even, from page.js's curve.
-const TUBE_NAMES = { '300b': '300B', 845: '845', '6sn7': '6SN7', '12au7': '12AU7', tape: 'Tape', vinyl: 'Vinyl', custom: 'Custom',
-  soft: 'Soft saturator', hard: 'Hard saturator', asym: 'Asymmetric saturator', gentle: 'Gentle saturator' };
-// Saturators draw their curve at the drive (harmonics.js), so drive runs further and is in the curve, not ahead of it.
-const isSat = name => !!SATURATORS[name];
-function showSatControls() {
-  const sat = isSat(settings.tubeName), drive = document.querySelector('[data-set="tubeDrive"]');
-  drive.max = sat ? 24 : 5;
-  if (!sat && Number(settings.tubeDrive) > 5) settings.tubeDrive = '5';
-  drive.value = settings.tubeDrive;
-  drive.nextElementSibling.textContent = knobText(drive);
-  el('tubeHpKnob').hidden = !sat;
-}
-let customCurve = { key: '', points: null };
-function curveFor(name) {
-  if (isSat(name)) return saturatorCurve(name, Number(settings.tubeDrive), TUBE_SPAN);
-  if (name !== 'custom') return TUBE_CURVES[name];
-  const levels = parseHarmonics(settings.tubeCustom) || parseHarmonics(DEFAULTS.tubeCustom);
-  const phases = parsePhases(settings.tubePhase);
-  const key = levels.join(',') + '|' + phases.join(',');
-  if (customCurve.key !== key) customCurve = { key, points: harmonicsCurve(levels, TUBE_SPAN, phases) };
-  return customCurve.points;
-}
-// Custom adds up to 10 dB per harmonic of its base model, in phase or flipped.
-const CUSTOM_RANGE_DB = 10;
-// Model's H2-H6 at full swing: dB, and phase vs harmonics.js's signs, from
-// Chebyshev coefficients. Tubes don't all match those signs (a triode's 2nd
-// is inverted), so Custom keeps the model's phases: all-0 bars = the model.
-let baseModel = { name: '', levels: null, phases: null };
-function customModel() {
-  const name = TUBE_CURVES[settings.tubeBase] ? settings.tubeBase : DEFAULTS.tubeBase;
-  if (baseModel.name === name) return baseModel;
-  const points = TUBE_CURVES[name], last = points.length - 1, N = 2048;
-  const at = x => { const p = (x / TUBE_SPAN + 1) / 2 * last, i = Math.min(last - 1, Math.floor(p)); return points[i] + (points[i + 1] - points[i]) * (p - i); };
-  const co = [0, 0, 0, 0, 0, 0, 0];
-  for (let n = 0; n <= N; n++) { // integral over t of y(cos t) cos(k t), trapezoid rule
-    const t = Math.PI * n / N, y = at(Math.cos(t)) * (n === 0 || n === N ? 0.5 : 1);
-    for (let k = 1; k <= 6; k++) co[k] += y * Math.cos(k * t);
-  }
-  const levels = [], phases = [];
-  for (let k = 2; k <= 6; k++) {
-    levels.push(Math.round(20 * Math.log10(Math.max(Math.abs(co[k]), 1e-9) / co[1])));
-    phases.push(Math.sign(co[k]) === HARMONIC_SIGNS[k - 2] ? 1 : -1);
-  }
-  baseModel = { name, levels, phases };
-  return baseModel;
-}
-const customBase = () => customModel().levels;
-function tubeHarmonics(name = settings.tubeName, driveDb = Number(settings.tubeDrive), mixPct = Number(settings.tubeMix)) { // [H2..H6] in dB below the tone
-  const points = curveFor(name);
-  const mix = mixPct / 100;
-  const drive = isSat(name) ? 1 : Math.pow(10, driveDb / 20);
+// Harmonics: H2-H6 of a full-level tone at the set drive and mix, from the same curves page.js uses.
+const TUBE_NAMES = { '300b': '300B', 845: '845', '6sn7': '6SN7', '12au7': '12AU7', tape: 'Tape', vinyl: 'Vinyl' };
+const ORDINALS = ['2nd', '3rd', '4th', '5th', '6th'];
+function harmonicsOf(points, drive, mix) { // [H2..H6] in dB below the tone
   const last = points.length - 1;
   const shape = x => { // as the WaveShaperNode does: linear between points, held past the ends
     const at = Math.min(last, Math.max(0, (x / TUBE_SPAN + 1) / 2 * last));
@@ -1325,14 +1289,14 @@ function tubeHarmonics(name = settings.tubeName, driveDb = Number(settings.tubeD
   }
   return bins.slice(1).map(b => 20 * Math.log10(Math.max(b, 1e-12) / bins[0]));
 }
-// H2-H6 bars: even green (warm), odd amber (edgier). Custom: the user's
-// levels, before drive and mix, draggable.
-const customBars = () => settings.tubeName === 'custom';
+const tubeHarmonics = () => harmonicsOf(TUBE_CURVES[settings.tubeName], Math.pow(10, Number(settings.tubeDrive) / 20), Number(settings.tubeMix) / 100);
+const totalText = all => 'Total ' + pctText(10 * Math.log10(all.reduce((sum, db) => sum + Math.pow(10, db / 10), 0))) +
+  ', mostly the ' + ORDINALS[all.indexOf(Math.max(...all))] + '.';
+// H2-H6 bars, even green (warm), odd amber (edgier).
 function drawTubeGraph() {
-  const custom = customBars();
-  el('tubeGraph').classList.toggle('custom', custom);
-  if (custom) return drawCustomGraph();
+  // From the settings alone, so it shows even when the tab can't be reached.
   const h = tubeHarmonics();
+  el('tubeThd').textContent = totalText(h).replace('Total', 'Total harmonic');
   const TOP = 0, BOT = -110, X0 = 46, W = 250, Y0 = 8, H = 112; // X0: room for 0.001%
   const y = db => Y0 + (TOP - Math.max(BOT, Math.min(TOP, db))) / (TOP - BOT) * H;
   let svg = '';
@@ -1347,84 +1311,137 @@ function drawTubeGraph() {
       '" height="' + (y(BOT) - top).toFixed(1) + '" rx="3"/>' +
       '<text class="val" x="' + (x + w / 2).toFixed(1) + '" y="' + (top - 4).toFixed(1) + '" text-anchor="middle">' +
       (db <= BOT ? '' : pctText(db)) + '</text>' +
-      '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (Y0 + H + 16) + '" text-anchor="middle">' + ['2nd', '3rd', '4th', '5th', '6th'][i] + '</text>';
+      '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (Y0 + H + 16) + '" text-anchor="middle">' + ORDINALS[i] + '</text>';
   });
   el('tubeGraph').innerHTML = svg;
 }
-// Custom: centre line is the base model; down flips the harmonic's phase.
-const CG = { X0: 34, W: 246, Y0: 8, H: 112 };
-const customValues = () => { // -10..10 per bar: the sign is the phase, the size the dB added
-  const base = customBase();
-  const levels = parseHarmonics(settings.tubeCustom) || base;
-  const phases = parsePhases(settings.tubePhase);
-  const own = customModel().phases;
-  return levels.map((db, i) => phases[i] * own[i] * Math.max(0, Math.min(CUSTOM_RANGE_DB, db - base[i])));
-};
-function drawCustomGraph() {
-  const { X0, W, Y0, H } = CG;
-  const mid = Y0 + H / 2, half = H / 2;
-  const at = v => mid - v / CUSTOM_RANGE_DB * half;
+
+// Saturator: three bands (harmonics.js), each band's 2nd-6th in its own colours,
+// bass red to orange, mid yellow to green, treble blue to purple.
+const SAT_COLOURS = [['#E24B4A', '#E5573C', '#E8662F', '#EB7826', '#EF8A22'],
+  ['#E8C22E', '#CDC42E', '#B8C232', '#8DBB3E', '#639922'],
+  ['#378ADD', '#4F80DC', '#6A78DA', '#7B6FD8', '#8A5FD6']];
+const SAT_HINTS = { stereo: 'Left and right both go through the bands.', mid: 'Only the mid (vocals, kick, bass) goes through; the side stays clean.',
+  side: 'Only the side (width, reverb) goes through; the mid stays clean.' };
+const satBands = () => parseBands(settings.satBands);
+const hzText = hz => (hz >= 1000 ? (hz / 1000).toFixed(hz % 1000 ? 1 : 0) + ' kHz' : hz + ' Hz');
+let satSave = null;
+function saveSat() { // at most once a frame while dragging
+  if (satSave) return;
+  satSave = requestAnimationFrame(() => { satSave = null; saveTone(); });
+}
+function setBand(b, change) {
+  const bands = satBands();
+  Object.assign(bands[b], change);
+  settings.satBands = bandsText(bands);
+  drawSat();
+  saveSat();
+}
+// Crossover graph: log 20 Hz-20 kHz; each band's response, from the same Butterworth filters page.js runs.
+const XG = { X0: 4, W: 292, Y0: 6, H: 84, TOP: 6, BOT: -30 };
+const xAt = hz => XG.X0 + Math.log10(hz / 20) / 3 * XG.W;
+const hzAt = x => 20 * Math.pow(10, (x - XG.X0) / XG.W * 3);
+const yAt = db => XG.Y0 + (XG.TOP - Math.max(XG.BOT, Math.min(XG.TOP, db))) / (XG.TOP - XG.BOT) * XG.H;
+function bandResponses(lo, hi, hz) { // [bass, mid, treble] in dB
+  const bw = (fc, high) => { // 2nd-order Butterworth at s = j f/fc: (re, im)
+    const w = hz / fc, dr = 1 - w * w, di = Math.SQRT2 * w, d = dr * dr + di * di;
+    const nr = high ? -w * w : 1;
+    return [nr * dr / d, -nr * di / d];
+  };
+  const l = bw(lo, false), h = bw(hi, true);
+  const db = ([re, im]) => 20 * Math.log10(Math.max(Math.hypot(re, im), 1e-6));
+  return [db(l), db([1 - l[0] - h[0], -l[1] - h[1]]), db(h)];
+}
+function drawSat() {
+  const [lo, hi] = parseXo(settings.satXo), bands = satBands();
+  for (const button of document.querySelectorAll('[data-satmode]')) button.setAttribute('aria-pressed', String(button.dataset.satmode === settings.satMode));
+  el('satModeHint').textContent = SAT_HINTS[settings.satMode] || SAT_HINTS.stereo;
   let svg = '';
-  for (const [v, label] of [[10, '+10'], [5, '+5'], [0, '0'], [-5, MINUS + '5'], [-10, MINUS + '10']]) {
-    svg += '<line class="grid"' + (v === 0 ? ' style="stroke: var(--soft)"' : '') + ' x1="' + X0 + '" x2="' + (X0 + W) + '" y1="' + at(v) + '" y2="' + at(v) + '"/>' +
-      '<text x="' + (X0 - 6) + '" y="' + (at(v) + 4) + '" text-anchor="end">' + label + '</text>';
+  for (const hz of [100, 1000, 10000]) {
+    svg += '<line class="grid" x1="' + xAt(hz) + '" x2="' + xAt(hz) + '" y1="' + XG.Y0 + '" y2="' + (XG.Y0 + XG.H) + '"/>' +
+      '<text x="' + xAt(hz) + '" y="' + (XG.Y0 + XG.H + 13) + '" text-anchor="middle">' + hzText(hz) + '</text>';
   }
-  const side = (y, label) => '<text transform="translate(' + (X0 + W + 12) + ' ' + y + ') rotate(-90)" text-anchor="middle">' + label + '</text>';
-  svg += side(Y0 + H / 4, 'in phase') + side(Y0 + H * 3 / 4, 'flipped');
-  const values = customValues();
-  const slot = W / values.length;
-  values.forEach((v, i) => {
-    const x = X0 + i * slot + slot * 0.2, w = slot * 0.6;
-    const top = Math.min(at(v), mid), height = Math.max(1, Math.abs(at(v) - mid));
-    const trim = Math.round(v);
-    svg += '<rect class="' + (i % 2 ? 'odd' : 'even') + '" x="' + x.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + height.toFixed(1) + '" rx="3"/>' +
-      '<text class="val" x="' + (x + w / 2).toFixed(1) + '" y="' + (v >= 0 ? top - 4 : top + height + 12).toFixed(1) + '" text-anchor="middle">' +
-      signed(trim) + '</text>' +
-      '<text x="' + (X0 + i * slot + slot / 2).toFixed(1) + '" y="' + (Y0 + H + 22) + '" text-anchor="middle">' + ['2nd', '3rd', '4th', '5th', '6th'][i] + '</text>';
+  svg += '<line class="grid" x1="' + XG.X0 + '" x2="' + (XG.X0 + XG.W) + '" y1="' + yAt(0) + '" y2="' + yAt(0) + '"/>';
+  const lines = [[], [], []];
+  for (let x = XG.X0; x <= XG.X0 + XG.W; x += 2) bandResponses(lo, hi, hzAt(x)).forEach((db, b) => lines[b].push(x.toFixed(1) + ',' + yAt(db).toFixed(1)));
+  lines.forEach((points, b) => {
+    const off = bands[b].shape === 'off', colour = SAT_COLOURS[b][2];
+    svg += '<polygon points="' + XG.X0 + ',' + yAt(XG.BOT) + ' ' + points.join(' ') + ' ' + (XG.X0 + XG.W) + ',' + yAt(XG.BOT) + '" fill="' + colour +
+      '" fill-opacity="' + (off ? 0.06 : 0.22) + '"/><polyline points="' + points.join(' ') + '" fill="none" stroke="' + colour + '" stroke-width="1.5"' +
+      (off ? ' stroke-opacity="0.45" stroke-dasharray="3 3"' : '') + '/>';
   });
-  el('tubeGraph').innerHTML = svg;
+  [lo, hi].forEach((hz, i) => {
+    svg += '<circle class="xo-handle" cx="' + xAt(hz).toFixed(1) + '" cy="' + yAt(-3) + '" r="6"/>' +
+      '<text class="val" x="' + xAt(hz).toFixed(1) + '" y="' + (yAt(-3) - 10) + '" text-anchor="' + (i ? 'start' : 'end') + '">' + hzText(hz) + '</text>';
+  });
+  el('xoGraph').innerHTML = svg;
+  const ranges = ['below ' + hzText(lo), hzText(lo) + ' to ' + hzText(hi), 'above ' + hzText(hi)];
+  bands.forEach((band, b) => {
+    const box = el('satBand' + b), off = band.shape === 'off';
+    box.querySelector('.range').textContent = ranges[b];
+    box.querySelector('select').value = band.shape;
+    for (const input of box.querySelectorAll('input')) input.disabled = off;
+    for (const input of box.querySelectorAll('input[type="range"]')) {
+      input.value = band[input.name];
+      showOut(input, band.mix + '%');
+    }
+    const h = off ? null : harmonicsOf(bandCurve(band, TUBE_SPAN), 1, 1);
+    let bars = '';
+    (h || [-200, -200, -200, -200, -200]).forEach((db, i) => {
+      const height = Math.max(0, Math.min(1, (db + 100) / 100)) * 40;
+      bars += '<rect x="' + (2 + i * 16) + '" y="' + (44 - height).toFixed(1) + '" width="12" height="' + Math.max(1, height).toFixed(1) + '" rx="2" fill="' +
+        SAT_COLOURS[b][i] + '"' + (off ? ' fill-opacity="0.3"' : '') + '><title>' + ORDINALS[i] + (h ? ': ' + pctText(db) : '') + '</title></rect>';
+    });
+    box.querySelector('svg').innerHTML = bars;
+    box.querySelector('.line').textContent = h ? totalText(h) : 'Clean.';
+  });
 }
-let barDrag = -1;
-let barSave = null;
-function dragBar(event) {
-  const { X0, W, Y0, H } = CG;
-  const box = el('tubeGraph').getBoundingClientRect();
-  const vx = (event.clientX - box.left) / box.width * 300, vy = (event.clientY - box.top) / box.height * 150;
-  if (barDrag < 0) barDrag = Math.max(0, Math.min(4, Math.floor((vx - X0) / (W / 5))));
-  const v = Math.round(Math.max(-1, Math.min(1, (Y0 + H / 2 - vy) / (H / 2))) * CUSTOM_RANGE_DB);
-  const base = customBase();
-  const levels = parseHarmonics(settings.tubeCustom) || base.slice();
-  const phases = parsePhases(settings.tubePhase);
-  phases[barDrag] = (v < 0 ? -1 : 1) * customModel().phases[barDrag]; // flipped against the model's own phase
-  levels[barDrag] = base[barDrag] + Math.abs(v);
-  const levelText = levels.join(','), phaseText = phases.join(',');
-  if (levelText === settings.tubeCustom && phaseText === settings.tubePhase) return;
-  settings.tubeCustom = levelText;
-  settings.tubePhase = phaseText;
-  drawTubeGraph();
-  if (barSave) return; // saved at most once a frame while dragging
-  barSave = requestAnimationFrame(() => { barSave = null; saveTone(); });
+for (const button of document.querySelectorAll('[data-satmode]')) {
+  button.addEventListener('click', () => { settings.satMode = button.dataset.satmode; drawSat(); saveTone(); });
 }
-el('tubeGraph').addEventListener('pointerdown', event => {
-  if (!customBars()) return;
-  barDrag = -1;
-  el('tubeGraph').setPointerCapture(event.pointerId);
-  dragBar(event);
+[0, 1, 2].forEach(b => {
+  const box = el('satBand' + b);
+  box.querySelector('select').addEventListener('change', event => setBand(b, { shape: event.target.value }));
+  for (const input of box.querySelectorAll('input[type="range"]')) input.addEventListener('input', () => setBand(b, { [input.name]: Number(input.value) }));
 });
-el('tubeGraph').addEventListener('pointermove', event => { if (barDrag >= 0) dragBar(event); });
-el('tubeGraph').addEventListener('pointerup', () => { barDrag = -1; });
+// Crossover handles: drag the nearer one; rounded to 10 Hz below 1 kHz, 100 Hz above.
+let xoDrag = -1;
+function dragXo(event) {
+  const box = el('xoGraph').getBoundingClientRect();
+  const x = (event.clientX - box.left) / box.width * 300;
+  const xo = parseXo(settings.satXo);
+  if (xoDrag < 0) xoDrag = Math.abs(x - xAt(xo[0])) <= Math.abs(x - xAt(xo[1])) ? 0 : 1;
+  const raw = hzAt(x), step = raw < 1000 ? 10 : 100;
+  const [min, max] = SAT_XO[xoDrag];
+  let hz = Math.round(Math.min(max, Math.max(min, raw)) / step) * step;
+  hz = xoDrag ? Math.max(hz, Math.ceil(2 * xo[0] / 100) * 100) : Math.min(hz, Math.floor(xo[1] / 2 / 10) * 10); // an octave apart
+  xo[xoDrag] = hz;
+  if (xo.join(',') === settings.satXo) return;
+  settings.satXo = xo.join(',');
+  drawSat();
+  saveSat();
+}
+el('xoGraph').addEventListener('pointerdown', event => {
+  xoDrag = -1;
+  el('xoGraph').setPointerCapture(event.pointerId);
+  dragXo(event);
+});
+el('xoGraph').addEventListener('pointermove', event => { if (xoDrag >= 0) dragXo(event); });
+el('xoGraph').addEventListener('pointerup', () => { xoDrag = -1; });
+function showSatStatus(status) {
+  if (!el('menu-sat').hidden) drawSat();
+  if (!settings.satOn) say('satNote', '');
+  else if (waiting('satNote', status)) return;
+  else if (!status.satReady) say('satNote', status.padError && /sat/.test(status.padError) ? "Couldn't start the saturator: " + status.padError : 'Getting the saturator ready...');
+  else say('satNote', 'The saturator is on.', 'good');
+}
 function showTubeStatus(status) {
   if (!el('menu-tube').hidden) drawTubeGraph();
   const on = !!TUBE_NAMES[settings.tube];
   if (!on) say('tubeNote', '');
   else if (waiting('tubeNote', status)) return;
   else if (!status.tubeReady) say('tubeNote', status.padError && /tube/.test(status.padError) ? "Couldn't start the tube: " + status.padError : 'Getting the tube ready...');
-  else {
-    const h = tubeHarmonics();
-    const power = list => list.reduce((sum, db) => sum + Math.pow(10, db / 10), 0);
-    const strongest = h.indexOf(Math.max(...h)) + 2;
-    say('tubeNote', 'Total harmonic ' + pctText(10 * Math.log10(power(h))) + ', mostly the ' + ['2nd', '3rd', '4th', '5th', '6th'][strongest - 2] + '.', 'good');
-  }
+  else say('tubeNote', '');
 }
 
 /* ------------------------- the signal path's wire ------------------------- */
@@ -1555,11 +1572,13 @@ if (typeof ResizeObserver === 'function') new ResizeObserver(() => requestAnimat
 
 // Switched off, an effect keeps its settings (tubeName, feedName, beefHz).
 const tubePick = el('tubeName');
+const MOVERS = { satOn: 'sat', convOn: 'conv' }; // switch -> card: in Customize, in Tone once on
 const ITEMS = {
   beef: { on: () => !!beefHz(settings.beef), sub: () => beefName(settings.beef), menu: 'beefBox' },
   tube: { on: () => !!TUBE_NAMES[settings.tube], menu: 'menu-tube',
     sub: () => TUBE_NAMES[settings.tubeName] + (Number(settings.tubeDrive) ? ' · drive +' + settings.tubeDrive + ' dB' : '') },
-  feed: { on: () => !!FEED_NAMES[settings.crossfeed], sub: () => settings.feedName, menu: 'menu-feed' }
+  feed: { on: () => !!FEED_NAMES[settings.crossfeed], sub: () => settings.feedName, menu: 'menu-feed' },
+  speed: { on: () => Number(settings.speed) !== 1, sub: () => times(Number(settings.speed)), menu: 'menu-speed' } // not a Tone effect: Tone's switch leaves it
 };
 function showItems() {
   for (const [key, item] of Object.entries(ITEMS)) {
@@ -1570,15 +1589,21 @@ function showItems() {
     el(item.menu).hidden = !cardOpen(key, on);
   }
   if (!el('menu-tube').hidden) drawTubeGraph();
-  el('menu-conv').hidden = !cardOpen('conv', !!settings.convOn);
-  el('item-conv').classList.toggle('on', !!settings.convOn);
-  el('sub-conv').textContent = settings.convOn ? settings.irName : '';
-  // Tone lists effects in sound path order; Convolution stays in Customize until on.
-  el('convAway').hidden = !settings.convOn;
-  // Moved only when out of place: moving a card closes its open dropdown.
-  if (!settings.convOn && el('item-conv').parentNode !== el('convHome')) el('convHome').append(el('item-conv'));
+  // Tone lists effects in sound path order; Saturator and Convolution stay in Customize until on.
+  const subs = { sat: () => (settings.satMode === 'stereo' ? 'stereo' : settings.satMode + ' only'), conv: () => settings.irName };
+  for (const [key, card] of Object.entries(MOVERS)) {
+    const on = !!settings[key];
+    el('menu-' + card).hidden = !cardOpen(card, on);
+    el('item-' + card).classList.toggle('on', on);
+    el('sub-' + card).textContent = on ? subs[card]() : '';
+    el(card + 'Away').hidden = !on;
+    // Moved only when out of place: moving a card closes its open dropdown.
+    if (!on && el('item-' + card).parentNode !== el(card + 'Home')) el(card + 'Home').append(el('item-' + card));
+  }
+  if (!el('menu-sat').hidden) drawSat();
   const tone = el('toneItems');
-  const want = orderList().map(stage => el('item-' + stage)).filter(item => item && (item.id !== 'item-conv' || settings.convOn));
+  const away = Object.entries(MOVERS).filter(([key]) => !settings[key]).map(([, card]) => 'item-' + card);
+  const want = orderList().map(stage => el('item-' + stage)).filter(item => item && !away.includes(item.id));
   const have = [...tone.children].filter(child => child.classList.contains('item'));
   if (want.some((item, i) => have[i] !== item)) for (const item of want) tone.append(item);
   drawWire();
@@ -1592,8 +1617,8 @@ document.addEventListener('click', event => {
   if (!row || event.target.closest('.bubble') || event.detail === 0) return;
   event.stopImmediatePropagation();
   event.preventDefault();
-  const key = row.dataset.item || 'conv';
-  layout.folded[key] = !el(key === 'conv' ? 'menu-conv' : ITEMS[key].menu).hidden;
+  const key = row.dataset.item || MOVERS[row.dataset.key];
+  layout.folded[key] = !el(ITEMS[key] ? ITEMS[key].menu : 'menu-' + key).hidden;
   saveLayout();
   showItems();
 }, true);
@@ -1615,28 +1640,28 @@ async function switchItem(key) {
   } else if (key === 'feed') {
     settings.crossfeed = on ? settings.feedName : 'off';
     saveTone();
+  } else if (key === 'speed') {
+    return setSpeed(on ? Number(settings.speedLast) || 1.25 : 1);
   }
   showItems();
 }
 for (const button of document.querySelectorAll('[data-item]')) {
   button.addEventListener('click', () => switchItem(button.dataset.item));
 }
+// Each model starts at 1% total harmonic at full level (the "Total harmonic" line): drive and mix
+// per model, worked out with tubeHarmonics itself.
+const HARMONICS_1PCT = { '300b': ['0', '40'], 845: ['0', '19'], '6sn7': ['0', '26'], '12au7': ['0', '30'], tape: ['0', '34'], vinyl: ['0', '39'] };
 tubePick.addEventListener('change', () => {
-  // Custom starts from the previous model, as it sounds at full swing.
-  if (tubePick.value === 'custom' && settings.tubeName !== 'custom') {
-    settings.tubeBase = settings.tubeName;
-    settings.tubeCustom = customBase().join(',');
-    settings.tubePhase = customModel().phases.join(',');
-  }
+  if (HARMONICS_1PCT[tubePick.value]) [settings.tubeDrive, settings.tubeMix] = HARMONICS_1PCT[tubePick.value];
   settings.tubeName = tubePick.value;
+  showKnobs();
   if (TUBE_NAMES[settings.tube]) settings.tube = settings.tubeName;
-  showSatControls();
   drawTubeGraph();
   saveTone();
 });
 
 // Peak guard not last is allowed, with a warning: what follows can clip.
-const STAGE_NAMES = { beef: 'B-Mode', tube: 'Harmonics', feed: 'Crossfeed', conv: 'Convolution', pad: 'Gain', guard: 'Peak guard' };
+const STAGE_NAMES = { beef: 'B-Mode', tube: 'Harmonics', sat: 'Saturator', feed: 'Crossfeed', conv: 'Convolution', pad: 'Gain', guard: 'Peak guard' };
 const STAGES = Object.keys(STAGE_NAMES);
 const orderList = () => {
   const list = String(settings.order).split(',');
@@ -1718,7 +1743,7 @@ async function siteAllowed(tab) {
   el('access').hidden = false;
   document.body.classList.add('locked');
   el('allow').addEventListener('click', async () => {
-    try { if (await api.permissions.request({ origins })) window.close(); } catch (_) { /* declined */ }
+    try { if (await api.permissions.request({ origins })) inPanel ? location.reload() : window.close(); } catch (_) { /* declined */ }
   });
   return false;
 }
@@ -1730,12 +1755,28 @@ async function siteAllowed(tab) {
     if (tab && typeof tab.id === 'number') tabId = tab.id;
     host = new URL(tab.url).hostname.replace(/^www\./, ''); // until the page says
   } catch (_) { /* no tab */ }
+  if (tab && api.sidePanel && !inPanel) {
+    const open = el('openPanel');
+    open.hidden = false;
+    open.addEventListener('click', () => api.sidePanel.open({ windowId: tab.windowId }).then(() => window.close(), () => {}));
+  }
+  // ponytail: everything here is drawn for one tab, so the panel redraws when that changes
+  if (inPanel && tab) {
+    api.tabs.onActivated.addListener(info => { if (info.windowId === tab.windowId) location.reload(); });
+    api.tabs.onUpdated.addListener((id, change) => { if (id === tab.id && change.status === 'complete') location.reload(); });
+  }
   if (!(await siteAllowed(tab))) return;
   try { Object.assign(settings, await api.storage.local.get({ ...DEFAULTS, bypassFull: false })); } catch (_) { /* defaults */ }
+  const upgrade = upgradeSaturator(settings); // 5.3: the saturators moved into Custom
+  if (Object.keys(upgrade).length) {
+    Object.assign(settings, upgrade);
+    api.storage.local.set(upgrade).catch(() => {});
+  }
   if (!TUBE_NAMES[settings.tube]) settings.tube = 'off'; // 4.1 test builds had two 300B choices
   if (TUBE_NAMES[settings.tube]) settings.tubeName = settings.tube;
   if (!TUBE_NAMES[settings.tubeName]) settings.tubeName = DEFAULTS.tubeName;
-  if (!(Number(settings.tubeDrive) <= (isSat(settings.tubeName) ? 24 : 5))) settings.tubeDrive = '5'; // tubes stop at +5 dB; saturators go to +24
+  if (!(Number(settings.tubeDrive) <= 12)) settings.tubeDrive = '12'; // 5.2 saturators went to +24
+  if (!SAT_MODES.includes(settings.satMode)) settings.satMode = 'stereo';
   if (FEED_NAMES[settings.crossfeed]) settings.feedName = settings.crossfeed;
   if (!FEED_NAMES[settings.feedName]) settings.feedName = DEFAULTS.feedName;
   // Same one-time 3.6 change as bridge.js: Bypass attenuation is now full
@@ -1747,7 +1788,6 @@ async function siteAllowed(tab) {
   showSwitches();
   showPickers();
   showFeed();
-  showSatControls();
   showBeef();
   showPath();
   showGuard();

@@ -13,8 +13,8 @@ One folder runs in Safari, Chrome and Firefox.
   <img src="screenshots/purist.png" width="49%" alt="Purist on: the card and the whole path turn green, full digital level, nothing processed">
   <img src="screenshots/purist-panel.png" width="49%" alt="Purist folds the panel away: the full signal path on the left, and on the right only source, volume and output, all green">
   <img src="screenshots/harmonics.png" width="49%" alt="Harmonics: a 300B's 2nd to 6th harmonics drawn as bars, with drive and mix">
-  <img src="screenshots/saturator.png" width="49%" alt="Saturator: an asymmetric shape at +12 dB with a 200 Hz high-pass, its harmonics shown as % of the note">
-  <img src="screenshots/harmonics-custom.png" width="49%" alt="Custom harmonics: bars moved up to 10 dB from the 845, two of them flipped in phase">
+  <img src="screenshots/saturator.png" width="49%" alt="Saturator (5.2): an asymmetric shape at +12 dB with a 200 Hz high-pass; 5.3 makes it a three-band stage of its own">
+  <img src="screenshots/harmonics-custom.png" width="49%" alt="Custom harmonics (5.2): bars moved up to 10 dB from the 845; 5.3 replaces them with the three-band Saturator">
   <img src="screenshots/set-to-0db.png" width="49%" alt="Set to 0 dB: a green tile holding the tab at full level, the Playing now bar green">
   <img src="screenshots/true-level.png" width="49%" alt="Volume: the true output level, gain making up YouTube's 2.2 dB turn-down to reach 0 dB">
   <img src="screenshots/hear.png" width="49%" alt="The live readout: FLAC, 96 kHz, on the path from source to output">
@@ -38,7 +38,7 @@ One folder runs in Safari, Chrome and Firefox.
 | Bypass attenuation: full level, the site's normalization and volume slider ignored (starts off) | Yes | Yes |
 | Audio output device picker | Where the browser allows | Where the browser allows |
 | On-player display: codec, true level, speed and buffer, on the video | Yes | Yes |
-| Tone: B-Mode bass, Harmonics (300B, 845, 6SN7, 12AU7, tape, vinyl or your own 2nd to 6th), crossfeed, convolution with your own impulse response, in any order; clip guard | Yes | Untested |
+| Tone: B-Mode bass, Harmonics (300B, 845, 6SN7, 12AU7, tape, vinyl), Saturator (experimental: three bands, each a saturator, tube, tape or vinyl, in stereo, mid or side), crossfeed, convolution with your own impulse response, in any order; clip guard | Yes | Untested |
 | Presets: Tone's settings saved under a name, shared as a link that asks before adding them | Yes | Yes |
 | Customize: speed 0.25x to 3x, with or without pitch correction; audio path (experimental) | Yes | Yes |
 
