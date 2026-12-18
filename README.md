@@ -9,12 +9,11 @@ One folder runs in Safari, Chrome and Firefox.
 
 <p>
   <img src="screenshots/signal-path.png" width="49%" alt="The signal path: source, volume and output glowing blue on one wire, B-Mode and Harmonics amber, the Purist card amber and reading Tone">
-  <img src="screenshots/tone.png" width="49%" alt="Tone folded: only the effects that are on, B-Mode, Harmonics and Crossfeed, as amber cards on the wire">
+  <img src="screenshots/tone.png" width="49%" alt="Tone folded: only the effects that are on, B-Mode, Harmonics, the Saturator and Crossfeed, as amber cards on the wire">
   <img src="screenshots/purist.png" width="49%" alt="Purist on: the card and the whole path turn green, full digital level, nothing processed">
   <img src="screenshots/purist-panel.png" width="49%" alt="Purist folds the panel away: the full signal path on the left, and on the right only source, volume and output, all green">
-  <img src="screenshots/harmonics.png" width="49%" alt="Harmonics: a 300B's 2nd to 6th harmonics drawn as bars, with drive and mix">
-  <img src="screenshots/saturator.png" width="49%" alt="Saturator (5.2): an asymmetric shape at +12 dB with a 200 Hz high-pass; 5.3 makes it a three-band stage of its own">
-  <img src="screenshots/harmonics-custom.png" width="49%" alt="Custom harmonics (5.2): bars moved up to 10 dB from the 845; 5.3 replaces them with the three-band Saturator">
+  <img src="screenshots/harmonics.png" width="49%" alt="Harmonics: the 300B at its 1% start, 40% mix, its 2nd to 6th harmonics drawn as bars">
+  <img src="screenshots/saturator.png" width="49%" alt="Saturator: three bands split at 220 Hz and 3.2 kHz, an 845 in the bass, Hard in the mid and Tape in the treble, each with its harmonics">
   <img src="screenshots/set-to-0db.png" width="49%" alt="Set to 0 dB: a green tile holding the tab at full level, the Playing now bar green">
   <img src="screenshots/true-level.png" width="49%" alt="Volume: the true output level, gain making up YouTube's 2.2 dB turn-down to reach 0 dB">
   <img src="screenshots/hear.png" width="49%" alt="The live readout: FLAC, 96 kHz, on the path from source to output">
