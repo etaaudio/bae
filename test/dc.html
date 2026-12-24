@@ -1,0 +1,78 @@
+<!doctype html>
+<!-- Runs the real page.js in the browser's own engine, offline and silent: every Harmonics model and Saturator
+     shape at +12 dB must put out no DC and nothing below 20 Hz, and the bass must stay at its level.
+     Open this file in Chrome; it prints PASS or FAIL. -->
+<meta charset="utf-8">
+<title>DC check</title>
+<pre id="out">running...</pre>
+<script src="../tube.js"></script>
+<script src="../harmonics.js"></script>
+<script>
+const RATE = 48000, SECONDS = 4;
+const page = new URLSearchParams(location.search).get('page') || '../page.js';
+const db = x => 20 * Math.log10(Math.abs(x) + 1e-12);
+// One run in a frame of its own: page.js as on a site, with an offline engine and `tones` for the track.
+async function run(attrs, bands, tones, volume, change) {
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  const w = frame.contentWindow, d = w.document;
+  let ctx;
+  w.AudioContext = function () {
+    ctx = new w.OfflineAudioContext(2, RATE * SECONDS, RATE);
+    Object.defineProperty(ctx, 'state', { get: () => 'running' });
+    ctx.createMediaElementSource = () => {
+      const b = ctx.createBuffer(2, RATE * SECONDS, RATE);
+      for (const c of [0, 1]) b.getChannelData(c).forEach((_, i, x) => { x[i] = volume * tones.reduce((sum, [hz, a]) => sum + a * Math.sin(2 * Math.PI * hz * i / RATE), 0); });
+      const s = ctx.createBufferSource(); s.buffer = b; s.start(); return s;
+    };
+    return ctx;
+  };
+  for (const [k, v] of Object.entries(attrs)) d.documentElement.setAttribute('data-' + k, v);
+  await new Promise(done => { const s = d.createElement('script'); s.src = new URL(page, location.href); s.onload = done; d.head.append(s); });
+  const send = (name, detail) => d.dispatchEvent(new w.CustomEvent(name, { detail: JSON.stringify(detail) }));
+  send('yta-tube-curves', { span: TUBE_SPAN, curves: TUBE_CURVES });
+  if (bands) send('yta-sat-curves', { bands: bands.map(b => bandCurve(b, TUBE_SPAN)) });
+  const media = d.createElement('video');
+  media.volume = volume;
+  d.body.append(media);
+  media.dispatchEvent(new w.Event('playing', { bubbles: true }));
+  if (!ctx) throw new Error('page.js made no engine');
+  if (change) ctx.suspend(2).then(() => { change(d.documentElement, send); d.dispatchEvent(new w.Event('yta-settings')); ctx.resume(); });
+  const x = (await ctx.startRendering()).getChannelData(0).slice();
+  frame.remove();
+  return x;
+}
+const last = x => x.subarray(x.length - 2 * RATE); // the last 2 s: whole cycles of every whole and half Hz
+function at(x, hz) {
+  let re = 0, im = 0;
+  x.forEach((v, i) => { const p = 2 * Math.PI * hz * i / RATE; re += v * Math.cos(p); im += v * Math.sin(p); });
+  return db(Math.hypot(re, im) / x.length * (hz ? 2 : 1));
+}
+const peak = x => db(x.reduce((m, v) => Math.max(m, Math.abs(v)), 0));
+(async () => {
+  const lines = [], fails = [];
+  const check = (what, got, max) => { const ok = got <= max; lines.push((ok ? 'ok   ' : 'FAIL ') + what + ': ' + got.toFixed(1) + ' (at most ' + max + ')'); if (!ok) fails.push(what); };
+  const beat = [[60, 0.45], [67, 0.45]], tone = [[50, 0.9]];
+  const cases = [];
+  for (const m of ['300b', '845', '6sn7', '12au7', 'tape', 'vinyl']) cases.push([m, { 'yta-tube': m, 'yta-tubedrive': '12' }, null]);
+  for (const s of ['soft', 'hard', 'asym', 'gentle', '845']) for (const mode of s === 'asym' ? ['stereo', 'mid', 'side'] : ['stereo'])
+    cases.push(['saturator ' + s + (mode === 'stereo' ? '' : ', ' + mode), { 'yta-saton': '1', 'yta-satmode': mode }, [0, 1, 2].map(() => ({ shape: s, drive: 12, mix: 100 }))]);
+  for (const [name, attrs, bands] of cases) for (const volume of name.endsWith('asym') ? [1, 0.25] : [1]) {
+    const x = await run(attrs, bands, tone, volume), y = await run(attrs, bands, beat, volume);
+    const n = name + (volume < 1 ? ' at volume ' + volume : '');
+    check(n + ' DC', at(last(x), 0), -60);
+    check(n + ' 7 Hz from 60 + 67 Hz', at(last(y), 7), -40);
+    lines.push('     ' + n + ' 50 Hz at ' + at(last(x), 50).toFixed(1) + ', peak ' + peak(last(x)).toFixed(1) + ' dBFS');
+  }
+  // Straight curves: the sound comes out at the level it went in, bass too.
+  for (const hz of [30, 50, 1000]) {
+    const x = last(await run({ 'yta-saton': '1' }, [0, 1, 2].map(() => ({ shape: 'off', drive: 0, mix: 100 })), [[hz, 0.5]], 1));
+    check('bands off, ' + hz + ' Hz changes', Math.abs(at(x, hz) - db(0.5)), 0.2);
+  }
+  // Switched off while playing: back to the track itself.
+  const off = (await run({ 'yta-tube': '845', 'yta-tubedrive': '12' }, null, tone, 1, el => el.setAttribute('data-yta-tube', 'auto'))).subarray(3 * RATE);
+  check('switched off, 100 Hz left', at(off, 100), -80);
+  document.getElementById('out').textContent = lines.join('\n') + '\n\n' + (fails.length ? 'FAIL' : 'PASS');
+  document.title = fails.length ? 'FAIL' : 'PASS';
+})().catch(error => { document.getElementById('out').textContent = 'FAIL ' + error.stack; });
+</script>
