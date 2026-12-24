@@ -1156,14 +1156,15 @@
 
   // Level/route changes fade briefly (a waveform jump clicks): scheduled ramps (sample-accurate) or,
   // since Safari has been seen to ignore them on these nodes, timed steps. A missed ramp is set
-  // outright and switches this browser to steps (remembered).
+  // outright and switches this browser to steps (remembered; up to 5.3.1 under another name, set by mistake too).
   const FADE_S = 0.03;
+  const SHAPER_WARM_MS = 40;
   const STEPS = 10;        // stepped fade: this many steps...
   const STEP_GAP_MS = 4;   // ...this far apart, about 40 ms in all
   const aimed = new WeakMap(); // param -> the value it was last asked to reach
   let glideMisses = 0;         // how often a scheduled fade had to be corrected
   let stepped = false;
-  try { stepped = localStorage.getItem('yta-stepfade') === '1'; } catch (_) { /* decide again this time */ }
+  try { stepped = localStorage.getItem('yta-stepfade2') === '1'; } catch (_) { /* decide again this time */ }
 
   function stepFade(param, value) {
     const from = Number(param.value);
@@ -1214,13 +1215,19 @@
       glideMisses++;
       if (!stepped) {
         stepped = true;
-        try { localStorage.setItem('yta-stepfade', '1'); } catch (_) { /* found again next time */ }
+        try { localStorage.setItem('yta-stepfade2', '1'); } catch (_) { /* found again next time */ }
       }
     }, 150);
   }
 
   function cut(node) {
     try { if (node && typeof node.disconnect === 'function') node.disconnect(); } catch (_) { /* already apart */ }
+  }
+
+  function cutBand(band) { // one of the Saturator's shapers, with its gain
+    try { band.from.disconnect(band.made); } catch (_) { /* already apart */ }
+    cut(band.made);
+    cut(band.out);
   }
 
   // Saturator's mid/side: three 2x2 mixes of the channels, [out][in], as gains (glided, so switching
@@ -1445,9 +1452,10 @@
   function curveLevels(chain) {
     const level = playerLevel(chain.media);
     const tubeOn = !!chain.shaper, driveGain = Math.pow(10, settings.tube.drive / 20);
-    glide(chain.tubeDrive.gain, driveGain / (tubeSpan * level)); // the curves run over +-tubeSpan
+    // Only what leads somewhere: a gain nothing listens to never moves, and glide would take that for a browser that can't fade.
+    if (tubeOn) glide(chain.tubeDrive.gain, driveGain / (tubeSpan * level)); // the curves run over +-tubeSpan
     glide(chain.tubeMakeup.gain, tubeOn ? level / driveGain : 0);
-    glide(chain.satDrive.gain, 1 / (tubeSpan * level)); // the Saturator's drive is in its curves
+    if (chain.msIn) glide(chain.satDrive.gain, 1 / (tubeSpan * level)); // the Saturator's drive is in its curves
     if (chain.msOut) glide(chain.msOut.gain, chain.satShapers ? level : 0);
   }
 
@@ -1541,21 +1549,32 @@
         chain.satShapers = null;
         if (old) {
           setTimeout(() => {
-            [chain.xLp, chain.xMid, chain.xHp].forEach((from, i) => { try { from.disconnect(old[i]); } catch (_) { /* already apart */ } });
-            old.forEach(cut);
+            old.forEach(cutBand);
           }, 250);
         }
       } else {
         try {
           if (!chain.msIn) buildBands(chain);
-          if (!chain.satShapers) {
-            chain.satShapers = [chain.xLp, chain.xMid, chain.xHp].map(from => {
-              const made = shaper(chain.msSum);
-              from.connect(made);
-              return made;
-            });
-          }
-          chain.satShapers.forEach((made, i) => { made.curve = new Float32Array(satCurves[i]); });
+          // A new curve in place of the old one would jump: a new shaper fades in as the old one fades out,
+          // once it's warm (its 4x filters start empty, and that would jump too).
+          const was = chain.satShapers || [];
+          chain.satShapers = [chain.xLp, chain.xMid, chain.xHp].map((from, i) => {
+            const key = String(satCurves[i]);
+            if (was[i] && was[i].key === key) return was[i];
+            const out = engine.createGain(), made = shaper(out);
+            made.curve = new Float32Array(satCurves[i]);
+            out.gain.value = was[i] ? 0 : 1;
+            out.connect(chain.msSum);
+            from.connect(made);
+            if (was[i]) {
+              setTimeout(() => {
+                glide(out.gain, 1);
+                glide(was[i].out.gain, 0);
+                setTimeout(() => cutBand(was[i]), 250);
+              }, SHAPER_WARM_MS);
+            }
+            return { from, made, out, key };
+          });
         } catch (error) { noteError('sat', error); }
       }
       chain.satKey = satKey;
