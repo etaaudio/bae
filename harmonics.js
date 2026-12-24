@@ -12,7 +12,7 @@
 // or only the mid (L+R) or only the side (L-R), the other passing clean.
 
 // Saturator shapes: unity slope at 0, x in, y out. Drive is built into the curve (f(kx) over its own
-// peak), so a full swing still comes out at full scale and quieter sound comes up to meet it.
+// peak); satMakeup then keeps the loudness.
 const SATURATORS = {
   soft: x => Math.tanh(x), // rounds peaks off: mostly 3rd harmonic
   hard: x => Math.max(-1, Math.min(1, x)), // cuts them flat: every odd harmonic
@@ -23,6 +23,20 @@ function saturatorCurve(name, driveDb, span, points) {
   const n = points || 4097, f = SATURATORS[name], k = Math.pow(10, driveDb / 20);
   const peak = Math.max(Math.abs(f(k)), Math.abs(f(-k)));
   return Array.from({ length: n }, (_, i) => f(k * span * (2 * i / (n - 1) - 1)) / peak);
+}
+
+// The gain that keeps a saturator as loud as the clean sound, whatever the drive and mix. Worked out once from the
+// curve, not from the music: noise at -16 dBFS RMS, music mastered to a usual -14 without its bass, comes out as
+// strong as it went in (without its DC, which page.js takes out). BAE Sender's dsp.rs has the same maths.
+function satMakeup(name, driveDb, mix) {
+  const f = SATURATORS[name], k = Math.pow(10, driveDb / 20), sigma = Math.pow(10, -16 / 20);
+  const peak = Math.max(Math.abs(f(k)), Math.abs(f(-k)));
+  let w = 0, mean = 0, power = 0;
+  for (let i = -400; i <= 400; i++) {
+    const z = i / 100, p = Math.exp(-z * z / 2), y = mix * f(k * sigma * z) / peak + (1 - mix) * sigma * z;
+    w += p; mean += p * y; power += p * y * y;
+  }
+  return sigma / Math.sqrt(power / w - (mean / w) ** 2);
 }
 
 // As saved: "shape:drive:mix" for bass, mid and treble, e.g. "asym:6:100,soft:3:100,off:0:100";
@@ -69,9 +83,10 @@ function bandCurve(band, span, points) {
   const n = points || 4097;
   const sat = band.shape === 'off' ? null : SATURATORS[band.shape] ? saturatorCurve(band.shape, band.drive, span, n) : tubeCurve(band.shape, band.drive, span, n);
   const mix = sat ? band.mix / 100 : 0;
+  const g = SATURATORS[band.shape] ? satMakeup(band.shape, band.drive, mix) : 1;
   return Array.from({ length: n }, (_, i) => {
     const x = span * (2 * i / (n - 1) - 1);
-    return sat ? mix * sat[i] + (1 - mix) * x : x;
+    return sat ? g * (mix * sat[i] + (1 - mix) * x) : x;
   });
 }
 

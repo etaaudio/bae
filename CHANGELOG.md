@@ -4,6 +4,19 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## Unreleased
+
+### Changed
+- **The Saturator stays as loud at any Drive and Mix.** Soft, Hard, Asymmetric and Gentle used to get louder
+  with Drive, by up to about 10 dB. **Your saved Saturator settings will sound quieter; the tone is the same.** Each curve
+  gets a fixed level, worked out for music mastered to a usual -14 dBFS: there it holds within 1 dB. At
+  +12 dB, music 10 dB quieter comes out up to 2 dB louder. The tube, tape and vinyl shapes are unchanged.
+
+### Fixed
+- **Moving Drive or Mix, or picking another shape, no longer makes the sound jump** while it plays.
+- **Fades are smooth again.** With Harmonics or the Saturator off, BAE could wrongly decide that the browser can't
+  fade, remember that, and change every setting in coarse steps from then on.
+
 ## 5.3.1 (2026-12-23)
 
 Makes BAE safer for amps. Update to this version if you use Harmonics or the Saturator.
