@@ -1272,7 +1272,7 @@
     chain.msP = matrix(chain.msIn, chain.bandIn);
     chain.msC = matrix(chain.msIn, chain.cleanIn);
     chain.msD = matrix(chain.msSum, chain.msOut);
-    chain.msOut.connect(chain.satOut);
+    noRumble(chain.msOut, chain.satOut);
     chain.xLp = filter('lowpass');
     chain.xHp = filter('highpass');
     chain.xMid = engine.createGain();
@@ -1291,15 +1291,29 @@
     clean.connect(chain.msSum);
   }
 
+  // Curves that bend one way add DC and tones below 20 Hz, which can make an amp protect itself: a
+  // fourth-order Butterworth high-pass after them, at 20 Hz.
+  function noRumble(from, to) {
+    for (const q of [-5.3329, 2.3226]) { // in dB here
+      const made = engine.createBiquadFilter();
+      made.type = 'highpass';
+      made.frequency.value = 20;
+      made.Q.value = q;
+      from.connect(made);
+      from = made;
+    }
+    from.connect(to);
+  }
+
   // Seven stages, each with an in and out, joined in settings.order (see wire):
   //
   //   beef   pre -+-> flat ----------+-> beefOut
   //               +-> shelf -> out --+
   //   feed   feedIn -> split L/R -> (direct + crossfed) -> merge -> feedOut
   //   tube   tubeIn -+-> tubeThru ----------------------------+-> tubeOut
-  //                  +-> tubeDrive -> shaper -> tubeMakeup ----+
+  //                  +-> tubeDrive -> shaper -> tubeMakeup ----+  (through noRumble)
   //   sat    satIn -+-> satThru -------------------------------+-> satOut
-  //                 +-> satDrive -> mid/side and three bands ---+  (see buildBands, built when first on)
+  //                 +-> satDrive -> mid/side and three bands ---+  (see buildBands, built when first on; through noRumble)
   //   conv   convIn -+-> dry ----------------------------------+-> convOut
   //                  +-> delay -> convolver -> wet -> convTrim -+
   //   pad    gain
@@ -1367,7 +1381,7 @@
     chain.tubeIn.connect(chain.tubeThru);
     chain.tubeThru.connect(chain.tubeOut);
     chain.tubeIn.connect(chain.tubeDrive);
-    chain.tubeMakeup.connect(chain.tubeOut);
+    noRumble(chain.tubeMakeup, chain.tubeOut);
     // sat
     chain.satIn = node();
     chain.satThru = node();
@@ -1607,7 +1621,11 @@
       chain.clip.oversample = '4x';
       chain.trim.connect(chain.clipIn);
       chain.clipIn.connect(chain.clip);
-      chain.clip.connect(chain.guardOut);
+      // Peaks pressed down on one side only leave DC again: a gentle 2 Hz high-pass, which hardly moves the peaks.
+      const w = Math.tan(Math.PI * 2 / engine.sampleRate);
+      const noDc = engine.createIIRFilter([1 / (1 + w), -1 / (1 + w)], [1, (w - 1) / (1 + w)]);
+      chain.clip.connect(noDc);
+      noDc.connect(chain.guardOut);
     }
     if (chain.limiter) {
       let level = 0;
