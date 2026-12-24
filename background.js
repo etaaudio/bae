@@ -6,7 +6,7 @@
 
 // background.js: toolbar icon colour follows the settings.
 //   green    Purist: nothing processed
-//   amber    a Tone effect on: B-Mode, Harmonics, crossfeed or convolution (their colour in the popup)
+//   amber    a Tone effect on: B-Mode, Harmonics, saturator, crossfeed or convolution (their colour in the popup)
 //   blue     attenuation bypass
 //            (padded bits is per tab: the popup paints it)
 //   default  none of the above
@@ -17,7 +17,7 @@
   const action = api && (api.action || api.browserAction);
   if (!action || typeof action.setIcon !== 'function') return;
 
-  const WATCHED = { unity: false, trueVolume: false, crossfeed: 'off', beef: 'off', beefDb: '12', convOn: false, irName: '', tube: 'off' };
+  const WATCHED = { unity: false, trueVolume: false, crossfeed: 'off', beef: 'off', beefDb: '12', convOn: false, irName: '', tube: 'off', satOn: false };
   const paths = name => (name === 'default'
     ? { 16: 'icons/icon-16.png', 32: 'icons/icon-32.png', 48: 'icons/icon-48.png' }
     : { 16: 'icons/state-' + name + '-16.png', 32: 'icons/state-' + name + '-32.png', 48: 'icons/state-' + name + '-48.png' });
@@ -28,7 +28,8 @@
     const beef = Number(settings.beef) >= 5 && Number(settings.beef) <= 500 && Number(settings.beefDb) !== 0;
     const conv = settings.convOn && !!settings.irName;
     const tube = typeof settings.tube === 'string' && settings.tube !== 'off';
-    if (tube || feed || beef || conv) return 'amber';
+    const sat = !!settings.satOn;
+    if (tube || sat || feed || beef || conv) return 'amber';
     return settings.trueVolume ? 'blue' : 'default';
   }
 
