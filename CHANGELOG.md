@@ -4,13 +4,16 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
-## Unreleased
+## 5.3.1 (2026-12-23)
+
+Makes BAE safer for amps. Update to this version if you use Harmonics or the Saturator.
 
 ### Fixed
 - **Harmonics and the Saturator no longer send DC to your amp.** Curves that bend one way, Asymmetric most
   of all (the Saturator's Bass band starts on it), pushed the sound to one side: at +12 dB of drive on loud
   bass, DC at -15 dBFS, and tones below 20 Hz. An amp may switch off to protect itself. Both stages now take
-  out everything below 20 Hz after their curves, and the clip guard leaves no DC either.
+  out everything below 20 Hz after their curves, and the clip guard leaves no DC either. Tested in Chrome,
+  not on a real amp.
 
 ## 5.3 (2026-12-17)
 
