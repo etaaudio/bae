@@ -4,7 +4,9 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
-## Unreleased
+## 5.3.2 (2026-12-23)
+
+Drive changes the Saturator's sound, not its loudness, and changing it no longer makes the sound jump.
 
 ### Changed
 - **The Saturator stays as loud at any Drive and Mix.** Soft, Hard, Asymmetric and Gentle used to get louder
@@ -16,6 +18,8 @@ page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaa
 - **Moving Drive or Mix, or picking another shape, no longer makes the sound jump** while it plays.
 - **Fades are smooth again.** With Harmonics or the Saturator off, BAE could wrongly decide that the browser can't
   fade, remember that, and change every setting in coarse steps from then on.
+
+Tested in Chrome, not in Safari or Firefox, and not on a real amp.
 
 ## 5.3.1 (2026-12-23)
 
