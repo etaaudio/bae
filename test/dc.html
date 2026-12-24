@@ -1,6 +1,7 @@
 <!doctype html>
 <!-- Runs the real page.js in the browser's own engine, offline and silent: every Harmonics model and Saturator
-     shape at +12 dB must put out no DC and nothing below 20 Hz, and the bass must stay at its level.
+     shape at +12 dB must put out no DC and nothing below 20 Hz, and the bass must stay at its level. The four
+     saturators must be as loud at every drive and mix, and changing them must not jump.
      Open this file in Chrome; it prints PASS or FAIL. -->
 <meta charset="utf-8">
 <title>DC check</title>
@@ -17,12 +18,29 @@ async function run(attrs, bands, tones, volume, change) {
   document.body.append(frame);
   const w = frame.contentWindow, d = w.document;
   let ctx;
+  // page.js's timers on the engine's clock: an offline engine doesn't keep the wall clock's time.
+  const due = new Map(), dropped = new Set(), wall = w.setTimeout.bind(w);
+  let ids = 1e6;
+  const later = (f, ms) => {
+    const id = ids++, at = Math.max(1, Math.ceil((ctx.currentTime + (ms || 0) / 1000) * RATE / 128), Math.round(ctx.currentTime * RATE / 128) + 1);
+    if (at * 128 >= RATE * SECONDS) return id;
+    if (due.has(at)) due.get(at).push([id, f]);
+    else {
+      due.set(at, [[id, f]]);
+      ctx.suspend(at * 128 / RATE).then(() => { for (const [i, g] of due.get(at)) if (!dropped.has(i)) g(); ctx.resume(); });
+    }
+    return id;
+  };
+  w.setTimeout = (f, ms) => ctx ? later(f, ms) : wall(f, ms);
+  const clear = w.clearTimeout.bind(w);
+  w.clearTimeout = id => { dropped.add(id); clear(id); };
+  w.localStorage.removeItem('yta-stepfade2');
   w.AudioContext = function () {
     ctx = new w.OfflineAudioContext(2, RATE * SECONDS, RATE);
     Object.defineProperty(ctx, 'state', { get: () => 'running' });
     ctx.createMediaElementSource = () => {
       const b = ctx.createBuffer(2, RATE * SECONDS, RATE);
-      for (const c of [0, 1]) b.getChannelData(c).forEach((_, i, x) => { x[i] = volume * tones.reduce((sum, [hz, a]) => sum + a * Math.sin(2 * Math.PI * hz * i / RATE), 0); });
+      for (const c of [0, 1]) b.getChannelData(c).forEach((_, i, x) => { x[i] = volume * (tones.noise ? tones.noise[i] : tones.reduce((sum, [hz, a]) => sum + a * Math.sin(2 * Math.PI * hz * i / RATE), 0)); });
       const s = ctx.createBufferSource(); s.buffer = b; s.start(); return s;
     };
     return ctx;
@@ -37,8 +55,9 @@ async function run(attrs, bands, tones, volume, change) {
   d.body.append(media);
   media.dispatchEvent(new w.Event('playing', { bubbles: true }));
   if (!ctx) throw new Error('page.js made no engine');
-  if (change) ctx.suspend(2).then(() => { change(d.documentElement, send); d.dispatchEvent(new w.Event('yta-settings')); ctx.resume(); });
+  if (change) later(() => { change(d.documentElement, send); d.dispatchEvent(new w.Event('yta-settings')); }, 2000);
   const x = (await ctx.startRendering()).getChannelData(0).slice();
+  if (w.localStorage.getItem('yta-stepfade2')) throw new Error('a fade was taken for failed: ' + JSON.stringify(attrs));
   frame.remove();
   return x;
 }
@@ -68,6 +87,46 @@ const peak = x => db(x.reduce((m, v) => Math.max(m, Math.abs(v)), 0));
   for (const hz of [30, 50, 1000]) {
     const x = last(await run({ 'yta-saton': '1' }, [0, 1, 2].map(() => ({ shape: 'off', drive: 0, mix: 100 })), [[hz, 0.5]], 1));
     check('bands off, ' + hz + ' Hz changes', Math.abs(at(x, hz) - db(0.5)), 0.2);
+  }
+  // Loudness (ITU-R BS.1770's weighting) of pink noise, about as music spreads over the pitches: against the bands off.
+  const pink = rms => {
+    let seed = 1, a = 0, b = 0, c = 0;
+    const next = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+    const x = Array.from({ length: RATE * SECONDS }, () => {
+      let w = -6; for (let i = 0; i < 12; i++) w += next();
+      a = 0.99765 * a + 0.099046 * w; b = 0.963 * b + 0.2965164 * w; c = 0.57 * c + 1.0526913 * w;
+      return a + b + c + 0.1848 * w;
+    });
+    const now = Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length);
+    return { noise: x.map(v => Math.max(-1, Math.min(1, v / now * Math.pow(10, rms / 20)))) };
+  };
+  const loudness = x => {
+    let a = [0, 0, 0, 0], b = [0, 0, 0, 0], sum = 0;
+    x.forEach((u, i) => {
+      const y = 1.53512485958697 * u - 2.69169618940638 * a[0] + 1.19839281085285 * a[1] + 1.69065929318241 * a[2] - 0.73248077421585 * a[3];
+      a = [u, a[0], y, a[2]];
+      const z = y - 2 * b[0] + b[1] + 1.99004745483398 * b[2] - 0.99007225036621 * b[3];
+      b = [y, b[0], z, b[2]];
+      if (i >= RATE) sum += z * z;
+    });
+    return 10 * Math.log10(sum / (x.length - RATE));
+  };
+  const SATS = ['soft', 'hard', 'asym', 'gentle'], all = (shape, drive, mix) => [0, 1, 2].map(() => ({ shape, drive, mix }));
+  for (const rms of [-24, -14, -8]) {
+    const noise = pink(rms), clean = loudness(await run({ 'yta-saton': '1' }, all('off', 0, 100), noise, 1));
+    for (const shape of SATS) for (const [drive, mix] of [[0, 100], [6, 100], [12, 100], [12, 50]]) {
+      const off = loudness(await run({ 'yta-saton': '1' }, all(shape, drive, mix), noise, 1)) - clean;
+      const what = 'pink noise at ' + rms + ', ' + shape + ' +' + drive + ' dB, mix ' + mix + '%: ' + (off < 0 ? '' : '+') + off.toFixed(1) + ' dB louder';
+      if (rms === -14) check(what, Math.abs(off), 1.5); else lines.push('     ' + what);
+    }
+  }
+  // Drive, mix and shape changed while playing, at a wave's top: no sample-to-sample step past the sound's own.
+  const step = x => x.reduce((m, v, i) => i ? Math.max(m, Math.abs(v - x[i - 1])) : 0, 0);
+  for (const [name, from, to] of [['drive', all('asym', 0, 100), all('asym', 12, 100)], ['drive back', all('hard', 12, 100), all('hard', 0, 100)],
+    ['mix', all('soft', 12, 0), all('soft', 12, 100)], ['shape', all('asym', 12, 100), all('hard', 12, 100)]]) {
+    const x = await run({ 'yta-saton': '1' }, from, [[50.125, 0.5]], 1, (el, send) => send('yta-sat-curves', { bands: to.map(b => bandCurve(b, TUBE_SPAN)) }));
+    const own = Math.max(step(x.subarray(RATE, 2 * RATE - 480)), step(x.subarray(3 * RATE)));
+    check(name + ' changed: largest step against the sound\'s own', step(x.subarray(2 * RATE - 480, 3 * RATE)) / own, 2);
   }
   // Switched off while playing: back to the track itself.
   const off = (await run({ 'yta-tube': '845', 'yta-tubedrive': '12' }, null, tone, 1, el => el.setAttribute('data-yta-tube', 'auto'))).subarray(3 * RATE);
