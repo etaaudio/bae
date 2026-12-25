@@ -1488,7 +1488,10 @@
     const convOn = effConv() && !!irDecoded;
     const key = convOn ? [irStamp, conv.channels, conv.length, conv.norm].join('/') : '';
     if (chain.convKey !== key) {
-      if (chain.convolver) cut(chain.convolver);
+      if (chain.convolver) {
+        try { chain.convDelay.disconnect(chain.convolver); } catch (_) { /* already apart */ } // or it stays in memory, still fed
+        cut(chain.convolver);
+      }
       chain.convolver = null;
       if (convOn) {
         try {
