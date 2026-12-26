@@ -42,7 +42,7 @@ One folder runs in Safari, Chrome and Firefox.
 | Presets: Tone's settings saved under a name, shared as a link that asks before adding them | Yes | Yes |
 | Customize: speed 0.25x to 3x, with or without pitch correction; audio path (experimental) | Yes | Yes |
 
-The toolbar icon turns green while Purist is on, amber while Harmonics is on, and blue while
+The toolbar icon turns green while Purist is on, coral while Harmonics is on, and blue while
 bypass or another effect is changing the sound. BAE runs on YouTube and Spotify from install; on any other site, press
 "Turn on for this site" in the popup (on Bandcamp that also asks for bcbits.com, where its audio streams from). With [Lyte](https://github.com/etaaudio/bae-lyte) installed too,
 Purist is shared (switch it in either one and both follow), and codec picks combine per site:
@@ -127,7 +127,7 @@ Removed when Firefox quits; a permanent install needs signing at addons.mozilla.
 | --- | --- | --- |
 | `manifest.json` | n/a | Declares the scripts, the popup and the sites |
 | `page.js` | The page's own JavaScript world | Steers codec choice, manages volume, speed, output and the audio engine |
-| `background.js` | The extension's background | Colours the toolbar icon: green for Purist, amber for Harmonics, blue while something else changes the sound |
+| `background.js` | The extension's background | Colours the toolbar icon: green for Purist, coral for Harmonics, blue while something else changes the sound |
 | `bridge.js` | The extension's isolated world | Passes settings to `page.js` and answers the popup |
 | `popup.html`, `popup.js` | The toolbar popup | The controls and readouts |
 | `preset.js` | The popup and `add-preset.js` | Turns Tone's settings into a share link and back, keeping only known settings in range |

@@ -11,29 +11,31 @@
 <style>
   :root {
     color-scheme: light dark;
-    --paper: #f4f5f7;
+    --ground: #edf1f8; /* behind the cards */
+    --paper: #ffffff;  /* the cards */
     --ink: #16181d;
-    --soft: #596070;
-    --groove: #d7dbe2;
-    --live: #087a5a;
-    --asked: #b96f0c;
-    --alarm: #c2372d;
-    --calm: #2f6fd0;
-    /* The colour rule, as on bestaudioenhancer.com: green only for Purist (nothing
-       processed), blue for BAE processing, amber for a B-Mode cut and the tube, red
+    --soft: #545b69;
+    --groove: #d0d7e4;
+    --live: #0b7a63;
+    --asked: #bd3f2a;
+    --alarm: #a80f45;
+    --calm: #2a63d0;
+    /* The colours are the icon's, as in BAE Player: green only for Purist (nothing
+       processed), blue for BAE processing, coral for a B-Mode cut and Tone's effects, crimson
        for warnings. Glows are faint: a 1.5 px halo at 40%. */
     --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --paper: #0d0d0c;  /* the site's stone */
-      --ink: #f6eddd;    /* cream */
-      --soft: #9d9686;   /* muted */
-      --groove: #2f2d29; /* line */
-      --live: #45d0a0;   /* green: Purist, nothing processed */
-      --asked: #f2ab3f;  /* amber: a B-Mode cut, the tube */
-      --alarm: #ff766a;  /* red: warnings */
-      --calm: #6aa8ff;   /* blue: BAE processing the sound */
+      --ground: #1c2029;
+      --paper: #2a303c;
+      --ink: #f2f4f8;
+      --soft: #aab2c1;
+      --groove: #465063;
+      --live: #3fdcbb;   /* green: Purist, nothing processed */
+      --asked: #ff9180;  /* coral: a B-Mode cut */
+      --alarm: #ff86ab;  /* crimson: warnings */
+      --calm: #7dadff;   /* blue: BAE processing the sound */
     }
   }
   * { box-sizing: border-box; }
@@ -48,7 +50,7 @@
     overscroll-behavior: contain;
     margin: 0;
     padding: 14px 16px;
-    background: var(--paper);
+    background: var(--ground);
     color: var(--ink);
     font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
     -webkit-font-smoothing: antialiased;
@@ -150,7 +152,7 @@
   .fill { display: block; width: 0; height: 100%; background: var(--soft); transition: width 0.25s ease-out; }
   .level[data-level="asked"] .fill { background: var(--soft); }
   .level[data-level="real"] { color: var(--ink); font-weight: 600; }
-  .level[data-level="real"] .fill { background: #3478f6; } /* follows the Set to 0 dB tile: blue, green at full level */
+  .level[data-level="real"] .fill { background: #2f6fe0; } /* follows the Set to 0 dB tile: blue, green at full level */
   body.is-bypassed .level[data-level="real"] .fill { background: var(--live); }
   .meter.bad .level[data-level="real"] .fill { background: var(--alarm); }
   .value { text-align: right; font-variant-numeric: tabular-nums; }
@@ -216,7 +218,7 @@
   }
   .plain { margin-top: 8px; cursor: pointer; font-weight: 600; }
   select:disabled { color: var(--soft); }
-  /* B-Mode: blue for a lift, amber for a cut, red past 100 Hz. */
+  /* B-Mode: blue for a lift, coral for a cut, red past 100 Hz. */
   .beef { --acc: var(--calm); } /* a boost is processing: blue */
   .beef.cut { --acc: var(--asked); }
   .beef.high { --acc: var(--alarm); }
@@ -298,7 +300,7 @@
   .subhead { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--groove); font: 400 10.5px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--soft); }
   .access { margin:0 0 4px; }
   .access p { margin:0 0 10px; }
-  .access button { width:100%; padding:10px; border:0; border-radius:10px; background:var(--calm); color:#000; font:inherit; font-weight:600; cursor:pointer; }
+  .access button { width:100%; padding:10px; border:0; border-radius:10px; background:#2f6fe0; color:#fff; font:inherit; font-weight:600; cursor:pointer; }
   .access button:focus-visible { outline:2px solid var(--calm); outline-offset:3px; }
   /* A site the user hasn't turned on yet: only the Turn on button shows. */
   body.locked > :not(#access):not(script) { display:none; }
@@ -306,31 +308,31 @@
   @media (prefers-reduced-motion: reduce) { .track, .track::after, .purist, .purist b { transition: none; } }
   /* Purist: a rounded card that lights up green when it's on. */
   :root { --card: var(--paper); }
-  .purist { padding: 12px 14px; border: 1px solid var(--groove); border-radius: 12px; background: var(--card);
+  .purist { padding: 12px 14px; border: 1px solid var(--groove); border-radius: 16px; background: var(--card);
     transition: background-color .25s ease, border-color .25s ease; }
   /* The card is a solid tile in the toolbar icon's colour (body[data-card], set by paintIcon):
-     green under Purist, amber while Harmonics is on, blue otherwise. Text and the switch's track in the ink colour, the knob cut out
+     green under Purist, coral while Harmonics is on, blue otherwise. Text and the switch's track in the ink colour, the knob cut out
      in the tile's colour. */
-  :root { --purist-fill: #1fae7a; --purist-ink: #fff; }
-  body[data-card="blue"] .purist { --purist-fill: #3478f6; }
-  body[data-card="amber"] .purist { --purist-fill: var(--tube-glow); --purist-ink: #2a1300; } /* a Tone effect: dark text reads on it */
+  :root { --purist-fill: #0d8068; --purist-ink: #fff; }
+  body[data-card="blue"] .purist { --purist-fill: #2f6fe0; }
+  body[data-card="coral"] .purist { --purist-fill: var(--tube-glow); --purist-ink: #2b0b06; } /* a Tone effect: dark text reads on it */
   .purist:has(.switch[aria-checked="true"]), body[data-card] .purist { --card: var(--purist-fill); border-color: var(--purist-fill); color: var(--purist-ink); }
   .purist:has(.switch[aria-checked="true"]) .switch.main > span:first-child, body[data-card] .purist .switch.main > span:first-child,
   .purist:has(.switch[aria-checked="true"]) .line, body[data-card] .purist .line { color: var(--purist-ink); }
   body[data-card] .purist .track, .purist .switch[aria-checked="true"] .track { background: var(--purist-ink); }
-  body[data-card="amber"] .purist .track { background: #fff; } /* the switch stays white, as on every tile; only the text goes dark */
+  body[data-card="coral"] .purist .track { background: #fff; } /* the switch stays white, as on every tile; only the text goes dark */
   /* Set to 0 dB: a tile like the Purist card, blue while off, green at full level (on, or under Purist). */
   .zero { display: block; width: 100%; margin-top: 10px; padding: 12px 14px; border-radius: 12px; text-align: left; font: inherit; font-size: 14px;
-    color: #fff; cursor: pointer; border: 1px solid #3478f6; background: #3478f6;
-    box-shadow: 0 0 0 1.5px color-mix(in srgb, #3478f6 45%, transparent), 0 0 16px color-mix(in srgb, #3478f6 35%, transparent);
+    color: #fff; cursor: pointer; border: 1px solid #2f6fe0; background: #2f6fe0;
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, #2f6fe0 45%, transparent), 0 0 16px color-mix(in srgb, #2f6fe0 35%, transparent);
     transition: background-color .25s, border-color .25s, box-shadow .25s; }
   .zero small { display: block; font-size: 12px; margin-top: 2px; opacity: .9; }
-  .zero[aria-checked="true"], body.is-purist .zero { border-color: #1fae7a; background: #1fae7a;
-    box-shadow: 0 0 0 1.5px color-mix(in srgb, #1fae7a 50%, transparent), 0 0 18px color-mix(in srgb, #1fae7a 40%, transparent); }
+  .zero[aria-checked="true"], body.is-purist .zero { border-color: #0d8068; background: #0d8068;
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, #0d8068 50%, transparent), 0 0 18px color-mix(in srgb, #0d8068 40%, transparent); }
   .zero:disabled { cursor: default; opacity: 1; }
   .zero:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   /* Each section is a rounded tile. */
-  section + section { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--groove); border-radius: 12px; }
+  section + section { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--groove); border-radius: 16px; background: var(--paper); }
   section.purist + section { margin-top: 12px; }
   /* The signal path: a wire from Source through Volume and Tone's effects to
      Output, through a round button inside each card, by its name. An effect's
@@ -419,15 +421,15 @@
   .path .item .switch.lead:hover .bubble { border-color: var(--calm); }
   .path .item .switch.lead:focus-visible { outline: none; }
   .path .item .switch.lead:focus-visible .bubble { outline: 2px solid var(--calm); outline-offset: 2px; }
-  .path .item .switch.lead[aria-checked="true"] .bubble { /* the card's own colour: blue, amber for Harmonics */
+  .path .item .switch.lead[aria-checked="true"] .bubble { /* the card's own colour: blue, coral for Harmonics */
     background: var(--lit, var(--calm)); border-color: var(--lit, var(--calm)); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--lit, var(--calm)) 40%, transparent);
   }
-  /* Tone's amber, one solid colour like the other stages' blue and green, with the same thin ring:
-     its effects, the Tone stage and their buttons (class amber, set by drawWire), and the folded list's dots. */
-  :root { --tube-glow: #e8a33d; } /* Tone's one solid amber */
-  .path .item.amber { border-color: var(--tube-glow); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--tube-glow) 40%, transparent); }
-  /* Buttons as the blue ones: a flat fill and a thin ring, in amber. */
-  .path .stage.lit.amber::before, .path .item.amber .switch.lead[aria-checked="true"] .bubble, .path .tone-mini .mini-dot {
+  /* Tone's coral, one solid colour like the other stages' blue and green, with the same thin ring:
+     its effects, the Tone stage and their buttons (class coral, set by drawWire), and the folded list's dots. */
+  :root { --tube-glow: #ff6b57; } /* Tone's one solid coral */
+  .path .item.coral { border-color: var(--tube-glow); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--tube-glow) 40%, transparent); }
+  /* Buttons as the blue ones: a flat fill and a thin ring, in coral. */
+  .path .stage.lit.coral::before, .path .item.coral .switch.lead[aria-checked="true"] .bubble, .path .tone-mini .mini-dot {
     background: var(--tube-glow); border-color: var(--tube-glow); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--tube-glow) 40%, transparent); }
   /* A lit stage's bubble fills with its colour (set by drawWire): Source and Volume blue
      while BAE is at work, Volume green when bypassed, all three green under Purist. */
@@ -533,7 +535,7 @@
       </div>
       <svg class="beef-graph" id="beefGraph" viewBox="0 0 302 200" role="group" aria-label="Predicted bass shelf. Click a curve to pick it, or drag the point or the lenses on the axes to set your own frequency and amount."></svg>
       <p class="line" id="beefNote"></p>
-    <p class="line help">B-Mode lifts the low bass with a gentle shelf, +12 dB at the chosen frequency: 10 Hz is the mildest, 40 Hz the heaviest. Drag the lenses or the point for your own: 5 to 500 Hz (red past 100 Hz, where it reaches the mids), a 12 dB lift to a 12 dB cut (amber). A lift lowers the overall level to make room, so turn your amp up.</p>
+    <p class="line help">B-Mode lifts the low bass with a gentle shelf, +12 dB at the chosen frequency: 10 Hz is the mildest, 40 Hz the heaviest. Drag the lenses or the point for your own: 5 to 500 Hz (red past 100 Hz, where it reaches the mids), a 12 dB lift to a 12 dB cut (coral). A lift lowers the overall level to make room, so turn your amp up.</p>
     </div>
     </div>
     <div class="item" id="item-tube">
@@ -590,7 +592,7 @@
       <label class="knob"><span>Source</span><input type="range" data-set="feedSrc" min="-1" max="3" step="1" data-ohms><output></output></label>
     </div>
     <p class="line" id="feedNote"></p>
-    <p class="line help">Crossfeed mixes a little of each channel into the other, low-passed and slightly late, so headphones sound less split down the middle. Custom sets the amount, cutoff and delay; moving any of them switches to Custom. A real head delays sound by at most 630 µs; past that (amber) it spreads wider than a head could. Mono gives both ears the same mix, after Anatoly Likhnitsky's &ldquo;Stereo or Mono&rdquo;. Resistor models a resistor between the left and right wires: the other channel gets source / (resistor + source), unfiltered.</p>
+    <p class="line help">Crossfeed mixes a little of each channel into the other, low-passed and slightly late, so headphones sound less split down the middle. Custom sets the amount, cutoff and delay; moving any of them switches to Custom. A real head delays sound by at most 630 µs; past that (coral) it spreads wider than a head could. Mono gives both ears the same mix, after Anatoly Likhnitsky's &ldquo;Stereo or Mono&rdquo;. Resistor models a resistor between the left and right wires: the other channel gets source / (resistor + source), unfiltered.</p>
     </div>
     </div>
     </div>
