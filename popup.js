@@ -1053,15 +1053,15 @@ function foldForPurist() {
 // and adds this tab's padded bits and unsaved gain.
 let painted = '';
 function paintIcon() {
-  // Purist card, in the toolbar icon's colour: green Purist, amber a Tone effect ("Tone"), blue
+  // Purist card, in the toolbar icon's colour: green Purist, coral a Tone effect ("Tone"), blue
   // otherwise. The switch still turns Purist on and off.
   const tone = (typeof settings.tube === 'string' && settings.tube !== 'off')
     || (typeof settings.crossfeed === 'string' && settings.crossfeed !== 'off')
     || (Number(settings.beef) >= 5 && Number(settings.beef) <= 500 && Number(settings.beefDb) !== 0)
     || !!settings.satOn || (!!settings.convOn && !!settings.irName);
-  const card = settings.unity ? 'green' : tone ? 'amber' : 'blue';
+  const card = settings.unity ? 'green' : tone ? 'coral' : 'blue';
   document.body.dataset.card = card;
-  el('puristLabel').textContent = card === 'amber' ? 'Tone' : 'Purist';
+  el('puristLabel').textContent = card === 'coral' ? 'Tone' : 'Purist';
   const key = (padDb > 0) + '/' + tabId + '/' + JSON.stringify(settings);
   if (key === painted || typeof tabId !== 'number') return;
   painted = key;
@@ -1292,7 +1292,7 @@ function harmonicsOf(points, drive, mix) { // [H2..H6] in dB below the tone
 const tubeHarmonics = () => harmonicsOf(TUBE_CURVES[settings.tubeName], Math.pow(10, Number(settings.tubeDrive) / 20), Number(settings.tubeMix) / 100);
 const totalText = all => 'Total ' + pctText(10 * Math.log10(all.reduce((sum, db) => sum + Math.pow(10, db / 10), 0))) +
   ', mostly the ' + ORDINALS[all.indexOf(Math.max(...all))] + '.';
-// H2-H6 bars, even green (warm), odd amber (edgier).
+// H2-H6 bars, even green (warm), odd coral (edgier).
 function drawTubeGraph() {
   // From the settings alone, so it shows even when the tab can't be reached.
   const h = tubeHarmonics();
@@ -1451,7 +1451,7 @@ function showTubeStatus(status) {
 const signalPath = document.querySelector('.path');
 function bubbleColour(stage) { // a CSS colour, or '' for a bubble that isn't lit
   const purist = !!settings.unity;
-  if (stage.classList.contains('item')) return stage.classList.contains('on') ? 'var(--tube-glow)' : ''; // Tone's effects glow amber, like a valve
+  if (stage.classList.contains('item')) return stage.classList.contains('on') ? 'var(--tube-glow)' : ''; // Tone's effects glow coral
   if (stage.dataset.group === 'tone') return !purist && stage.querySelector('.item.on') ? 'var(--tube-glow)' : ''; // lit by the effects inside
   if (stage.classList.contains('tone-mini')) return 'var(--tube-glow)'; // a row in folded Tone's list: always an effect that's on
   if (stage.dataset.group === 'attenuation') return purist || settings.trueVolume ? 'var(--live)' : 'var(--calm)';
@@ -1460,11 +1460,11 @@ function bubbleColour(stage) { // a CSS colour, or '' for a bubble that isn't li
 // A stage's or effect's bubble: lit in its own colour, or ringed in the colour passing through it.
 function paintBubble(stage, own, passing) {
   stage.classList.toggle('lit', !!own);
-  stage.classList.toggle('amber', own === 'var(--tube-glow)'); // a Tone effect: the valve glow (CSS)
+  stage.classList.toggle('coral', own === 'var(--tube-glow)'); // a Tone effect: the valve glow (CSS)
   stage.classList.toggle('through', !own && !!passing);
   stage.style.setProperty('--lit', own || passing || 'var(--groove)');
 }
-const onWire = colour => (colour === 'var(--tube-glow)' ? 'var(--calm)' : colour); // Tone glows amber, but the wire stays blue
+const onWire = colour => (colour === 'var(--tube-glow)' ? 'var(--calm)' : colour); // Tone glows coral, but the wire stays blue
 function drawWire() {
   // An effect switching on or off slides its card (CSS); draw again once it has moved.
   const slid = Array.from(signalPath.querySelectorAll('.item')).map(item => +item.classList.contains('on')).join('');
@@ -1533,7 +1533,7 @@ function drawWire() {
     }
   }
   // A lit button sets the colour (blue processed, green untouched); an off one passes it through,
-  // ringed but hollow. Amber joins two Tone effects that are both on; anything else is blue.
+  // ringed but hollow. Coral joins two Tone effects that are both on; anything else is blue.
   const isOn = b => b.effect && (b.node.classList.contains('on') || b.node.classList.contains('tone-mini'));
   let signal = '';
   buttons.forEach((b, i) => {
@@ -1541,7 +1541,7 @@ function drawWire() {
       const prev = buttons[i - 1];
       run(prev.at, b.at, isOn(prev) && isOn(b) ? 'var(--tube-glow)' : signal);
     }
-    if (b.node.classList.contains('tone-mini')) return; // a folded row's dot is always amber (CSS)
+    if (b.node.classList.contains('tone-mini')) return; // a folded row's dot is always coral (CSS)
     const own = bubbleColour(b.node);
     paintBubble(b.node, own, signal);
     if (own) signal = onWire(own);
