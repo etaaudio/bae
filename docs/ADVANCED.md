@@ -7,7 +7,7 @@ One folder runs in Safari, Chrome and Firefox.
 
 [**Add to Chrome**](https://chromewebstore.google.com/detail/bae/adcedldohenmfnfdpfnmdcplfipfigbe) · [Downloads](https://github.com/etaaudio/bae/releases/latest) · [Changelog](../CHANGELOG.md) · [bestaudioenhancer.com](https://bestaudioenhancer.com)
 
-![BAE: hear the web the way it was mastered](../screenshots/marquee.png)
+![BAE: hear the web, your way](../screenshots/marquee.png)
 
 <p>
   <img src="../screenshots/signal-path.png" width="49%" alt="The signal path: source, volume and output glowing blue on one wire, B-Mode and Harmonics coral, the Purist card coral and reading Tone">

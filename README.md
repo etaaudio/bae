@@ -4,7 +4,7 @@
 
 <p align="center"><b><a href="https://chromewebstore.google.com/detail/bae/adcedldohenmfnfdpfnmdcplfipfigbe">Add to Chrome</a></b> · <a href="https://bestaudioenhancer.com">bestaudioenhancer.com</a></p>
 
-![BAE: hear the web the way it was mastered](screenshots/marquee.png)
+![BAE: hear the web, your way](screenshots/marquee.png)
 
 ## Start
 
@@ -17,11 +17,11 @@
 | Purist | Tone |
 |---|---|
 | <img src="screenshots/purist.png" alt="Purist on: the card and the whole path are green"> | <img src="screenshots/tone.png" alt="Tone, with the effects that are on as cards"> |
-| Full level, nothing changed. **Turn your amp down first**: the site's volume slider no longer works. | More bass, the warmth of a tube amp, or a wider sound on headphones. |
+| Full level, nothing changed. **Turn your amp down first**: the site's volume slider no longer works. | More bass, the warmth of a tube amp, or a more natural sound on headphones. |
 
 BAE collects no data. It works on YouTube and Spotify from the start; on other sites, press **Turn on for this site**.
 
-**Careful:** Purist, Bypass and extra gain can be loud. Start with the volume low.
+**Careful:** Purist, **Set to 0 dB**, extra gain, and switching B-Mode off can all be loud. Start with the volume low.
 
 By ETA Audio LLC, under the [Mozilla Public License 2.0](LICENSE). Not affiliated with or endorsed by YouTube or Spotify, which are trademarks of their owners.
 
