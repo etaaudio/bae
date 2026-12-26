@@ -8,20 +8,19 @@ One folder runs in Safari, Chrome and Firefox.
 ![BAE: hear the web the way it was mastered](screenshots/marquee.png)
 
 <p>
-  <img src="screenshots/signal-path.png" width="49%" alt="The signal path: source, volume and output glowing blue on one wire, B-Mode and Harmonics amber, the Purist card amber and reading Tone">
-  <img src="screenshots/tone.png" width="49%" alt="Tone folded: only the effects that are on, B-Mode, Harmonics and Crossfeed, as amber cards on the wire">
+  <img src="screenshots/signal-path.png" width="49%" alt="The signal path: source, volume and output glowing blue on one wire, B-Mode and Harmonics coral, the Purist card coral and reading Tone">
+  <img src="screenshots/tone.png" width="49%" alt="Tone folded: only the effects that are on, B-Mode, Harmonics and Crossfeed, as coral cards on the wire">
   <img src="screenshots/purist.png" width="49%" alt="Purist on: the card and the whole path turn green, full digital level, nothing processed">
-  <img src="screenshots/purist-panel.png" width="49%" alt="Purist folds the panel away: the full signal path on the left, and on the right only source, volume and output, all green">
+  <img src="screenshots/purist-panel.png" width="49%" alt="Purist folds the panel away: only source, volume and output are left, all green">
   <img src="screenshots/harmonics.png" width="49%" alt="Harmonics: a 300B's 2nd to 6th harmonics drawn as bars, with drive and mix">
-  <img src="screenshots/saturator.png" width="49%" alt="Saturator (5.2): an asymmetric shape at +12 dB with a 200 Hz high-pass; 5.3 makes it a three-band stage of its own">
-  <img src="screenshots/harmonics-custom.png" width="49%" alt="Custom harmonics (5.2): bars moved up to 10 dB from the 845; 5.3 replaces them with the three-band Saturator">
+  <img src="screenshots/saturator.png" width="49%" alt="Saturator: bass, mid and treble, each with its own shape, drive and mix">
   <img src="screenshots/set-to-0db.png" width="49%" alt="Set to 0 dB: a green tile holding the tab at full level, the Playing now bar green">
   <img src="screenshots/true-level.png" width="49%" alt="Volume: the true output level, gain making up YouTube's 2.2 dB turn-down to reach 0 dB">
-  <img src="screenshots/hear.png" width="49%" alt="The live readout: FLAC, 96 kHz, on the path from source to output">
+  <img src="screenshots/hear.png" width="49%" alt="The live readout: Opus, 48 kHz, 141 kbps, read from the stream itself">
   <img src="screenshots/crossfeed.png" width="49%" alt="Crossfeed drawn: Strong spreads the sound to about 26 degrees on a stage out of your head, with the delay slider blue up to 630 µs">
   <img src="screenshots/resistor.png" width="49%" alt="Resistor crossfeed: a 1 MΩ resistor between left and right from a 1 Ω source, -120 dB, with the circuit and its level curve">
   <img src="screenshots/bass.png" width="49%" alt="B-Mode: the bass shelf drawn as a graph, with the 20 Hz preset lit in blue">
-  <img src="screenshots/bass-cut.png" width="49%" alt="B-Mode: a custom 6 dB bass cut at 60 Hz, shown in amber">
+  <img src="screenshots/bass-cut.png" width="49%" alt="B-Mode: a custom 6 dB bass cut at 60 Hz, shown in coral">
   <img src="screenshots/codec-per-site.png" width="49%" alt="Codec choice: Opus and AV1 picked, under the readout 'Your current browser settings.'">
   <img src="screenshots/with-lyte.png" width="49%" alt="With Lyte installed too: Purist shared, and the video codec menu greyed out on Lyte's AV1 pick">
 </p>
