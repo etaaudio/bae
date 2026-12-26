@@ -6,7 +6,7 @@
 
 // background.js: toolbar icon colour follows the settings.
 //   green    Purist: nothing processed
-//   amber    a Tone effect on: B-Mode, Harmonics, saturator, crossfeed or convolution (their colour in the popup)
+//   coral    a Tone effect on: B-Mode, Harmonics, saturator, crossfeed or convolution (their colour in the popup)
 //   blue     attenuation bypass
 //            (padded bits is per tab: the popup paints it)
 //   default  none of the above
@@ -29,7 +29,7 @@
     const conv = settings.convOn && !!settings.irName;
     const tube = typeof settings.tube === 'string' && settings.tube !== 'off';
     const sat = !!settings.satOn;
-    if (tube || sat || feed || beef || conv) return 'amber';
+    if (tube || sat || feed || beef || conv) return 'coral';
     return settings.trueVolume ? 'blue' : 'default';
   }
 
