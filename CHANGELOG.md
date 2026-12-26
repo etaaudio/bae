@@ -4,6 +4,51 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 5.4 (2026-12-25)
+
+A new look, the same as BAE Player's on the Mac. The sound is the same.
+
+### Changed
+- **A new logo:** three bars in blue, coral and green, on white.
+- **New colours, in light and dark.** White cards in light mode, dark grey in dark mode; BAE follows your system.
+  Green still means Purist and blue still means BAE is working on the sound. Tone's effects are now coral instead of amber,
+  in the panel and on the toolbar icon.
+
+### Fixed
+- **The toolbar icon shows when only the Saturator is on.** It used to look as if nothing was.
+- **Convolution lets go of the old impulse response when you load another one.** It used to stay in memory until you
+  reloaded the tab.
+
+Tested: the automatic tests, and the panel in light and dark with example data. Not tested on real pages, or in Safari or Firefox.
+
+## 5.3.2 (2026-12-23)
+
+Drive changes the Saturator's sound, not its loudness, and changing it no longer makes the sound jump.
+
+### Changed
+- **The Saturator stays as loud at any Drive and Mix.** Soft, Hard, Asymmetric and Gentle used to get louder
+  with Drive, by up to about 10 dB. **Your saved Saturator settings will sound quieter; the tone is the same.** Each curve
+  gets a fixed level, worked out for music mastered to a usual -14 dBFS: there it holds within 1 dB. At
+  +12 dB, music 10 dB quieter comes out up to 2 dB louder. The tube, tape and vinyl shapes are unchanged.
+
+### Fixed
+- **Moving Drive or Mix, or picking another shape, no longer makes the sound jump** while it plays.
+- **Fades are smooth again.** With Harmonics or the Saturator off, BAE could wrongly decide that the browser can't
+  fade, remember that, and change every setting in coarse steps from then on.
+
+Tested in Chrome, not in Safari or Firefox, and not on a real amp.
+
+## 5.3.1 (2026-12-23)
+
+Makes BAE safer for amps. Update to this version if you use Harmonics or the Saturator.
+
+### Fixed
+- **Harmonics and the Saturator no longer send DC to your amp.** Curves that bend one way, Asymmetric most
+  of all (the Saturator's Bass band starts on it), pushed the sound to one side: at +12 dB of drive on loud
+  bass, DC at -15 dBFS, and tones below 20 Hz. An amp may switch off to protect itself. Both stages now take
+  out everything below 20 Hz after their curves, and the clip guard leaves no DC either. Tested in Chrome,
+  not on a real amp.
+
 ## 5.3 (2026-12-17)
 
 The saturator becomes a three-band effect of its own, and Harmonics and the Saturator now sound the

@@ -32,8 +32,10 @@ if xcrun --find safari-web-extension-converter >/dev/null 2>&1; then
     -e 's/"INFOPLIST_KEY_NSPrincipalClass": "NSApplication",/& "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.utilities",/' \
     dist/xcode/*/*.xcodeproj/project.*proj
   xcodebuild -quiet -project dist/xcode/BAE/BAE.xcodeproj -scheme BAE -configuration Release \
-    -derivedDataPath dist/derived CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= build
+    -derivedDataPath dist/derived CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+    DEPLOYMENT_POSTPROCESSING=YES STRIP_STYLE=all build # stripped: else the app names folders on this Mac
   app=dist/derived/Build/Products/Release/BAE.app
+  ! grep -rqaF "${PWD#/private}" "$app" || { echo "the Safari app names a folder on this Mac: not packaging it" >&2; exit 1; }
   codesign --verify --deep --strict "$app"
   codesign -d --entitlements - "$app/Contents/PlugIns/BAE Extension.appex" | grep -q app-sandbox
   rm "dist/bae-$V-safari.zip"
