@@ -1156,14 +1156,15 @@
 
   // Level/route changes fade briefly (a waveform jump clicks): scheduled ramps (sample-accurate) or,
   // since Safari has been seen to ignore them on these nodes, timed steps. A missed ramp is set
-  // outright and switches this browser to steps (remembered).
+  // outright and switches this browser to steps (remembered; up to 5.3.1 under another name, set by mistake too).
   const FADE_S = 0.03;
+  const SHAPER_WARM_MS = 40;
   const STEPS = 10;        // stepped fade: this many steps...
   const STEP_GAP_MS = 4;   // ...this far apart, about 40 ms in all
   const aimed = new WeakMap(); // param -> the value it was last asked to reach
   let glideMisses = 0;         // how often a scheduled fade had to be corrected
   let stepped = false;
-  try { stepped = localStorage.getItem('yta-stepfade') === '1'; } catch (_) { /* decide again this time */ }
+  try { stepped = localStorage.getItem('yta-stepfade2') === '1'; } catch (_) { /* decide again this time */ }
 
   function stepFade(param, value) {
     const from = Number(param.value);
@@ -1214,13 +1215,19 @@
       glideMisses++;
       if (!stepped) {
         stepped = true;
-        try { localStorage.setItem('yta-stepfade', '1'); } catch (_) { /* found again next time */ }
+        try { localStorage.setItem('yta-stepfade2', '1'); } catch (_) { /* found again next time */ }
       }
     }, 150);
   }
 
   function cut(node) {
     try { if (node && typeof node.disconnect === 'function') node.disconnect(); } catch (_) { /* already apart */ }
+  }
+
+  function cutBand(band) { // one of the Saturator's shapers, with its gain
+    try { band.from.disconnect(band.made); } catch (_) { /* already apart */ }
+    cut(band.made);
+    cut(band.out);
   }
 
   // Saturator's mid/side: three 2x2 mixes of the channels, [out][in], as gains (glided, so switching
@@ -1272,7 +1279,7 @@
     chain.msP = matrix(chain.msIn, chain.bandIn);
     chain.msC = matrix(chain.msIn, chain.cleanIn);
     chain.msD = matrix(chain.msSum, chain.msOut);
-    chain.msOut.connect(chain.satOut);
+    noRumble(chain.msOut, chain.satOut);
     chain.xLp = filter('lowpass');
     chain.xHp = filter('highpass');
     chain.xMid = engine.createGain();
@@ -1291,15 +1298,29 @@
     clean.connect(chain.msSum);
   }
 
+  // Curves that bend one way add DC and tones below 20 Hz, which can make an amp protect itself: a
+  // fourth-order Butterworth high-pass after them, at 20 Hz.
+  function noRumble(from, to) {
+    for (const q of [-5.3329, 2.3226]) { // in dB here
+      const made = engine.createBiquadFilter();
+      made.type = 'highpass';
+      made.frequency.value = 20;
+      made.Q.value = q;
+      from.connect(made);
+      from = made;
+    }
+    from.connect(to);
+  }
+
   // Seven stages, each with an in and out, joined in settings.order (see wire):
   //
   //   beef   pre -+-> flat ----------+-> beefOut
   //               +-> shelf -> out --+
   //   feed   feedIn -> split L/R -> (direct + crossfed) -> merge -> feedOut
   //   tube   tubeIn -+-> tubeThru ----------------------------+-> tubeOut
-  //                  +-> tubeDrive -> shaper -> tubeMakeup ----+
+  //                  +-> tubeDrive -> shaper -> tubeMakeup ----+  (through noRumble)
   //   sat    satIn -+-> satThru -------------------------------+-> satOut
-  //                 +-> satDrive -> mid/side and three bands ---+  (see buildBands, built when first on)
+  //                 +-> satDrive -> mid/side and three bands ---+  (see buildBands, built when first on; through noRumble)
   //   conv   convIn -+-> dry ----------------------------------+-> convOut
   //                  +-> delay -> convolver -> wet -> convTrim -+
   //   pad    gain
@@ -1367,7 +1388,7 @@
     chain.tubeIn.connect(chain.tubeThru);
     chain.tubeThru.connect(chain.tubeOut);
     chain.tubeIn.connect(chain.tubeDrive);
-    chain.tubeMakeup.connect(chain.tubeOut);
+    noRumble(chain.tubeMakeup, chain.tubeOut);
     // sat
     chain.satIn = node();
     chain.satThru = node();
@@ -1431,9 +1452,10 @@
   function curveLevels(chain) {
     const level = playerLevel(chain.media);
     const tubeOn = !!chain.shaper, driveGain = Math.pow(10, settings.tube.drive / 20);
-    glide(chain.tubeDrive.gain, driveGain / (tubeSpan * level)); // the curves run over +-tubeSpan
+    // Only what leads somewhere: a gain nothing listens to never moves, and glide would take that for a browser that can't fade.
+    if (tubeOn) glide(chain.tubeDrive.gain, driveGain / (tubeSpan * level)); // the curves run over +-tubeSpan
     glide(chain.tubeMakeup.gain, tubeOn ? level / driveGain : 0);
-    glide(chain.satDrive.gain, 1 / (tubeSpan * level)); // the Saturator's drive is in its curves
+    if (chain.msIn) glide(chain.satDrive.gain, 1 / (tubeSpan * level)); // the Saturator's drive is in its curves
     if (chain.msOut) glide(chain.msOut.gain, chain.satShapers ? level : 0);
   }
 
@@ -1466,7 +1488,10 @@
     const convOn = effConv() && !!irDecoded;
     const key = convOn ? [irStamp, conv.channels, conv.length, conv.norm].join('/') : '';
     if (chain.convKey !== key) {
-      if (chain.convolver) cut(chain.convolver);
+      if (chain.convolver) {
+        try { chain.convDelay.disconnect(chain.convolver); } catch (_) { /* already apart */ } // or it stays in memory, still fed
+        cut(chain.convolver);
+      }
       chain.convolver = null;
       if (convOn) {
         try {
@@ -1527,21 +1552,32 @@
         chain.satShapers = null;
         if (old) {
           setTimeout(() => {
-            [chain.xLp, chain.xMid, chain.xHp].forEach((from, i) => { try { from.disconnect(old[i]); } catch (_) { /* already apart */ } });
-            old.forEach(cut);
+            old.forEach(cutBand);
           }, 250);
         }
       } else {
         try {
           if (!chain.msIn) buildBands(chain);
-          if (!chain.satShapers) {
-            chain.satShapers = [chain.xLp, chain.xMid, chain.xHp].map(from => {
-              const made = shaper(chain.msSum);
-              from.connect(made);
-              return made;
-            });
-          }
-          chain.satShapers.forEach((made, i) => { made.curve = new Float32Array(satCurves[i]); });
+          // A new curve in place of the old one would jump: a new shaper fades in as the old one fades out,
+          // once it's warm (its 4x filters start empty, and that would jump too).
+          const was = chain.satShapers || [];
+          chain.satShapers = [chain.xLp, chain.xMid, chain.xHp].map((from, i) => {
+            const key = String(satCurves[i]);
+            if (was[i] && was[i].key === key) return was[i];
+            const out = engine.createGain(), made = shaper(out);
+            made.curve = new Float32Array(satCurves[i]);
+            out.gain.value = was[i] ? 0 : 1;
+            out.connect(chain.msSum);
+            from.connect(made);
+            if (was[i]) {
+              setTimeout(() => {
+                glide(out.gain, 1);
+                glide(was[i].out.gain, 0);
+                setTimeout(() => cutBand(was[i]), 250);
+              }, SHAPER_WARM_MS);
+            }
+            return { from, made, out, key };
+          });
         } catch (error) { noteError('sat', error); }
       }
       chain.satKey = satKey;
@@ -1607,7 +1643,11 @@
       chain.clip.oversample = '4x';
       chain.trim.connect(chain.clipIn);
       chain.clipIn.connect(chain.clip);
-      chain.clip.connect(chain.guardOut);
+      // Peaks pressed down on one side only leave DC again: a gentle 2 Hz high-pass, which hardly moves the peaks.
+      const w = Math.tan(Math.PI * 2 / engine.sampleRate);
+      const noDc = engine.createIIRFilter([1 / (1 + w), -1 / (1 + w)], [1, (w - 1) / (1 + w)]);
+      chain.clip.connect(noDc);
+      noDc.connect(chain.guardOut);
     }
     if (chain.limiter) {
       let level = 0;
