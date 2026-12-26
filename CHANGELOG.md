@@ -4,6 +4,23 @@ Every BAE release in this repository, newest first. Each version has packages fo
 Chrome, Firefox and Safari on the [Releases](https://github.com/etaaudio/bae/releases)
 page. Lyte, the minimal sibling, has [its own changelog](https://github.com/etaaudio/bae-lyte/blob/main/CHANGELOG.md).
 
+## 5.4 (2026-12-25)
+
+A new look, the same as BAE Player's on the Mac. The sound is the same.
+
+### Changed
+- **A new logo:** three bars in blue, coral and green, on white.
+- **New colours, in light and dark.** White cards in light mode, dark grey in dark mode; BAE follows your system.
+  Green still means Purist and blue still means BAE is working on the sound. Tone's effects are now coral instead of amber,
+  in the panel and on the toolbar icon.
+
+### Fixed
+- **The toolbar icon shows when only the Saturator is on.** It used to look as if nothing was.
+- **Convolution lets go of the old impulse response when you load another one.** It used to stay in memory until you
+  reloaded the tab.
+
+Tested: the automatic tests, and the panel in light and dark with example data. Not tested on real pages, or in Safari or Firefox.
+
 ## 5.3.2 (2026-12-23)
 
 Drive changes the Saturator's sound, not its loudness, and changing it no longer makes the sound jump.
