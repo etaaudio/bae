@@ -9,9 +9,7 @@ permissions:
   contents: write
 jobs:
   build:
-    # Linux only: GitHub has had no free Mac since 22 December 2026, and every release waited for one and failed.
-    # The Safari app needs Xcode: run ./build.sh on our own Mac, then
-    #   gh release upload v<version> dist/bae-<version>-safari.zip
+    # Linux: so a release never waits for a Mac. The job safari adds the Safari app to it afterwards
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,3 +31,10 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/*.zip --title "BAE $v" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
+  safari:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    uses: ./.github/workflows/safari.yml
+    secrets:
+      ETA_SIGNING_P12: ${{ secrets.ETA_SIGNING_P12 }}
+      ETA_SIGNING_P12_PASSWORD: ${{ secrets.ETA_SIGNING_P12_PASSWORD }}
