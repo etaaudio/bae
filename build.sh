@@ -22,7 +22,8 @@ NO_PANEL='del(.side_panel) | .permissions -= ["sidePanel"]' # Chrome's side pane
 pack chrome  "del(.background.scripts, .browser_specific_settings) | $NO_SHARE"
 pack firefox "del(.background.service_worker, .minimum_chrome_version, .externally_connectable) | $NO_PANEL"
 
-# ponytail: ad-hoc signed (runs with Safari's Allow Unsigned Extensions); use a real identity once the Apple developer account is ready
+# Ad hoc signed here. A release's app is signed again with ETA's key: .github/workflows/safari.yml. It isn't Apple's, so Safari
+# still needs Allow Unsigned Extensions. ponytail: use Apple's identity once the developer account is ready
 if xcrun --find safari-web-extension-converter >/dev/null 2>&1; then
   pack safari "$NO_PANEL | del(.externally_connectable) + {web_accessible_resources: [{resources: [\"page.js\"], matches: [\"http://*/*\", \"https://*/*\"]}]}"
   xcrun safari-web-extension-converter "dist/bae-$V-safari" --project-location dist/xcode \
